@@ -1819,13 +1819,14 @@ impl Interfaz {
         let pegado = t.clone();
         let hecho = r
             .nucleo
-            .pedir(move |p| -> std::io::Result<Vec<(String, String)>> {
+            .pedir(move |p| -> std::io::Result<(Option<String>, Vec<(String, String)>)> {
                 p.abrir_ronda(pregunta.as_str())?;
                 let v: Vec<(&str, bool, Option<&str>)> = registro
                     .iter()
                     .map(|(id, e)| (id.as_str(), e.is_none(), e.as_deref()))
                     .collect();
-                p.registrar_intentos(&v)?;
+                // PART-037 (D1): si los intentos no se anotan, la ronda ya está abierta: se dice y se sigue.
+                let intentos = p.registrar_intentos(&v).err().map(|e| e.to_string());
                 // PART-032: lo que se pegó, por panel, junto a los intentos. PART-036 (A5): si el registro no
                 // anota alguno, la ronda ya está abierta: se devuelve cuáles, no se corta.
                 let pegados: Vec<&str> = registro
@@ -1833,32 +1834,11 @@ impl Interfaz {
                     .filter(|(_, e)| e.is_none())
                     .map(|(id, _)| id.as_str())
                     .collect();
-                Ok(p.registrar_pegados_de_la_pregunta(&pegados, &pegado))
+                Ok((intentos, p.registrar_pegados_de_la_pregunta(&pegados, &pegado)))
             })
             .await
             .and_then(|x| x.map_err(|e| e.to_string()));
-        let (mut dicho, mut problema) = match &hecho {
-            Err(e) => (ronda::ronda_no_abierta(e), true),
-            Ok(_) if ok == n => (
-                format!(
-                    "Pegada en los {ok} paneles. Revísala y envíala con «Enviar a todos» o a mano."
-                ),
-                false,
-            ),
-            Ok(_) => (
-                format!("Pegada en {ok} de {n}. Los que fallaron dicen qué hacer en su cabecera."),
-                true,
-            ),
-        };
-        if let Some(s) = hecho
-            .as_ref()
-            .ok()
-            .and_then(|f| ronda::pegado_sin_anotar(f))
-        {
-            dicho.push(' ');
-            dicho.push_str(&s);
-            problema = true;
-        }
+        let (dicho, problema) = ronda::cierre_del_pegado(&hecho, ok, n);
         self.resultado(&dicho, problema);
         self.refrescar();
     }

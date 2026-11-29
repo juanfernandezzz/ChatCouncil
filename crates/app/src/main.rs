@@ -104,9 +104,8 @@ fn main() {
         Ok(Modo::Normal {
             datos,
             paginas_de_prueba,
-            importar,
             actualizar,
-        }) => normal(datos, paginas_de_prueba, importar, actualizar),
+        }) => normal(datos, paginas_de_prueba, actualizar),
         Err(e) => {
             eprintln!("{e}");
             1
@@ -133,8 +132,6 @@ enum Modo {
     Normal {
         datos: PathBuf,
         paginas_de_prueba: bool,
-        /// ADR-0006: sin -datos se importan las conversaciones de la Unity desde este LOCALAPPDATA.
-        importar: Option<PathBuf>,
         /// ARR-007 y ARR-008: solo la carpeta real busca actualización; con -datos, no.
         actualizar: bool,
     },
@@ -176,7 +173,6 @@ fn modo(args: &[String], local: Option<PathBuf>) -> Result<Modo, String> {
         .map(|datos| Modo::Normal {
             datos,
             paginas_de_prueba,
-            importar: if explicita { None } else { local },
             actualizar: !explicita,
         })
         .ok_or_else(|| "No se encontró la carpeta de datos: falta -datos y LOCALAPPDATA.".into())
@@ -472,17 +468,7 @@ fn area_de_trabajo() -> Option<((i32, i32), f32)> {
     None
 }
 
-fn normal(
-    datos: PathBuf,
-    paginas_de_prueba: bool,
-    importar: Option<PathBuf>,
-    actualizar: bool,
-) -> i32 {
-    if let Some(local) = importar
-        && let Err(e) = interfaz::importar_de_la_unity(&local, &datos)
-    {
-        eprintln!("No se pudo importar el historial de la Unity: {e}");
-    }
+fn normal(datos: PathBuf, paginas_de_prueba: bool, actualizar: bool) -> i32 {
     con_interfaz(
         interfaz::Opciones {
             datos,
@@ -513,7 +499,6 @@ mod pruebas {
             Ok(Modo::Normal {
                 datos: PathBuf::from(r"C:\x"),
                 paginas_de_prueba: false,
-                importar: None,
                 // ARR-007: con -datos (pruebas y carpetas de prueba) no se busca actualización.
                 actualizar: false,
             })
@@ -528,7 +513,6 @@ mod pruebas {
             Ok(Modo::Normal {
                 datos: PathBuf::from(r"C:\L\ChatCouncil"),
                 paginas_de_prueba: false,
-                importar: Some(PathBuf::from(r"C:\L")),
                 // ARR-008: solo la carpeta real busca actualización.
                 actualizar: true,
             })
@@ -569,7 +553,6 @@ mod pruebas {
             Ok(Modo::Normal {
                 datos: PathBuf::from(r"C:\t"),
                 paginas_de_prueba: true,
-                importar: None,
                 actualizar: false,
             })
         );

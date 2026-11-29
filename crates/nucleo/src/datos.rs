@@ -3,7 +3,8 @@
 /// packages/providers/src/specs.json, tal cual.
 pub const SPECS_JSON: &str = include_str!("../../../datos/specs.json");
 /// packages/analysis/src/prompt-*.ts, tal cual: de ahí salen los literales de los prompts.
-pub const PROMPT_OPERACION: &str = include_str!("../../../datos/prompts/prompt-operacion.ts");
+pub const PROMPT_REVISION_PARES: &str =
+    include_str!("../../../datos/prompts/prompt-revision-pares.ts");
 pub const PROMPT_INTEGRADOR: &str = include_str!("../../../datos/prompts/prompt-integrador.ts");
 pub const PROMPT_VERIFICADOR: &str = include_str!("../../../datos/prompts/prompt-verificador.ts");
 pub const PROMPT_REDACTOR: &str = include_str!("../../../datos/prompts/prompt-redactor.ts");
@@ -58,7 +59,7 @@ fn spec(specs: &str, id: &str) -> Option<crate::json::Valor> {
 /// Los proveedores salen de las specs, en el orden del pool (Roles.Conocidos); los que no son de
 /// los diez van al final, en el orden del archivo.
 pub fn ids_de_specs(specs: &str) -> Vec<String> {
-    use crate::operacion::CONOCIDOS;
+    use crate::revision_pares::CONOCIDOS;
     let ids: Vec<String> = specs_de(specs)
         .iter()
         .filter_map(|(k, _)| k.como_str().map(str::to_string))
@@ -141,10 +142,13 @@ mod pruebas {
     #[test]
     fn los_proveedores_salen_de_las_specs_en_el_orden_del_pool() {
         // Muse es el proveedor 11, solo panel (PART-030): sale de las specs pero no entra en la ronda.
-        let mut todos = crate::operacion::CONOCIDOS.map(String::from).to_vec();
+        let mut todos = crate::revision_pares::CONOCIDOS.map(String::from).to_vec();
         todos.push("muse".into());
         assert_eq!(ids_de_specs(SPECS_JSON), todos);
-        assert_eq!(ids_de_la_ronda(SPECS_JSON), crate::operacion::CONOCIDOS);
+        assert_eq!(
+            ids_de_la_ronda(SPECS_JSON),
+            crate::revision_pares::CONOCIDOS
+        );
         assert_eq!(ids_solo_panel(SPECS_JSON), ["muse"]);
         let otra = r#"{"specs":{"nuevo":{},"glm":{},"chatgpt":{}}}"#;
         assert_eq!(ids_de_specs(otra), ["chatgpt", "glm", "nuevo"]);
@@ -280,31 +284,31 @@ mod pruebas {
     fn prompts_coinciden_con_dat_002() {
         for (fuente, esperado) in [
             (
-                PROMPT_OPERACION,
-                "df13bb9edd20164f080734d2f04f8d422461be63bc3200e7ed6e36b6761f8ed9",
+                PROMPT_REVISION_PARES,
+                "f03fc8b8471dab69c650e9b19c3551ce445acab5dc2f806ef6966ff1200fded1",
             ),
             (
                 PROMPT_INTEGRADOR,
-                "11d5533530a09fb066d8661f41fa73616f15e529a5cc3fca02c7193fee56189f",
+                "0c03135dd2a652355b75b52acf0923fca38824748e362363175d0288cbd6f049",
             ),
             (
                 PROMPT_VERIFICADOR,
-                "615d7b3c527af5d83cdc1cfaffbd6eff98f24ac9427a7a19c0e777fc117a6618",
+                "26a1c401dd798c7d458abbb4ab4edfe6264f63c9fc7ede118011ad61e2f87b26",
             ),
             (
                 PROMPT_REDACTOR,
-                "1f64841914f20215126fdb032643161450d2c15e640c0a963862162678dce1c1",
+                "c5def77ecb4e9234636b1c12edacd5913e314c8e1d36c70ddfc57e3511839409",
             ),
         ] {
             assert_eq!(sha256(fuente), esperado);
         }
     }
 
-    /// PART-022, R33: el bloque de categorías es el mismo en las dos plantillas de operación.
+    /// PART-022, R33: el bloque de categorías es el mismo en las dos plantillas de revisión de pares.
     #[test]
-    fn plantillas_de_operacion_comparten_el_bloque_de_categorias() {
+    fn plantillas_de_revision_pares_comparten_el_bloque_de_categorias() {
         let bloque = |nombre: &str| {
-            let t = plantilla(PROMPT_OPERACION, nombre)
+            let t = plantilla(PROMPT_REVISION_PARES, nombre)
                 .expect(nombre)
                 .to_string();
             let ini = t.find("LAS CINCO CATEGORIAS").expect("inicio");
@@ -318,9 +322,13 @@ mod pruebas {
     #[test]
     fn plantillas_se_leen_tal_cual() {
         for (fuente, nombre, inicio) in [
-            (PROMPT_OPERACION, "PLANTILLA", "Vas a leer {{N}} respuestas"),
             (
-                PROMPT_OPERACION,
+                PROMPT_REVISION_PARES,
+                "PLANTILLA",
+                "Vas a leer {{N}} respuestas",
+            ),
+            (
+                PROMPT_REVISION_PARES,
                 "PLANTILLA_CON_ARCHIVO",
                 "Vas a leer {{N}} respuestas",
             ),
@@ -332,7 +340,7 @@ mod pruebas {
             assert!(texto.starts_with(inicio), "{nombre}");
             assert!(texto.contains("{{PREGUNTA}}"), "{nombre}");
         }
-        assert_eq!(plantilla(PROMPT_OPERACION, "NO_EXISTE"), None);
+        assert_eq!(plantilla(PROMPT_REVISION_PARES, "NO_EXISTE"), None);
     }
 
     #[test]

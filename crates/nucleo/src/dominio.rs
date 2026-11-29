@@ -14,9 +14,13 @@ fn de_ronda<'a: 'b, 'b>(
         .filter(move |h| h.tipo() == tipo && h.texto("rondaId") == Some(ronda_id))
 }
 
-/// REG-012: la etapa de la ronda sale de los hechos. Cuenta operadores DISTINTOS: un operador
+/// REG-012: la etapa de la ronda sale de los hechos. Cuenta investigadores DISTINTOS: un investigador
 /// recapturado no cuenta dos veces.
-pub fn etapa_de_ronda(hechos: &[Hecho], ronda_id: &Texto, total_operadores: usize) -> &'static str {
+pub fn etapa_de_ronda(
+    hechos: &[Hecho],
+    ronda_id: &Texto,
+    total_investigadores: usize,
+) -> &'static str {
     if de_ronda(hechos, "salida-verificador", ronda_id)
         .next()
         .is_some()
@@ -29,16 +33,16 @@ pub fn etapa_de_ronda(hechos: &[Hecho], ronda_id: &Texto, total_operadores: usiz
     {
         return "verificacion";
     }
-    let mut operadores: Vec<Option<&Texto>> = de_ronda(hechos, "salida-operador", ronda_id)
-        .map(|h| h.texto("operadorId"))
+    let mut investigadores: Vec<Option<&Texto>> = de_ronda(hechos, "salida-investigador", ronda_id)
+        .map(|h| h.texto("investigadorId"))
         .collect();
-    operadores.sort();
-    operadores.dedup();
-    if operadores.len() >= total_operadores {
+    investigadores.sort();
+    investigadores.dedup();
+    if investigadores.len() >= total_investigadores {
         return "integracion";
     }
     if de_ronda(hechos, "sello", ronda_id).next().is_some() {
-        return "operacion";
+        return "revision-pares";
     }
     "investigacion"
 }
@@ -47,7 +51,7 @@ pub fn etapa_de_ronda(hechos: &[Hecho], ronda_id: &Texto, total_operadores: usiz
 pub fn tipo_captura_de_etapa(etapa: &str) -> Option<&'static str> {
     Some(match etapa {
         "investigacion" => "respuesta",
-        "operacion" => "salida-operador",
+        "revision-pares" => "salida-investigador",
         "integracion" => "informe-integrador",
         "verificacion" => "salida-verificador",
         "redaccion" => "respuesta-redactor",
@@ -57,19 +61,19 @@ pub fn tipo_captura_de_etapa(etapa: &str) -> Option<&'static str> {
 
 #[derive(Debug, PartialEq)]
 pub struct SalidaVigente<'a> {
-    pub operador_id: Option<&'a Texto>,
+    pub investigador_id: Option<&'a Texto>,
     pub salida_id: Option<&'a Texto>,
     pub hallazgos: Vec<&'a Hecho>,
 }
 
-/// REG-013: la última salida de cada operador, en el orden de su primera captura, con sus hallazgos.
+/// REG-013: la última salida de cada investigador, en el orden de su primera captura, con sus hallazgos.
 pub fn salidas_vigentes_de_ronda<'a>(
     hechos: &'a [Hecho],
     ronda_id: &Texto,
 ) -> Vec<SalidaVigente<'a>> {
     let mut ultima: Vec<(Option<&Texto>, &Hecho)> = Vec::new();
-    for s in de_ronda(hechos, "salida-operador", ronda_id) {
-        let op = s.texto("operadorId");
+    for s in de_ronda(hechos, "salida-investigador", ronda_id) {
+        let op = s.texto("investigadorId");
         match ultima.iter_mut().find(|(o, _)| *o == op) {
             Some(par) => par.1 = s,
             None => ultima.push((op, s)),
@@ -80,11 +84,11 @@ pub fn salidas_vigentes_de_ronda<'a>(
         .map(|(op, s)| {
             let id = s.texto("id");
             SalidaVigente {
-                operador_id: op,
+                investigador_id: op,
                 salida_id: id,
                 hallazgos: hechos
                     .iter()
-                    .filter(|h| h.tipo() == "hallazgo" && h.texto("salidaOperadorId") == id)
+                    .filter(|h| h.tipo() == "hallazgo" && h.texto("salidaInvestigadorId") == id)
                     .collect(),
             }
         })
@@ -217,16 +221,16 @@ pub fn pregunta_efectiva_de_ronda<'a>(hechos: &'a [Hecho], ronda: &'a Hecho) -> 
         .filter(|t| es_pregunta_valida(Some(t)))
 }
 
-/// OPE-015 (Dominio.EtiquetasValidasDelOperador): los P# válidos para UN operador, el código estable
+/// OPE-015 (Dominio.EtiquetasValidasDelInvestigador): los P# válidos para UN investigador, el código estable
 /// de cada proveedor del pool menos el suyo (exclusión de autoevaluación), desde el Sello persistido;
 /// si el sello repite un proveedor, gana la última entrada. Sin código para alguno, el error de la Unity.
-pub fn etiquetas_validas_del_operador(
-    operador_id: &str,
+pub fn etiquetas_validas_del_investigador(
+    investigador_id: &str,
     pool: &[&str],
     sello: &[&Hecho],
 ) -> Result<Vec<String>, String> {
     pool.iter()
-        .filter(|id| **id != operador_id)
+        .filter(|id| **id != investigador_id)
         .map(|id| {
             sello
                 .iter()
@@ -234,7 +238,7 @@ pub fn etiquetas_validas_del_operador(
                 .find(|s| s.texto("panelSourceId").and_then(Texto::como_str) == Some(id))
                 .and_then(|s| s.texto("codigoEstable"))
                 .filter(|c| !c.bytes().is_empty())
-                // Los códigos los genera la operación ("P1"…), nunca con surrogates.
+                // Los códigos los genera la revisión de pares ("P1"…), nunca con surrogates.
                 .map(|c| c.para_mostrar().into_owned())
                 .ok_or_else(|| format!("no hay codigo estable de sello para el proveedor {id}"))
         })
@@ -287,7 +291,7 @@ pub fn derivar_procedencia(
 /// Qué se escribe como qué en un lote de lecturas (Dominio.ClasificacionLecturas).
 #[derive(Debug, PartialEq)]
 pub struct ClasificacionLecturas<T> {
-    pub operacion: Vec<T>,
+    pub revision_pares: Vec<T>,
     pub integrador: Option<T>,
     /// Una por verificador, en el orden de los ids; None si ese panel no vino en el lote.
     pub verificadores: Vec<Option<T>>,
@@ -296,8 +300,8 @@ pub struct ClasificacionLecturas<T> {
 }
 
 /// CAP-006 (Dominio.ClasificarLecturasPorEtapa): según la etapa, cada lectura va como respuesta,
-/// salida de operador, informe del integrador, salida de verificador o respuesta del redactor. En
-/// operación, un rol que no opera sigue siendo un investigador más.
+/// salida de investigador, informe del integrador, salida de verificador o respuesta del redactor. En
+/// revisión de pares, un rol que no opera sigue siendo un investigador más.
 pub fn clasificar_lecturas_por_etapa<'a, T>(
     lecturas: &'a [T],
     id_de: impl Fn(&T) -> &str,
@@ -309,7 +313,7 @@ pub fn clasificar_lecturas_por_etapa<'a, T>(
 ) -> ClasificacionLecturas<&'a T> {
     let buscar = |id: &str| lecturas.iter().find(|l| id_de(l) == id);
     let mut c = ClasificacionLecturas {
-        operacion: Vec::new(),
+        revision_pares: Vec::new(),
         integrador: None,
         verificadores: Vec::new(),
         redactor: None,
@@ -318,8 +322,8 @@ pub fn clasificar_lecturas_por_etapa<'a, T>(
     match etapa {
         "redaccion" => c.redactor = buscar(redactor),
         "investigacion" => c.como_respuesta.extend(lecturas),
-        "operacion" => {
-            (c.operacion, c.como_respuesta) =
+        "revision-pares" => {
+            (c.revision_pares, c.como_respuesta) =
                 lecturas.iter().partition(|l| pool.contains(&id_de(l)));
         }
         "verificacion" => c.verificadores = verificadores.iter().map(|v| buscar(v)).collect(),
@@ -382,7 +386,11 @@ mod pruebas {
             fn de<'a>(v: Vec<&&'a str>) -> Vec<&'a str> {
                 v.into_iter().copied().collect()
             }
-            assert_eq!(de(c.operacion), ids(campo(caso, "operacion")), "{etapa}");
+            assert_eq!(
+                de(c.revision_pares),
+                ids(campo(caso, "revision-pares")),
+                "{etapa}"
+            );
             assert_eq!(c.integrador.copied(), opcion(campo(caso, "integrador")));
             assert_eq!(
                 c.verificadores
@@ -444,7 +452,7 @@ mod pruebas {
     }
 
     #[test]
-    fn la_etapa_sale_de_los_hechos_y_cuenta_operadores_distintos() {
+    fn la_etapa_sale_de_los_hechos_y_cuenta_investigadores_distintos() {
         let casos = vector("Etapas");
         assert_eq!(lista(&casos).len(), 7);
         for caso in lista(&casos) {
@@ -490,7 +498,7 @@ mod pruebas {
     }
 
     #[test]
-    fn las_salidas_vigentes_son_la_ultima_de_cada_operador() {
+    fn las_salidas_vigentes_son_la_ultima_de_cada_investigador() {
         let registro = vector("RegistroVigentes");
         let hechos = leer(str_de(&registro)).hechos;
         let mut json = Vec::new();
@@ -499,8 +507,8 @@ mod pruebas {
             if i > 0 {
                 json.push(b',');
             }
-            json.extend_from_slice(b"{\"operadorId\":");
-            crate::json::escapar(s.operador_id.unwrap(), &mut json);
+            json.extend_from_slice(b"{\"investigadorId\":");
+            crate::json::escapar(s.investigador_id.unwrap(), &mut json);
             json.extend_from_slice(b",\"salidaId\":");
             crate::json::escapar(s.salida_id.unwrap(), &mut json);
             json.extend_from_slice(b",\"hallazgos\":[");
@@ -574,7 +582,7 @@ mod pruebas {
     }
 
     #[test]
-    fn parseos_las_etiquetas_validas_salen_del_sello_sin_la_del_operador() {
+    fn parseos_las_etiquetas_validas_salen_del_sello_sin_la_del_investigador() {
         let pool_cuerpos = vector("PoolCuerpos");
         let pool: Vec<&str> = lista(&pool_cuerpos)[..7].iter().map(str_de).collect();
         let sello: Vec<Hecho> = pool
@@ -593,16 +601,16 @@ mod pruebas {
             .collect();
         let refs: Vec<&Hecho> = sello.iter().collect();
         for caso in lista(&vector("EtiquetasValidas")) {
-            let op = str_de(campo(caso, "operador"));
+            let op = str_de(campo(caso, "investigador"));
             let esperadas: Vec<&str> = lista(campo(caso, "validas")).iter().map(str_de).collect();
             assert_eq!(
-                etiquetas_validas_del_operador(op, &pool, &refs).unwrap(),
+                etiquetas_validas_del_investigador(op, &pool, &refs).unwrap(),
                 esperadas,
                 "{op}"
             );
         }
         assert_eq!(
-            etiquetas_validas_del_operador("chatgpt", &pool, &refs[1..3]).unwrap_err(),
+            etiquetas_validas_del_investigador("chatgpt", &pool, &refs[1..3]).unwrap_err(),
             str_de(&vector("ErrorEtiquetas"))
         );
     }

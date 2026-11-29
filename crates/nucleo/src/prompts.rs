@@ -1,16 +1,16 @@
 //! Port de Prompts.cs (la tabla H## y O##, los prompts del integrador, el verificador y el redactor, y
 //! el archivo del redactor) y de los controles de la redacción de InformeFinal.cs. Los textos de los
-//! prompts salen de datos/ (DAT-002); la sustitución es la de una sola pasada de operacion.rs.
+//! prompts salen de datos/ (DAT-002); la sustitución es la de una sola pasada de revision_pares.rs.
 
 use std::collections::HashMap;
 use std::io;
 
 use crate::datos;
-use crate::operacion;
 use crate::parseos;
+use crate::revision_pares;
 use crate::texto::Texto;
 
-/// Una fila de la tabla tal como la recibe el integrador: H##, el operador como O##.
+/// Una fila de la tabla tal como la recibe el integrador: H##, el investigador como O##.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HallazgoParaIntegrador {
     pub id: String,
@@ -18,10 +18,10 @@ pub struct HallazgoParaIntegrador {
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
     pub descripcion: Texto,
-    pub operador: String,
+    pub investigador: String,
 }
 
-/// Un hallazgo de la salida vigente de un operador, antes de codificarlo.
+/// Un hallazgo de la salida vigente de un investigador, antes de codificarlo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HallazgoParaTabla {
     pub hallazgo_id_original: String,
@@ -29,20 +29,20 @@ pub struct HallazgoParaTabla {
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
     pub descripcion: Texto,
-    pub operador_id_original: String,
+    pub investigador_id_original: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct FilaTabla {
     pub codigo_hallazgo: String,
     pub hallazgo_id_original: String,
-    pub codigo_operador: String,
-    pub operador_id_original: String,
+    pub codigo_investigador: String,
+    pub investigador_id_original: String,
     pub categoria: Texto,
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
     pub descripcion: Texto,
-    /// PART-022, R14: los IDs de las filas del mismo operador que eran iguales en todo salvo el ID.
+    /// PART-022, R14: los IDs de las filas del mismo investigador que eran iguales en todo salvo el ID.
     pub repetidos: Vec<String>,
 }
 
@@ -107,7 +107,7 @@ fn armar(fuente: &'static str, pares: &[(&str, &Texto)]) -> Texto {
         .zip(&valores)
         .map(|((m, _), v)| (*m, v.as_slice()))
         .collect();
-    Texto::desde_utf16(&operacion::sustituir(&plantilla, &pares))
+    Texto::desde_utf16(&revision_pares::sustituir(&plantilla, &pares))
 }
 
 /// Lo que recibe el integrador como {{HALLAZGOS}}: H##|CATEGORIA|EJE|P#,P#|DESCRIPCION|O##.
@@ -121,7 +121,10 @@ pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
             } else {
                 unir(&h.etiquetas, ",")
             };
-            let (id, operador) = (Texto::from(h.id.as_str()), Texto::from(h.operador.as_str()));
+            let (id, investigador) = (
+                Texto::from(h.id.as_str()),
+                Texto::from(h.investigador.as_str()),
+            );
             let eje = h.eje.as_ref().unwrap_or(&vacio);
             unir(
                 [
@@ -130,7 +133,7 @@ pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
                     eje,
                     &etiquetas,
                     &h.descripcion,
-                    &operador,
+                    &investigador,
                 ],
                 "|",
             )
@@ -180,20 +183,20 @@ pub fn armar_prompt_redactor(pregunta: &Texto) -> Texto {
 }
 
 /// INT-001 (armar-tabla-hallazgos.ts): H## es el orden de persistencia, nunca barajado; O## es el
-/// operador barajado con la semilla de la ronda y el pool en su orden fijo.
+/// investigador barajado con la semilla de la ronda y el pool en su orden fijo.
 pub fn armar_tabla_hallazgos(
     hallazgos: &[HallazgoParaTabla],
-    pool_operadores: &[&str],
+    pool_investigadores: &[&str],
     semilla: u32,
 ) -> Result<TablaHallazgos, String> {
     let mut codigo_de: HashMap<&str, String> = HashMap::new();
-    for (i, p) in operacion::barajar(pool_operadores, semilla)
+    for (i, p) in revision_pares::barajar(pool_investigadores, semilla)
         .into_iter()
         .enumerate()
     {
-        codigo_de.insert(p, format!("O{}", i + 1));
+        codigo_de.insert(p, format!("I{}", i + 1));
     }
-    // R14: las filas de un mismo operador iguales en todo salvo el ID se juntan en la primera; el registro no cambia.
+    // R14: las filas de un mismo investigador iguales en todo salvo el ID se juntan en la primera; el registro no cambia.
     let mut juntos: Vec<(&HallazgoParaTabla, Vec<String>)> = Vec::new();
     type Clave<'a> = (
         &'a str,
@@ -205,7 +208,7 @@ pub fn armar_tabla_hallazgos(
     let mut lugar: HashMap<Clave, usize> = HashMap::new();
     for h in hallazgos {
         let clave = (
-            h.operador_id_original.as_str(),
+            h.investigador_id_original.as_str(),
             &h.categoria,
             &h.eje,
             &h.etiquetas,
@@ -224,18 +227,18 @@ pub fn armar_tabla_hallazgos(
         .enumerate()
         .map(|(i, (h, repetidos))| {
             let codigo = codigo_de
-                .get(h.operador_id_original.as_str())
+                .get(h.investigador_id_original.as_str())
                 .ok_or_else(|| {
                     format!(
-                        "hallazgo {}: operador \"{}\" no está en el pool de operadores",
-                        h.hallazgo_id_original, h.operador_id_original
+                        "hallazgo {}: investigador \"{}\" no está en el pool de investigadores",
+                        h.hallazgo_id_original, h.investigador_id_original
                     )
                 })?;
             Ok(FilaTabla {
                 codigo_hallazgo: format!("H{}", i + 1),
                 hallazgo_id_original: h.hallazgo_id_original.clone(),
-                codigo_operador: codigo.clone(),
-                operador_id_original: h.operador_id_original.clone(),
+                codigo_investigador: codigo.clone(),
+                investigador_id_original: h.investigador_id_original.clone(),
                 categoria: h.categoria.clone(),
                 eje: h.eje.clone(),
                 etiquetas: h.etiquetas.clone(),
@@ -252,7 +255,7 @@ pub fn armar_tabla_hallazgos(
             eje: f.eje.clone(),
             etiquetas: f.etiquetas.clone(),
             descripcion: f.descripcion.clone(),
-            operador: f.codigo_operador.clone(),
+            investigador: f.codigo_investigador.clone(),
         })
         .collect();
     Ok(TablaHallazgos { filas, para_prompt })
@@ -272,10 +275,10 @@ pub fn armar_archivo_redactor(m: &MaterialRedactor) -> Texto {
     }
     partes.extend([
         "===== HALLAZGOS =====".into(),
-        "H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|OPERADOR".into(),
+        "H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|INVESTIGADOR".into(),
         m.tabla.clone(),
         "===== RESPUESTAS =====".into(),
-        Texto::desde_utf16(&operacion::cuerpo_de(&m.respuestas)),
+        Texto::desde_utf16(&revision_pares::cuerpo_de(&m.respuestas)),
     ]);
     unir(&partes, "\n\n")
 }
@@ -369,7 +372,7 @@ fn clave_de_url(url: &U) -> Vec<u16> {
             .iter()
             .position(|&c| c == BARRA)
             .map_or(t.len(), |k| n + 3 + k);
-        [operacion::minusculas(&t[..fin]), t[fin..].to_vec()].concat()
+        [revision_pares::minusculas(&t[..fin]), t[fin..].to_vec()].concat()
     } else {
         t.to_vec()
     };
@@ -525,7 +528,7 @@ fn enlaces_n(n: usize) -> String {
     }
 }
 
-/// La línea de control de la lectura del archivo (la misma para el redactor y, desde PART-027, para el operador).
+/// La línea de control de la lectura del archivo (la misma para el redactor y, desde PART-027, para el investigador).
 pub fn texto_de_lectura(lectura: &str) -> &'static str {
     match lectura {
         "entero" => {
@@ -650,7 +653,7 @@ mod pruebas {
                 eje: opcional(campo(h, "eje")),
                 etiquetas: textos(campo(h, "etiquetas")),
                 descripcion: texto_de(campo(h, "descripcion")).clone(),
-                operador: str_de(campo(h, "operador")).into(),
+                investigador: str_de(campo(h, "investigador")).into(),
             })
             .collect()
     }
@@ -667,16 +670,16 @@ mod pruebas {
             .collect()
     }
 
-    /// PART-022, R14: las filas de un mismo operador iguales en todo salvo el ID se juntan en la primera.
+    /// PART-022, R14: las filas de un mismo investigador iguales en todo salvo el ID se juntan en la primera.
     #[test]
-    fn prompts_las_filas_iguales_del_mismo_operador_se_juntan() {
+    fn prompts_las_filas_iguales_del_mismo_investigador_se_juntan() {
         let h = |id: &str, op: &str, d: &str| HallazgoParaTabla {
             hallazgo_id_original: id.into(),
             categoria: "DIVERGENCIA".into(),
             eje: Some("HECHOS".into()),
             etiquetas: vec!["P1".into()],
             descripcion: d.into(),
-            operador_id_original: op.into(),
+            investigador_id_original: op.into(),
         };
         let t = armar_tabla_hallazgos(
             &[
@@ -755,7 +758,7 @@ mod pruebas {
                 eje: opcional(campo(h, "eje")),
                 etiquetas: textos(campo(h, "etiquetas")),
                 descripcion: texto_de(campo(h, "descripcion")).clone(),
-                operador_id_original: str_de(campo(h, "operadorIdOriginal")).into(),
+                investigador_id_original: str_de(campo(h, "investigadorIdOriginal")).into(),
             })
             .collect()
     }
@@ -769,7 +772,7 @@ mod pruebas {
     }
 
     /// INT-001 e INV-INT-001: H## en orden de persistencia, O## barajado con la semilla; el id real
-    /// del operador nunca llega a la fila del prompt.
+    /// del investigador nunca llega a la fila del prompt.
     #[test]
     fn prompts_la_tabla_de_hallazgos_es_la_misma_que_en_la_unity() {
         let pool: Vec<String> = lista(&vector("PoolCuerpos"))
@@ -779,9 +782,12 @@ mod pruebas {
             .collect();
         let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
         let mut para = para_tabla();
-        let tabla =
-            armar_tabla_hallazgos(&para, &pool, operacion::hash_semilla(&t("semilla-fija")))
-                .unwrap();
+        let tabla = armar_tabla_hallazgos(
+            &para,
+            &pool,
+            revision_pares::hash_semilla(&t("semilla-fija")),
+        )
+        .unwrap();
         let obtenido = obj(vec![
             (
                 "filas",
@@ -793,8 +799,8 @@ mod pruebas {
                             obj(vec![
                                 ("codigoHallazgo", vs(&f.codigo_hallazgo)),
                                 ("hallazgoIdOriginal", vs(&f.hallazgo_id_original)),
-                                ("codigoOperador", vs(&f.codigo_operador)),
-                                ("operadorIdOriginal", vs(&f.operador_id_original)),
+                                ("codigoInvestigador", vs(&f.codigo_investigador)),
+                                ("investigadorIdOriginal", vs(&f.investigador_id_original)),
                                 ("categoria", vt(&f.categoria)),
                                 ("eje", eje(&f.eje)),
                                 ("etiquetas", etiquetas(&f.etiquetas)),
@@ -817,7 +823,7 @@ mod pruebas {
                                 ("eje", eje(&h.eje)),
                                 ("etiquetas", etiquetas(&h.etiquetas)),
                                 ("descripcion", vt(&h.descripcion)),
-                                ("operador", vs(&h.operador)),
+                                ("investigador", vs(&h.investigador)),
                             ])
                         })
                         .collect(),
@@ -826,7 +832,7 @@ mod pruebas {
         ]);
         assert_eq!(obtenido, leer("Tabla"));
 
-        para[0].operador_id_original = "deepseek".into();
+        para[0].investigador_id_original = "deepseek".into();
         assert_eq!(
             armar_tabla_hallazgos(&para[..1], &pool, 1),
             Err(str_de(&vector("ErrorTabla")).to_string())

@@ -6,7 +6,7 @@ use crate::json::{self, Valor};
 use crate::texto::Texto;
 
 /// RON-001: los diez, en el orden de la configuración y del pool.
-pub use crate::operacion::CONOCIDOS;
+pub use crate::revision_pares::CONOCIDOS;
 
 /// El archivo aparte en la carpeta de datos, nunca el registro.
 pub const ARCHIVO_SELECCION: &str = "seleccion-proveedores.json";
@@ -81,7 +81,7 @@ impl RolesElegidos {
         [&self.verificador1, &self.verificador2]
     }
 
-    /// RON-008: los que trabajan en esa etapa de rol; ninguno en las de los operadores.
+    /// RON-008: los que trabajan en esa etapa de rol; ninguno en las de los investigadores.
     pub fn de_la_etapa(&self, etapa: &str) -> Vec<&str> {
         match etapa {
             "integracion" => vec![&self.integrador],
@@ -285,8 +285,8 @@ pub fn recordatorio(etapa: &str) -> &'static str {
         "investigacion" => {
             "En cada panel, activa la búsqueda web o la investigación profunda del proveedor, revisa y envía. Antes de capturar, abre el panel de fuentes."
         }
-        "operacion" => {
-            "En cada panel, activa el razonamiento, sin búsqueda web. Revisa la operación y envíala. Si va con archivo, comprueba que quedó adjunto."
+        "revision-pares" => {
+            "En cada panel, activa el razonamiento, sin búsqueda web. Revisa la revisión de pares y envíala. Si va con archivo, comprueba que quedó adjunto."
         }
         "integracion" => {
             "En el panel del integrador, activa el razonamiento, sin búsqueda web. Revisa el prompt y envíalo."
@@ -323,7 +323,7 @@ pub fn declarar(
 pub const ETAPAS: [&str; 7] = [
     "pregunta",
     "investigacion",
-    "operacion",
+    "revision-pares",
     "integracion",
     "verificacion",
     "redaccion",
@@ -332,7 +332,7 @@ pub const ETAPAS: [&str; 7] = [
 pub const NOMBRES_ETAPA: [&str; 7] = [
     "Pregunta",
     "Investigación",
-    "Operación",
+    "Revisión de pares",
     "Integración",
     "Verificación",
     "Redacción",
@@ -669,7 +669,7 @@ mod pruebas {
         let etapas = [
             ("pregunta", vec![]),
             ("investigacion", vec![]),
-            ("operacion", vec![]),
+            ("revision-pares", vec![]),
             ("integracion", vec!["glm"]),
             ("verificacion", vec!["qwen", "deepseek"]),
             ("redaccion", vec!["glm"]),

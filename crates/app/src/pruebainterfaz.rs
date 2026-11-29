@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Model, SharedString};
 use crate::autoprueba::Anotador;
 use crate::interfaz::Interfaz;
 
-const OPERADORES_ESPERADOS: [&str; 6] =
+const INVESTIGADORES_ESPERADOS: [&str; 6] =
     ["chatgpt", "gemini", "glm", "qwen", "deepseek", "perplexity"];
 
 async fn esperar(ms: u64) {
@@ -117,9 +117,9 @@ fn opcion(m: slint::ModelRc<SharedString>, indice: i32) -> String {
         .unwrap_or_default()
 }
 
-fn comprobar_ronda(a: &mut Anotador, i: &Interfaz, nombre: &str, operadores: &[&str]) {
+fn comprobar_ronda(a: &mut Anotador, i: &Interfaz, nombre: &str, investigadores: &[&str]) {
     // D62: las filas de los roles son las tres del consejo (la Unity esperaba solo claude y grok).
-    let esperadas: Vec<&str> = operadores
+    let esperadas: Vec<&str> = investigadores
         .iter()
         .copied()
         .chain(["claude", "grok", "kimi"])
@@ -327,7 +327,7 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         a,
         i,
         "ronda con el consejo recién guardado",
-        &OPERADORES_ESPERADOS,
+        &INVESTIGADORES_ESPERADOS,
     );
 
     // IFZ-014: la ronda sembrada aparece en el historial, sin informe.
@@ -378,7 +378,7 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         a,
         i,
         "el consejo guardado se aplica al reabrir",
-        &OPERADORES_ESPERADOS,
+        &INVESTIGADORES_ESPERADOS,
     );
     hasta(10, || {
         ui.get_paso_texto() == "Capturar los que terminaron (0)"
@@ -493,7 +493,7 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         a,
         i,
         "el cambio no se aplica antes de reabrir",
-        &OPERADORES_ESPERADOS,
+        &INVESTIGADORES_ESPERADOS,
     );
     // Para la fase 3: un archivo con el tema y sin el tamaño; el tema se conserva.
     std::fs::write(
@@ -507,7 +507,7 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
 
 async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let ui = &i.ui;
-    let sin_qwen: Vec<&str> = OPERADORES_ESPERADOS
+    let sin_qwen: Vec<&str> = INVESTIGADORES_ESPERADOS
         .iter()
         .copied()
         .filter(|id| *id != "qwen")

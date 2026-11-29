@@ -1,13 +1,13 @@
 # Integrador
 
-Propósito: armar para el integrador la tabla anonimizada de hallazgos de los operadores, pegarle su prompt en una conversación nueva y registrar su informe trazable a los H##.
+Propósito: armar para el integrador la tabla anonimizada de hallazgos de los investigadores, pegarle su prompt en una conversación nueva y registrar su informe trazable a los H##.
 
 > Extraído de ChatCouncil-Unity (ChatCouncil-main, commit 247f6db) el 2026-11-07. Rutas relativas a ese repo.
 
 ## Requisitos
 
 ### INT-001 · Tabla de hallazgos H## y O##
-- Qué hace: junta los hallazgos de las salidas vigentes de cada operador; H## sigue el orden de persistencia (nunca barajado) y O## es el operador barajado con la semilla de la ronda, para que el integrador no sepa qué operador registró qué. Un hallazgo de un operador fuera del pool tira «hallazgo {id}: operador "{op}" no está en el pool de operadores».
+- Qué hace: junta los hallazgos de las salidas vigentes de cada investigador; H## sigue el orden de persistencia (nunca barajado) y O## es el investigador barajado con la semilla de la ronda, para que el integrador no sepa qué investigador registró qué. Un hallazgo de un investigador fuera del pool tira «hallazgo {id}: investigador "{op}" no está en el pool de investigadores».
 - Condición y resultado observable: cada línea de la tabla tiene seis campos `H##|CATEGORIA|EJE|P#,P#|DESCRIPCION|O##`; sin etiquetas, «—».
 - Fuente: motor/Runtime/Prompts.cs:101-103 ; motor/Runtime/Prompts.cs:118-152 ; motor/Runtime/Puerta.cs:598-613
 - Prueba: vector — motor/Tests/RondaPruebas.cs:46 (LaTablaDeHallazgosEsLaMismaQueEnTypeScript) ; motor/Tests/Referencias.g.cs:336 (Tabla) ; motor/Tests/Referencias.g.cs:337 (ErrorTabla)
@@ -71,8 +71,8 @@ Propósito: armar para el integrador la tabla anonimizada de hallazgos de los op
 
 ## Invariantes
 
-### INV-INT-001 · El integrador nunca sabe qué operador registró qué
-- Qué nunca pasa: la tabla expone el id real del operador; solo O## barajado con la semilla.
+### INV-INT-001 · El integrador nunca sabe qué investigador registró qué
+- Qué nunca pasa: la tabla expone el id real del investigador; solo O## barajado con la semilla.
 - Fuente: motor/Runtime/Prompts.cs:118-127 ; motor/Runtime/Prompts.cs:140-148
 - Prueba: vector — motor/Tests/RondaPruebas.cs:46 (LaTablaDeHallazgosEsLaMismaQueEnTypeScript)
 

@@ -5,23 +5,14 @@ pub mod ajustes;
 pub mod datos;
 pub mod diagnosticos;
 pub mod dominio;
-pub mod importar;
 pub mod informe;
 pub mod json;
-#[cfg(test)]
-mod medicion_cc2;
-#[cfg(test)]
-mod medicion_e9;
-#[cfg(test)]
-mod medicion_roles;
-#[cfg(test)]
-mod medicion_tiempos_e9;
 mod nfd;
-pub mod operacion;
 pub mod parseos;
 pub mod prompts;
 pub mod puerta;
 pub mod registro;
+pub mod revision_pares;
 pub mod ronda;
 pub mod texto;
 pub mod urls;

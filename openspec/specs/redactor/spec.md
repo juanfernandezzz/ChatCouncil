@@ -7,7 +7,7 @@ Propósito: entregar al redactor un archivo con todo el material de la ronda (in
 ## Requisitos
 
 ### RED-001 · Archivo del redactor
-- Qué hace: arma un archivo con estas secciones en orden: «===== INFORME =====» (texto del último informe del integrador), una «===== VERIFICACION {A|B} =====» por verificación vigente (o «===== VERIFICACION =====» con «(sin verificacion capturada en esta ronda)»), «===== HALLAZGOS =====» con la cabecera «H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|OPERADOR» y la tabla, y «===== RESPUESTAS =====» con las respuestas de todo el pool por código P#; le intercala marcas cada 1.000 caracteres y la de FIN.
+- Qué hace: arma un archivo con estas secciones en orden: «===== INFORME =====» (texto del último informe del integrador), una «===== VERIFICACION {A|B} =====» por verificación vigente (o «===== VERIFICACION =====» con «(sin verificacion capturada en esta ronda)»), «===== HALLAZGOS =====» con la cabecera «H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|INVESTIGADOR» y la tabla, y «===== RESPUESTAS =====» con las respuestas de todo el pool por código P#; le intercala marcas cada 1.000 caracteres y la de FIN.
 - Condición y resultado observable: el archivo `redactor-{AAAA-MM-DD-HHMM}.txt` contiene las cuatro partes y la primera y la última marca.
 - Fuente: motor/Runtime/Prompts.cs:156-162 ; motor/Runtime/Puerta.cs:651-686
 - Prueba: vector — motor/Tests/PromptsPruebas.cs:50 (ElArchivoDelRedactorEsElMismoQueArmaElTypeScript) ; motor/Tests/Referencias.g.cs:222 (ArchivosRedactor)

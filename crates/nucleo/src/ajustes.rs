@@ -260,7 +260,7 @@ mod pruebas {
         );
         assert_eq!(TITULO_BIENVENIDA, "Te damos la bienvenida");
     }
-    use crate::operacion::CONOCIDOS;
+    use crate::revision_pares::CONOCIDOS;
     use std::fs;
     use std::path::PathBuf;
 

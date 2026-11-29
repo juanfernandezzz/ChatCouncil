@@ -636,7 +636,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                             spacing: 8px;
                             HorizontalLayout {
                                 spacing: 4px;
-                                for nombre[i] in ["1 Pregunta", "2 Investigación", "3 Operación", "4 Integración", "5 Verificación", "6 Redacción", "7 Informe"] : VerticalLayout {
+                                for nombre[i] in ["1 Pregunta", "2 Investigación", "3 Revisión de pares", "4 Integración", "5 Verificación", "6 Redacción", "7 Informe"] : VerticalLayout {
                                     spacing: 2px;
                                     // IFZ-021: el lector dice si la etapa es la actual o ya se hizo.
                                     Text { text: nombre; font-weight: i == root.etapa-actual ? 600 : 400; color: Palette.foreground; accessible-label: nombre + (i == root.etapa-actual ? ", etapa actual" : i < root.etapa-actual ? ", hecha" : ""); }
@@ -815,7 +815,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                                     Parrafo { text: "Marca los proveedores que se cargan al abrir la app."; }
                                     for m in root.marcas : Marcar { text: m.nombre; checked <=> m.marcado; }
                                     Text { text: "Roles"; font-weight: 600; color: Palette.foreground; }
-                                    Secundario { text: "Los proveedores sin rol investigan y operan."; }
+                                    Secundario { text: "Los proveedores con un rol son los operadores; los que no tienen rol son los investigadores."; }
                                     integrador := Elegir { etiqueta: root.etiquetas-rol[0]; opciones: root.nombres-rol; indice <=> root.idx-integrador; }
                                     Elegir { etiqueta: root.etiquetas-rol[1]; opciones: root.nombres; indice <=> root.idx-verificador1; }
                                     Elegir { etiqueta: root.etiquetas-rol[2]; opciones: root.nombres; indice <=> root.idx-verificador2; }
@@ -923,19 +923,20 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                                 alignment: start;
                                 TituloBloque { text: "Ayuda"; font-size: 1.4rem; }
                                 TituloBloque { text: "Cómo funciona una ronda"; }
-                                Parrafo { text: "Haces una pregunta a varios proveedores de IA a la vez, cada uno en su página y con tu cuenta. Después cada proveedor revisa a ciegas lo que respondieron los demás y anota en qué coinciden y en qué no. Un integrador junta esos hallazgos en un informe, dos verificadores revisan por separado las fuentes en la web y un redactor escribe la respuesta final."; }
+                                Parrafo { text: "Haces una pregunta a varios proveedores de IA a la vez, cada uno en su página y con tu cuenta: son los investigadores. Después cada investigador revisa a ciegas lo que respondieron los demás y anota en qué coinciden y en qué no. Luego trabajan los operadores: un integrador junta esos hallazgos en una integración, dos verificadores hacen una última revisión de las fuentes y un redactor escribe la respuesta final."; }
                                 Parrafo { text: "La app pega, envía cuando tú lo confirmas, captura y arma el informe. Antes de enviar te dice qué activar en cada proveedor; también puedes enviar a mano en cada página."; }
                                 TituloBloque { text: "Las siete etapas"; }
                                 Parrafo { text: "1. Pregunta: escribes la pregunta y la app la pega en cada página."; }
                                 Parrafo { text: "2. Investigación: en cada página activas la búsqueda web o la investigación profunda; después envías con «Enviar a todos» o a mano. Cuando terminan, la app captura las respuestas."; }
-                                Parrafo { text: "3. Operación: la app abre una conversación nueva en cada página y le pega las respuestas de los demás, sin decir de quién son. Envías con «Enviar a todos» o a mano, y la app captura lo que cada uno encontró."; }
-                                Parrafo { text: "4. Integración: el integrador recibe la tabla de hallazgos y escribe el informe."; }
-                                Parrafo { text: "5. Verificación: dos verificadores revisan por separado en la web las fuentes de lo que conviene rescatar; el informe muestra las dos verificaciones para compararlas."; }
+                                Parrafo { text: "3. Revisión de pares: la app abre una conversación nueva en cada página y le pega las respuestas de los demás, sin decir de quién son. Envías con «Enviar a todos» o a mano, y la app captura lo que cada uno encontró."; }
+                                Parrafo { text: "4. Integración: el integrador recibe la tabla de hallazgos que arma la app y escribe la integración: en qué convergen las respuestas, en qué divergen y qué queda sin resolver."; }
+                                Parrafo { text: "5. Verificación: dos verificadores hacen, por separado, una última revisión de las fuentes de lo que conviene rescatar, para encontrar errores en los argumentos antes de la respuesta final; el informe muestra las dos verificaciones para compararlas."; }
                                 Parrafo { text: "6. Redacción: el redactor recibe todo el material en un archivo adjunto y escribe la respuesta final."; }
-                                Parrafo { text: "7. Informe: la app comprueba las direcciones web que citaron los verificadores y arma una carpeta con el informe en Markdown y PDF y las respuestas de cada proveedor."; }
+                                Parrafo { text: "7. Informe: la app comprueba las direcciones web que citaron los verificadores y arma una carpeta con el informe en Markdown y PDF y las respuestas de cada investigador."; }
                                 TituloBloque { text: "Palabras de la app"; }
-                                Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini y los demás). Los que no tienen un rol investigan y después evalúan las respuestas de los otros."; }
-                                Parrafo { text: "Roles: integrador, dos verificadores y redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
+                                Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini, Muse y los demás). En una ronda, cada proveedor es investigador u operador."; }
+                                Parrafo { text: "Investigadores: los proveedores sin rol. Responden la pregunta y después, en la Revisión de pares, revisan a ciegas las respuestas de los otros."; }
+                                Parrafo { text: "Operadores: los proveedores con un rol: el integrador, los dos verificadores y el redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
                                 TituloBloque { text: "Atajos de teclado"; }
                                 Parrafo { text: "F1 y F2: el panel anterior y el siguiente. Ctrl+Mayús+Tab y Ctrl+Tab hacen lo mismo."; }
                                 Parrafo { text: "F3: el paso siguiente (el botón principal)."; }

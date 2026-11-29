@@ -1,15 +1,15 @@
 //! La Puerta mínima (Puerta.cs de la Unity, D13): la conversación y la ronda en curso, y los comandos
-//! que dejan sus hechos en el registro. REG-008 a REG-011, REG-014 a REG-016 y la operación (OPE-001,
+//! que dejan sus hechos en el registro. REG-008 a REG-011, REG-014 a REG-016 y la revisión de pares (OPE-001,
 //! OPE-002, OPE-012, OPE-013); el resto de la Puerta llega con las partes que portan sus etapas.
 
 use crate::datos;
 use crate::dominio;
 use crate::informe;
 use crate::json::Valor;
-use crate::operacion::{self, EntradaSello, INTERVALO_MARCA, RespuestaParaOperar};
 use crate::parseos;
 use crate::prompts;
 use crate::registro::{self, Hecho, RegistroLeido};
+use crate::revision_pares::{self, EntradaSello, INTERVALO_MARCA, RespuestaParaOperar};
 use crate::ronda::{self, RolesElegidos};
 use crate::texto::Texto;
 use crate::urls::{self, Http};
@@ -185,7 +185,7 @@ pub struct Puerta {
     reloj: Box<dyn Fn() -> SystemTime>,
     activos: Vec<String>,
     roles: RolesElegidos,
-    /// El pool de operadores en su orden fijo, de donde salen los P#.
+    /// El pool de investigadores en su orden fijo, de donde salen los P#.
     pool: Vec<String>,
     /// PART-036 (A6): las specs en uso (las del ejecutable o las de la carpeta de datos), para el informe.
     specs: String,
@@ -203,7 +203,7 @@ pub struct Puerta {
     /// Segundos al este de UTC de la hora local en ese instante: la de los nombres de archivo.
     desfase_local: fn(SystemTime) -> i64,
     // Lo último que se pegó en cada panel, en este proceso: es el promptCompleto de lo que se capture después.
-    prompt_operador: HashMap<String, Texto>,
+    prompt_investigador: HashMap<String, Texto>,
     prompt_integrador: Option<Texto>,
     prompt_verificador: Option<Texto>,
     prompt_redactor: Option<Texto>,
@@ -256,7 +256,7 @@ impl Lectura {
 /// El único paso siguiente de la etapa, que decide el motor, y lo que Juan hace a mano en ese momento.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Paso {
-    /// pregunta, investigacion, operacion, integracion, verificacion, redaccion o informe.
+    /// pregunta, investigacion, revision_pares, integracion, verificacion, redaccion o informe.
     pub etapa: &'static str,
     pub accion: &'static str,
     pub texto: &'static str,
@@ -273,10 +273,10 @@ fn paso(etapa: &'static str, accion: &'static str, texto: &'static str) -> Paso 
 }
 
 /// El texto del botón primario y si se puede usar ahora (PantallaRonda.cs:508): capturar en
-/// investigación u operación cuenta los terminados; lo imposible queda deshabilitado (D7).
+/// investigación u revisión de pares cuenta los terminados; lo imposible queda deshabilitado (D7).
 pub fn texto_del_paso(paso: &Paso, terminados: usize, rol_listo: bool) -> (String, bool) {
     match paso.accion {
-        "capturar" if matches!(paso.etapa, "investigacion" | "operacion") => {
+        "capturar" if matches!(paso.etapa, "investigacion" | "revision-pares") => {
             (format!("{} ({terminados})", paso.texto), terminados > 0)
         }
         "capturar" => (paso.texto.to_string(), rol_listo),
@@ -307,8 +307,8 @@ fn opcional(t: Option<&Texto>) -> Valor {
 pub const PEGAR_AQUI: &str = "Pegar la pregunta aquí";
 /// La acción del panel que lo captura solo (PantallaRonda.cs:46); la interfaz le agrega la fase.
 pub const CAPTURAR_ESTE: &str = "Capturar este panel";
-/// Las acciones de un panel en la operación y en los roles (PantallaRonda.cs:51-54).
-pub const PEGAR_OPERACION_AQUI: &str = "Pegar la operación aquí";
+/// Las acciones de un panel en la revisión de pares y en los roles (PantallaRonda.cs:51-54).
+pub const PEGAR_REVISION_PARES_AQUI: &str = "Pegar la revisión de pares aquí";
 pub const PEGAR_PROMPT_AQUI: &str = "Pegar el prompt aquí";
 
 /// Qué pasó y qué hacer con un panel (D9): el detalle de la cabecera, la línea corta del selector (H7)
@@ -320,16 +320,16 @@ pub struct Situacion {
     pub accion: Option<&'static str>,
 }
 
-/// Lo que se pega en el panel de un operador (Puerta.Operacion).
+/// Lo que se pega en el panel de un investigador (Puerta.revision_pares).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Operacion {
-    pub operador_id: String,
+pub struct RevisionPares {
+    pub investigador_id: String,
     /// Lo que se pega: el prompt entero con sus marcas, o sin el cuerpo si va con archivo.
     pub texto: Texto,
     pub cuerpo_archivo: Option<Texto>,
     pub nombre_archivo: Option<String>,
     pub marcas: Vec<String>,
-    /// El prompt tal como lo lee el operador, con el archivo adjunto incluido.
+    /// El prompt tal como lo lee el investigador, con el archivo adjunto incluido.
     pub prompt_completo: Texto,
 }
 
@@ -475,7 +475,7 @@ fn para_tabla(hechos: &[Hecho], ronda_id: &Texto) -> Vec<prompts::HallazgoParaTa
                 eje: h.texto("eje").cloned(),
                 etiquetas: textos_de_lista(h.valor("etiquetas")),
                 descripcion: h.texto("descripcion").cloned().unwrap_or_default(),
-                operador_id_original: cadena(s.operador_id),
+                investigador_id_original: cadena(s.investigador_id),
             })
         })
         .collect()
@@ -686,7 +686,7 @@ fn informe_vigente(leido: &RegistroLeido, ronda: &Hecho) -> io::Result<Texto> {
 }
 
 impl Puerta {
-    /// `pool` es el de operadores en su orden fijo, de donde salen los P#.
+    /// `pool` es el de investigadores en su orden fijo, de donde salen los P#.
     pub fn new(
         carpeta: PathBuf,
         nuevo_id: Box<dyn FnMut() -> String>,
@@ -713,7 +713,7 @@ impl Puerta {
             historial: RefCell::default(),
             lecturas_historial: Cell::new(0),
             desfase_local: desfase_local_del_sistema,
-            prompt_operador: HashMap::new(),
+            prompt_investigador: HashMap::new(),
             prompt_integrador: None,
             prompt_verificador: None,
             prompt_redactor: None,
@@ -948,7 +948,7 @@ impl Puerta {
     /// la conversación sigue.
     pub fn abandonar_ronda(&mut self) {
         self.ronda_actual = None;
-        self.prompt_operador.clear();
+        self.prompt_investigador.clear();
         self.prompt_integrador = None;
         self.prompt_verificador = None;
         self.prompt_redactor = None;
@@ -1068,7 +1068,7 @@ impl Puerta {
         let (Some(_), Some(ronda_id)) = (&self.conversacion_actual, self.ronda_actual.clone())
         else {
             return Err(falla(
-                "no hay una ronda activa: captura las respuestas del pool antes de pegar la operación",
+                "no hay una ronda activa: captura las respuestas del pool antes de pegar la revisión de pares",
             ));
         };
         let leido = self.leer_registro()?;
@@ -1083,7 +1083,7 @@ impl Puerta {
             .cloned()
             .ok_or_else(|| {
                 falla(format!(
-                    "la ronda {ronda_id} no tiene pregunta registrada: declárala antes de pegar la operación"
+                    "la ronda {ronda_id} no tiene pregunta registrada: declárala antes de pegar la revisión de pares"
                 ))
             })?;
         // UltimaPorProveedor: gana la última captura de cada uno.
@@ -1106,7 +1106,7 @@ impl Puerta {
             .collect();
         if !faltantes.is_empty() {
             return Err(falla(format!(
-                "faltan respuestas capturadas en esta ronda: {}. Usa \"Capturar\" antes de pegar la operación",
+                "faltan respuestas capturadas en esta ronda: {}. Usa \"Capturar\" antes de pegar la revisión de pares",
                 faltantes.join(", ")
             )));
         }
@@ -1118,7 +1118,7 @@ impl Puerta {
     fn armar_y_persistir_cuerpos(
         &mut self,
         pool: &[&str],
-    ) -> io::Result<(Texto, operacion::CuerposPorOperador)> {
+    ) -> io::Result<(Texto, revision_pares::CuerposPorInvestigador)> {
         let (leido, ronda, pregunta, ultimas) = self.preparar_ronda(pool)?;
         let ronda_id = ronda.texto("id").cloned().unwrap_or_default();
         let resultado = self.cuerpos_de_ronda(&leido, &ronda, &ultimas, pool)?;
@@ -1160,7 +1160,7 @@ impl Puerta {
         Ok((pregunta, resultado))
     }
 
-    /// ArmarCuerposDeRonda: los cuerpos de todos los operadores con la semilla persistida de la
+    /// ArmarCuerposDeRonda: los cuerpos de todos los investigadores con la semilla persistida de la
     /// ronda, sin escribir nada.
     fn cuerpos_de_ronda(
         &mut self,
@@ -1168,7 +1168,7 @@ impl Puerta {
         ronda: &Hecho,
         ultimas: &HashMap<String, Hecho>,
         pool: &[&str],
-    ) -> io::Result<operacion::CuerposPorOperador> {
+    ) -> io::Result<revision_pares::CuerposPorInvestigador> {
         // Sin semilla no hay barajado que reproducir, y simular uno inventaría un dato.
         let Some(semilla) = ronda.texto("semilla") else {
             return Err(falla(format!(
@@ -1201,10 +1201,10 @@ impl Puerta {
             })
             .collect();
         let nuevo_id = &mut self.nuevo_id;
-        operacion::armar_cuerpos_por_operador(
+        revision_pares::armar_cuerpos_por_investigador(
             &para_operar,
             pool,
-            operacion::hash_semilla(semilla),
+            revision_pares::hash_semilla(semilla),
             &mut || nuevo_id(),
         )
         .map_err(falla)
@@ -1233,37 +1233,39 @@ impl Puerta {
         format!("{}-{}{}", &s[..10], &s[11..13], &s[14..16])
     }
 
-    /// OPE-013: la operación de un panel, pegada (el prompt entero con sus marcas) o con archivo (el
+    /// OPE-013: la revisión de pares de un panel, pegada (el prompt entero con sus marcas) o con archivo (el
     /// prompt sin cuerpo, y el cuerpo con sus marcas en un .txt). Escribe el sello la primera vez.
-    pub fn armar_operacion(
+    pub fn armar_revision_pares(
         &mut self,
-        operador_id: &str,
+        investigador_id: &str,
         con_archivo: bool,
-    ) -> io::Result<Operacion> {
+    ) -> io::Result<RevisionPares> {
         self.profundidad += 1;
-        let r = (|| -> io::Result<Operacion> {
+        let r = (|| -> io::Result<RevisionPares> {
             let pool = self.pool.clone();
             let pool = &strs(&pool)[..];
-            if !pool.contains(&operador_id) {
+            if !pool.contains(&investigador_id) {
                 return Err(falla(format!(
-                    "\"{}\" no es un operador del pool: no tiene cuerpo que operar",
-                    dominio::nombre_proveedor(operador_id)
+                    "\"{}\" no es un investigador del pool: no tiene cuerpo que operar",
+                    dominio::nombre_proveedor(investigador_id)
                 )));
             }
             let (pregunta, resultado) = self.armar_y_persistir_cuerpos(pool)?;
             let cuerpo = resultado
                 .cuerpos
                 .iter()
-                .find(|c| c.operador_id == operador_id)
-                .expect("un cuerpo por operador del pool");
+                .find(|c| c.investigador_id == investigador_id)
+                .expect("un cuerpo por investigador del pool");
             let token = (self.nuevo_id)();
             let marca_fin = format!("[[CC-MARCA-FIN-{token}]]");
             // Cuerpo y marcas siguen en UTF-16 hasta el final: un solo paso a Texto.
             if con_archivo {
-                let prompt =
-                    operacion::prompt_con_archivo(&pregunta, cuerpo.respuestas_para_operador.len());
-                let (mut unidades, mut marcas) = operacion::marcas_intercaladas(
-                    &operacion::cuerpo_de(&cuerpo.respuestas_para_operador),
+                let prompt = revision_pares::prompt_con_archivo(
+                    &pregunta,
+                    cuerpo.respuestas_para_investigador.len(),
+                );
+                let (mut unidades, mut marcas) = revision_pares::marcas_intercaladas(
+                    &revision_pares::cuerpo_de(&cuerpo.respuestas_para_investigador),
                     &token,
                     INTERVALO_MARCA,
                 );
@@ -1274,8 +1276,8 @@ impl Puerta {
                 let azar = self.azar_de_nombre();
                 let nombre = format!("respuestas-{}-{azar}.txt", self.sello_de_archivo());
                 let cabecera = Texto::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
-                return Ok(Operacion {
-                    operador_id: operador_id.to_string(),
+                return Ok(RevisionPares {
+                    investigador_id: investigador_id.to_string(),
                     prompt_completo: concatenar(&[&prompt, &cabecera, &archivo]),
                     texto: prompt,
                     cuerpo_archivo: Some(archivo),
@@ -1284,16 +1286,19 @@ impl Puerta {
                 });
             }
             // Las marcas van sobre el texto ENTERO; sin salto final, que cada editor trata distinto.
-            let (mut unidades, mut marcas) = operacion::marcas_intercaladas(
-                &operacion::prompt_operacion_utf16(&pregunta, &cuerpo.respuestas_para_operador),
+            let (mut unidades, mut marcas) = revision_pares::marcas_intercaladas(
+                &revision_pares::prompt_revision_pares_utf16(
+                    &pregunta,
+                    &cuerpo.respuestas_para_investigador,
+                ),
                 &token,
                 INTERVALO_MARCA,
             );
             unidades.extend(format!("\n{marca_fin}").encode_utf16());
             marcas.push(marca_fin);
             let completo = Texto::desde_utf16(&unidades);
-            Ok(Operacion {
-                operador_id: operador_id.to_string(),
+            Ok(RevisionPares {
+                investigador_id: investigador_id.to_string(),
                 texto: completo.clone(),
                 cuerpo_archivo: None,
                 nombre_archivo: None,
@@ -1319,7 +1324,7 @@ impl Puerta {
             .find(|h| h.tipo() == "ronda" && h.texto("id") == Some(&id))
             .ok_or_else(|| falla("no se encontró la ronda actual en el registro"))?
             .clone();
-        let Some(semilla) = ronda.texto("semilla").map(operacion::hash_semilla) else {
+        let Some(semilla) = ronda.texto("semilla").map(revision_pares::hash_semilla) else {
             return Err(falla("la ronda no tiene semilla persistida"));
         };
         let pregunta = dominio::pregunta_efectiva_de_ronda(&leido.hechos, &ronda)
@@ -1340,7 +1345,7 @@ impl Puerta {
         let pool = self.pool.clone();
         let (_, _, pregunta, tabla) = self.tabla_de_ronda(&strs(&pool), "integrador")?;
         let token = (self.nuevo_id)();
-        let (mut unidades, marcas) = operacion::marcas_intercaladas(
+        let (mut unidades, marcas) = revision_pares::marcas_intercaladas(
             &prompts::armar_archivo_integrador(&tabla.para_prompt).a_utf16(),
             &token,
             INTERVALO_MARCA,
@@ -1367,7 +1372,7 @@ impl Puerta {
         })
     }
 
-    /// El prompt del integrador tal como lo lee el operador, con el archivo adjunto incluido.
+    /// El prompt del integrador tal como lo lee el investigador, con el archivo adjunto incluido.
     pub fn armar_prompt_integrador(&mut self) -> io::Result<Texto> {
         Ok(self.armar_integrador()?.prompt_completo)
     }
@@ -1440,7 +1445,7 @@ impl Puerta {
                 ))
             })
             .collect::<io::Result<Vec<_>>>()?;
-        let (verificaciones, sello) = operacion::anonimizar_verificaciones(
+        let (verificaciones, sello) = revision_pares::anonimizar_verificaciones(
             &salidas,
             &ronda.texto("semilla").cloned().unwrap_or_default(),
         );
@@ -1455,7 +1460,7 @@ impl Puerta {
             respuestas,
         };
         let token = (self.nuevo_id)();
-        let (mut unidades, marcas) = operacion::marcas_intercaladas(
+        let (mut unidades, marcas) = revision_pares::marcas_intercaladas(
             &prompts::armar_archivo_redactor(&material).a_utf16(),
             &token,
             INTERVALO_MARCA,
@@ -1673,28 +1678,28 @@ impl Puerta {
             let tabla = prompts::armar_tabla_hallazgos(
                 &para_tabla(hechos, &id),
                 pool,
-                operacion::hash_semilla(&semilla),
+                revision_pares::hash_semilla(&semilla),
             )
             .map_err(falla)?;
-            // Un operador nunca desaparece del informe por haber fallado o no dar hallazgos: los tres estados son hechos.
-            let operaciones = self.carpeta.join("operaciones");
+            // Un investigador nunca desaparece del informe por haber fallado o no dar hallazgos: los tres estados son hechos.
+            let revisiones_pares = self.carpeta.join("revisiones-pares");
             let participacion = pool
             .iter()
             .map(|op| {
                 let v = vigentes
                     .iter()
-                    .find(|v| v.operador_id.and_then(Texto::como_str) == Some(*op));
+                    .find(|v| v.investigador_id.and_then(Texto::como_str) == Some(*op));
                 let s = v.and_then(|v| {
                     hechos
                         .iter()
-                        .find(|h| h.tipo() == "salida-operador" && h.texto("id") == v.salida_id)
+                        .find(|h| h.tipo() == "salida-investigador" && h.texto("id") == v.salida_id)
                 });
                 let (estado, detalle) = match (v, s) {
                     (Some(v), Some(_)) if !v.hallazgos.is_empty() => {
                         let repetidos: usize = tabla
                             .filas
                             .iter()
-                            .filter(|f| f.operador_id_original == *op)
+                            .filter(|f| f.investigador_id_original == *op)
                             .map(|f| f.repetidos.len())
                             .sum();
                         let detalle = if repetidos > 0 {
@@ -1708,7 +1713,7 @@ impl Puerta {
                         ("ok", detalle)
                     }
                     (Some(_), Some(s)) => {
-                        let descartadas = dominio::etiquetas_validas_del_operador(op, pool, &sello)
+                        let descartadas = dominio::etiquetas_validas_del_investigador(op, pool, &sello)
                             .map_or(0, |e| {
                                 parseos::parsear_hallazgos(
                                     &s.texto("salidaCruda").cloned().unwrap_or_default(),
@@ -1725,15 +1730,15 @@ impl Puerta {
                     }
                     _ => (
                         "fallo",
-                        "no se capturó salida: no hay salida de operador en el registro".into(),
+                        "no se capturó salida: no hay salida de investigador en el registro".into(),
                     ),
                 };
-                informe::ParticipacionOperador {
-                    operador_id: op.to_string(),
+                informe::ParticipacionInvestigador {
+                    investigador_id: op.to_string(),
                     estado: estado.into(),
                     detalle,
                     lectura: s
-                        .and_then(|s| lectura_de_salida(&operaciones, s))
+                        .and_then(|s| lectura_de_salida(&revisiones_pares, s))
                         .map(|l| prompts::texto_de_lectura(l).to_string()),
                 }
             })
@@ -1753,7 +1758,7 @@ impl Puerta {
             };
             let urls: Vec<&Hecho> = comprobadas.iter().collect();
 
-            // Desanonimizar: P# → proveedor con el sello, O# → operador con la tabla.
+            // Desanonimizar: P# → proveedor con el sello, O# → investigador con la tabla.
             let mut proveedor_de_codigo: HashMap<String, String> = HashMap::new();
             let mut codigo_de_proveedor: HashMap<String, Option<String>> = HashMap::new();
             for s in &sello {
@@ -1778,7 +1783,7 @@ impl Puerta {
                         .cloned()
                         .collect(),
                     descripcion: f.descripcion.clone(),
-                    operador_real: f.operador_id_original.clone(),
+                    investigador_real: f.investigador_id_original.clone(),
                     repetido_veces: f.repetidos.len(),
                 })
                 .collect();
@@ -1867,7 +1872,7 @@ impl Puerta {
                     .unwrap_or_default(),
                 informe_integrador_crudo: texto_integrador.clone(),
                 hallazgos,
-                participacion_operadores: participacion,
+                participacion_investigadores: participacion,
                 condiciones: del_pool
                     .iter()
                     .map(|r| {
@@ -1893,7 +1898,7 @@ impl Puerta {
                 proveedores_cargados_incompletos: cargados
                     .filter(|c| pool.iter().any(|p| !c.iter().any(|x| x == p))),
                 integrador: informe_integrador
-                    .and_then(|h| h.texto("operadorId"))
+                    .and_then(|h| h.texto("investigadorId"))
                     .or_else(|| dominio::integrador_de_ronda(hechos, &id))
                     .map(|t| cadena_de(Some(t))),
                 verificaciones,
@@ -1943,7 +1948,7 @@ impl Puerta {
             .map_err(falla)?
             .para_mostrar()
             .into_owned();
-            // Las respuestas de los INVESTIGADORES a la pregunta, en el orden del pool; nunca las salidas de operador.
+            // Las respuestas de los INVESTIGADORES a la pregunta, en el orden del pool; nunca las salidas de investigador.
             let mut respuestas = Vec::new();
             for (i, op) in pool.iter().enumerate() {
                 let Some(r) = del_pool
@@ -1981,13 +1986,13 @@ impl Puerta {
         self.asentar(r)
     }
 
-    /// OPE-015 (ProcesarSalidaOperador): la salida del operador y un hecho por hallazgo, parseados
-    /// contra las etiquetas de ESTE operador.
+    /// OPE-015 (ProcesarSalidaInvestigador): la salida del investigador y un hecho por hallazgo, parseados
+    /// contra las etiquetas de ESTE investigador.
     #[allow(clippy::too_many_arguments)]
-    fn procesar_salida_operador(
+    fn procesar_salida_investigador(
         &mut self,
         ronda_id: &str,
-        operador_id: &str,
+        investigador_id: &str,
         prompt: Valor,
         salida_cruda: &Texto,
         html: Valor,
@@ -1998,7 +2003,7 @@ impl Puerta {
         let mut campos = vec![
             ("id", Valor::Texto(salida_id.as_str().into())),
             ("rondaId", Valor::Texto(ronda_id.into())),
-            ("operadorId", Valor::Texto(operador_id.into())),
+            ("investigadorId", Valor::Texto(investigador_id.into())),
             ("promptCompleto", prompt),
             ("salidaCruda", Valor::Texto(salida_cruda.clone())),
             ("recibidaEn", Valor::Texto(self.ahora().into())),
@@ -2007,14 +2012,17 @@ impl Puerta {
         if let Some(c) = copiada_de {
             campos.push(("copiadaDe", c));
         }
-        self.escribir(&Hecho::nuevo("salida-operador", &campos)?)?;
+        self.escribir(&Hecho::nuevo("salida-investigador", &campos)?)?;
         let parseo = parseos::parsear_hallazgos(salida_cruda, validas);
         for h in &parseo.hallazgos {
             let hecho = Hecho::nuevo(
                 "hallazgo",
                 &[
                     ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("salidaOperadorId", Valor::Texto(salida_id.as_str().into())),
+                    (
+                        "salidaInvestigadorId",
+                        Valor::Texto(salida_id.as_str().into()),
+                    ),
                     ("categoria", Valor::Texto(h.categoria.into())),
                     ("eje", h.eje.clone().map_or(Valor::Nulo, Valor::Texto)),
                     (
@@ -2116,7 +2124,7 @@ impl Puerta {
                 }
             }
             // Lo pegado era de la ronda anterior: la nueva empieza por pegar (Puerta.cs:766).
-            self.prompt_operador.clear();
+            self.prompt_investigador.clear();
             self.prompt_integrador = None;
             self.prompt_verificador = None;
             self.prompt_redactor = None;
@@ -2133,10 +2141,13 @@ impl Puerta {
         self.asentar(r)
     }
 
-    /// OPE-016: reutilizar la operación de un operador desde la ronda de la que se copiaron las
-    /// respuestas. Solo vale si todo lo que ese operador lee (el pool menos la suya) son copias sin
+    /// OPE-016: reutilizar la revisión de pares de un investigador desde la ronda de la que se copiaron las
+    /// respuestas. Solo vale si todo lo que ese investigador lee (el pool menos la suya) son copias sin
     /// cambios; los hallazgos se vuelven a derivar contra el sello de esta ronda.
-    pub fn reutilizar_operacion(&mut self, operador_id: &str) -> io::Result<(bool, String)> {
+    pub fn reutilizar_revision_pares(
+        &mut self,
+        investigador_id: &str,
+    ) -> io::Result<(bool, String)> {
         self.profundidad += 1;
         let r = (|| -> io::Result<(bool, String)> {
             let pool = self.pool.clone();
@@ -2145,9 +2156,12 @@ impl Puerta {
             else {
                 return Ok((false, "no hay una ronda activa".into()));
             };
-            let nombre = dominio::nombre_proveedor(operador_id);
-            if !pool.contains(&operador_id) {
-                return Ok((false, format!("\"{nombre}\" no es un operador del pool.")));
+            let nombre = dominio::nombre_proveedor(investigador_id);
+            if !pool.contains(&investigador_id) {
+                return Ok((
+                    false,
+                    format!("\"{nombre}\" no es un investigador del pool."),
+                ));
             }
             let leido = self.leer_registro()?;
             let id = Texto::from(ronda_id.as_str());
@@ -2159,7 +2173,7 @@ impl Puerta {
             if sello.is_empty() {
                 return Ok((
                 false,
-                "Esta ronda todavía no tiene sello: pega primero la operación en algún panel («Pegar la operación aquí»).".into(),
+                "Esta ronda todavía no tiene sello: pega primero la revisión de pares en algún panel («Pegar la revisión de pares aquí»).".into(),
             ));
             }
             let mut vigentes: HashMap<&str, &Hecho> = HashMap::new();
@@ -2172,7 +2186,11 @@ impl Puerta {
                     vigentes.insert(p, r);
                 }
             }
-            let leidas: Vec<&str> = pool.iter().copied().filter(|p| *p != operador_id).collect();
+            let leidas: Vec<&str> = pool
+                .iter()
+                .copied()
+                .filter(|p| *p != investigador_id)
+                .collect();
             let copia = |p: &str| {
                 vigentes
                     .get(p)
@@ -2210,7 +2228,7 @@ impl Puerta {
                 return Ok((
                     false,
                     format!(
-                        "Las respuestas copiadas vienen de {} rondas distintas: no hay una operación anterior equivalente.",
+                        "Las respuestas copiadas vienen de {} rondas distintas: no hay una revisión de pares anterior equivalente.",
                         origenes.len()
                     ),
                 ));
@@ -2221,29 +2239,30 @@ impl Puerta {
                 _ => String::new(),
             };
             let Some(vieja) = leido.hechos.iter().rev().find(|h| {
-                h.tipo() == "salida-operador"
+                h.tipo() == "salida-investigador"
                     && h.valor("rondaId") == &origen
-                    && h.texto("operadorId").and_then(Texto::como_str) == Some(operador_id)
+                    && h.texto("investigadorId").and_then(Texto::como_str) == Some(investigador_id)
             }) else {
                 return Ok((
                     false,
-                    format!("No hay una operación de {nombre} en la ronda {origen_corto}."),
+                    format!("No hay una revisión de pares de {nombre} en la ronda {origen_corto}."),
                 ));
             };
-            let validas = dominio::etiquetas_validas_del_operador(operador_id, pool, &sello)
-                .map_err(falla)?;
+            let validas =
+                dominio::etiquetas_validas_del_investigador(investigador_id, pool, &sello)
+                    .map_err(falla)?;
             // ParsearHallazgos de la Unity con salidaCruda null tira: aquí, antes de escribir nada.
             let salida = vieja
                 .texto("salidaCruda")
                 .cloned()
-                .ok_or_else(|| falla("la operación anterior no tiene salidaCruda"))?;
+                .ok_or_else(|| falla("la revisión de pares anterior no tiene salidaCruda"))?;
             let copiada_de = Valor::Objeto(vec![
                 ("rondaId".into(), origen.clone()),
-                ("salidaOperadorId".into(), vieja.valor("id").clone()),
+                ("salidaInvestigadorId".into(), vieja.valor("id").clone()),
             ]);
-            let hallazgos = self.procesar_salida_operador(
+            let hallazgos = self.procesar_salida_investigador(
                 &ronda_id,
-                operador_id,
+                investigador_id,
                 vieja.valor("promptCompleto").clone(),
                 &salida,
                 vieja.valor("html").clone(),
@@ -2263,7 +2282,7 @@ impl Puerta {
             Ok((
                 true,
                 format!(
-                    "{nombre}: se reutilizó su operación de la ronda {origen_corto} ({} hallazgos{extra}). No hace falta pegarle la operación de nuevo.",
+                    "{nombre}: se reutilizó su revisión de pares de la ronda {origen_corto} ({} hallazgos{extra}). No hace falta pegarle la revisión de pares de nuevo.",
                     hallazgos.hallazgos.len()
                 ),
             ))
@@ -2332,11 +2351,11 @@ impl Puerta {
                 &verificadores,
                 &roles.redactor,
             );
-            let (mut como_respuesta, mut operacion) = (c.como_respuesta, c.operacion);
-            // Sin sello la operación no está armada: capturar a un investigador recaptura su respuesta (la última gana).
-            let recaptura = etapa == "operacion" && sello.is_empty();
+            let (mut como_respuesta, mut revision_pares) = (c.como_respuesta, c.revision_pares);
+            // Sin sello la revisión de pares no está armada: capturar a un investigador recaptura su respuesta (la última gana).
+            let recaptura = etapa == "revision-pares" && sello.is_empty();
             if recaptura {
-                como_respuesta.append(&mut operacion);
+                como_respuesta.append(&mut revision_pares);
             }
             if !como_respuesta.is_empty() {
                 self.escribir_respuestas(&ronda_id, &como_respuesta, contexto)?;
@@ -2356,22 +2375,22 @@ impl Puerta {
                 }
             }
             // Un fallo al capturar una lectura nunca se adivina ni se descarta en silencio: queda como ErrorCaptura.
-            for l in operacion.iter().filter(|l| l.fallo().is_none()) {
-                match dominio::etiquetas_validas_del_operador(&l.id, &pool, &sello) {
+            for l in revision_pares.iter().filter(|l| l.fallo().is_none()) {
+                match dominio::etiquetas_validas_del_investigador(&l.id, &pool, &sello) {
                     Err(e) => self.escribir_error_captura(
                         &ronda_id,
                         etapa,
-                        "salida-operador",
+                        "salida-investigador",
                         e.into(),
                         None,
                     )?,
                     Ok(validas) => {
                         let prompt = self
-                            .prompt_operador
+                            .prompt_investigador
                             .get(&l.id)
                             .cloned()
                             .unwrap_or_else(|| PROMPT_NO_DISPONIBLE.into());
-                        self.procesar_salida_operador(
+                        self.procesar_salida_investigador(
                             &ronda_id,
                             &l.id,
                             Valor::Texto(prompt),
@@ -2579,7 +2598,7 @@ impl Puerta {
         let mut campos = vec![
             ("id", Valor::Texto(id.into())),
             ("rondaId", Valor::Texto(ronda_id.into())),
-            ("operadorId", Valor::Texto(l.id.as_str().into())),
+            ("investigadorId", Valor::Texto(l.id.as_str().into())),
             ("promptCompleto", prompt),
             ("informeCrudo", Valor::Texto(l.text.clone())),
             ("titulo", opcional(titulo.as_ref())),
@@ -2675,9 +2694,9 @@ impl Puerta {
         self.escribir(&h)
     }
 
-    /// OPE-014: la operación de la ronda ya se armó (hay sello): desde ahí capturar a un operador
-    /// registra su operación.
-    pub fn operacion_armada(&mut self) -> io::Result<bool> {
+    /// OPE-014: la revisión de pares de la ronda ya se armó (hay sello): desde ahí capturar a un investigador
+    /// registra su revisión de pares.
+    pub fn revision_pares_armada(&mut self) -> io::Result<bool> {
         let Some(ronda) = self.ronda_actual.clone() else {
             return Ok(false);
         };
@@ -2689,11 +2708,11 @@ impl Puerta {
             .any(|h| es_de(h, "sello", &id)))
     }
 
-    /// La operación quedó pegada en su panel: lo que ese operador devuelva se registra con este prompt.
-    pub fn operacion_pegada(&mut self, operacion: &Operacion) {
-        self.prompt_operador.insert(
-            operacion.operador_id.clone(),
-            operacion.prompt_completo.clone(),
+    /// La revisión de pares quedó pegada en su panel: lo que ese investigador devuelva se registra con este prompt.
+    pub fn revision_pares_pegada(&mut self, revision_pares: &RevisionPares) {
+        self.prompt_investigador.insert(
+            revision_pares.investigador_id.clone(),
+            revision_pares.prompt_completo.clone(),
         );
     }
 
@@ -2873,10 +2892,10 @@ impl Puerta {
     /// todos los de la etapa, sin `proveedor`). En la verificación el prompt es uno para los dos.
     pub fn olvidar_pegado(&mut self, etapa: &str, proveedor: Option<&str>) {
         match (etapa, proveedor) {
-            ("operacion", Some(p)) => {
-                self.prompt_operador.remove(p);
+            ("revision-pares", Some(p)) => {
+                self.prompt_investigador.remove(p);
             }
-            ("operacion", None) => self.prompt_operador.clear(),
+            ("revision-pares", None) => self.prompt_investigador.clear(),
             ("integracion", _) => self.prompt_integrador = None,
             // Los dos verificadores comparten el prompt: si solo uno vuelve a pegar y falla, el otro sigue pegado.
             ("verificacion", None) => self.prompt_verificador = None,
@@ -3009,7 +3028,7 @@ impl Puerta {
             match dominio::etapa_de_ronda(hechos, &Texto::from(ronda_id.as_str()), self.pool.len())
             {
                 "investigacion" => {
-                    // Solo una respuesta válida completa al operador: una captura con error (0 caracteres) no cuenta.
+                    // Solo una respuesta válida completa al investigador: una captura con error (0 caracteres) no cuenta.
                     let capturados: HashSet<&str> = hechos
                         .iter()
                         .filter(|h| {
@@ -3034,25 +3053,27 @@ impl Puerta {
                         )
                     } else {
                         paso(
-                            "operacion",
-                            "pegar-operacion",
-                            "Pegar la operación en los paneles",
+                            "revision-pares",
+                            "pegar-revision-pares",
+                            "Pegar la revisión de pares en los paneles",
                         )
                     }
                 }
-                "operacion" => {
-                    let con_salida: HashSet<&str> = de("salida-operador", "operadorId").collect();
+                "revision-pares" => {
+                    let con_salida: HashSet<&str> =
+                        de("salida-investigador", "investigadorId").collect();
                     let falta_pegar = self.pool.iter().any(|op| {
-                        !con_salida.contains(op.as_str()) && !self.prompt_operador.contains_key(op)
+                        !con_salida.contains(op.as_str())
+                            && !self.prompt_investigador.contains_key(op)
                     });
                     if falta_pegar {
                         paso(
-                            "operacion",
-                            "pegar-operacion",
-                            "Pegar la operación en los paneles",
+                            "revision-pares",
+                            "pegar-revision-pares",
+                            "Pegar la revisión de pares en los paneles",
                         )
                     } else {
-                        paso("operacion", "capturar", "Capturar los que terminaron")
+                        paso("revision-pares", "capturar", "Capturar los que terminaron")
                     }
                 }
                 "integracion" if self.prompt_integrador.is_none() => paso(
@@ -3108,7 +3129,7 @@ impl Puerta {
     }
 
     /// PantallaRonda.Situacion en la investigación: qué pasó con el panel y qué hacer, del registro.
-    /// `termino` dice si la página informa un fin. La operación y los roles se suman en PART-016.
+    /// `termino` dice si la página informa un fin. La revisión de pares y los roles se suman en PART-016.
     pub fn situacion_de_panel(
         &mut self,
         id: &str,
@@ -3122,7 +3143,7 @@ impl Puerta {
         };
         let terminado = estado.starts_with("parece-terminado");
         let rol = self.roles.de_la_etapa(etapa);
-        // Un rol fuera de su etapa está para mirarlo: no recibe la pregunta ni la operación.
+        // Un rol fuera de su etapa está para mirarlo: no recibe la pregunta ni la revisión de pares.
         if !self.pool.iter().any(|p| p == id) && !rol.contains(&id) {
             return Ok(Situacion::default());
         }
@@ -3159,22 +3180,22 @@ impl Puerta {
                 accion: Some(CAPTURAR_ESTE),
             });
         }
-        if etapa == "operacion" {
+        if etapa == "revision-pares" {
             if estado == "capturado" {
                 // R15: lo que ese panel devolvió, ya registrado, se revisa por si fue un bucle.
                 let ronda = Texto::from(self.ronda_actual.clone().unwrap_or_default().as_str());
                 let leido = self.leer_registro()?;
                 let salida = leido.hechos.iter().rev().find(|h| {
-                    es_de(h, "salida-operador", &ronda)
-                        && h.texto("operadorId").and_then(Texto::como_str) == Some(id)
+                    es_de(h, "salida-investigador", &ronda)
+                        && h.texto("investigadorId").and_then(Texto::como_str) == Some(id)
                 });
                 let bucle = salida
                     .and_then(|h| h.texto("salidaCruda"))
                     .and_then(aviso_de_bucle);
-                // PART-027 (D3): además, si el operador no confirmó que leyó el archivo entero.
+                // PART-027 (D3): además, si el investigador no confirmó que leyó el archivo entero.
                 let lectura = salida
-                    .and_then(|h| lectura_de_salida(&self.carpeta.join("operaciones"), h))
-                    .and_then(operacion::aviso_de_lectura);
+                    .and_then(|h| lectura_de_salida(&self.carpeta.join("revisiones-pares"), h))
+                    .and_then(revision_pares::aviso_de_lectura);
                 let aviso = match (bucle, lectura) {
                     (Some(a), Some(b)) => Some(format!("{a} {b}")),
                     (a, b) => a.or(b),
@@ -3188,7 +3209,7 @@ impl Puerta {
                 });
             }
             return Ok(match estado {
-                "por-pegar" => accion(PEGAR_OPERACION_AQUI),
+                "por-pegar" => accion(PEGAR_REVISION_PARES_AQUI),
                 _ if terminado => accion(CAPTURAR_ESTE),
                 _ => Situacion::default(),
             });
@@ -3270,10 +3291,10 @@ impl Puerta {
         let hechos = &leido.hechos;
         let id = Texto::from(ronda_id.as_str());
         let mut etapa = dominio::etapa_de_ronda(hechos, &id, self.pool.len());
-        // Con la investigación completa el paso ya es la operación, aunque el registro no tenga todavía sello:
-        // sin esto, cada operador seguía "capturado" por su respuesta y no había nada que pegar.
-        if etapa == "investigacion" && self.paso_siguiente()?.etapa == "operacion" {
-            etapa = "operacion";
+        // Con la investigación completa el paso ya es la revisión de pares, aunque el registro no tenga todavía sello:
+        // sin esto, cada investigador seguía "capturado" por su respuesta y no había nada que pegar.
+        if etapa == "investigacion" && self.paso_siguiente()?.etapa == "revision-pares" {
+            etapa = "revision-pares";
         }
         let suyo = |h: &Hecho, tipo: &str, campo: &str| {
             es_de(h, tipo, &id) && h.texto(campo).and_then(Texto::como_str) == Some(proveedor_id)
@@ -3311,23 +3332,23 @@ impl Puerta {
                     )
                 }
             }
-            "operacion" => {
-                let tras = ultimo_idx("salida-operador", "operadorId")
+            "revision-pares" => {
+                let tras = ultimo_idx("salida-investigador", "investigadorId")
                     .is_some_and(|c| idx_pegado > Some(c));
                 (
-                    hay("salida-operador", "operadorId") && !tras,
+                    hay("salida-investigador", "investigadorId") && !tras,
                     false,
-                    self.prompt_operador.contains_key(proveedor_id) || tras,
+                    self.prompt_investigador.contains_key(proveedor_id) || tras,
                 )
             }
             _ => {
                 let de_la_etapa = self.roles.de_la_etapa(etapa).contains(&proveedor_id);
-                // T22: quien no es el rol de esta etapa ya terminó lo suyo (un operador o un rol anterior): capturado si dejó su hecho.
+                // T22: quien no es el rol de esta etapa ya terminó lo suyo (un investigador o un rol anterior): capturado si dejó su hecho.
                 let capturado = if de_la_etapa {
                     etapa == "redaccion" && hay("respuesta-redactor", "redactorId")
                 } else {
-                    hay("salida-operador", "operadorId")
-                        || hay("informe-integrador", "operadorId")
+                    hay("salida-investigador", "investigadorId")
+                        || hay("informe-integrador", "investigadorId")
                         || hay("salida-verificador", "verificadorId")
                 };
                 let problema = hechos.iter().any(|h| {
@@ -3341,7 +3362,7 @@ impl Puerta {
                         _ => self.prompt_redactor.is_some(),
                     };
                 let (tipo, campo) = match etapa {
-                    "integracion" => ("informe-integrador", "operadorId"),
+                    "integracion" => ("informe-integrador", "investigadorId"),
                     "verificacion" => ("salida-verificador", "verificadorId"),
                     _ => ("respuesta-redactor", "redactorId"),
                 };
@@ -3436,7 +3457,7 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
     let (mut cuerpo, mut repetidos, mut excedidos) = (Vec::new(), Vec::new(), Vec::new());
     for etapa in [
         "investigacion",
-        "operacion",
+        "revision-pares",
         "integracion",
         "verificacion",
         "redaccion",
@@ -3538,7 +3559,7 @@ fn normalizar_prompt(t: &Texto) -> Vec<u16> {
         }
         previo_blanco = blanco;
     }
-    operacion::minusculas(&plano)
+    revision_pares::minusculas(&plano)
 }
 
 /// true si todos los prompts leídos son el mismo; false si hay dos distintos; None si hay menos de dos.
@@ -3594,7 +3615,7 @@ fn letras_y_cifras_de(t: &str) -> String {
 }
 
 /// CAP-008 y PART-022 (R18): el aviso de "Capturar" sobre si el mensaje de usuario que leyó cada panel es la pregunta
-/// pegada. Solo en investigación, donde todos reciben la misma pregunta; en operación cada operador recibe a
+/// pegada. Solo en investigación, donde todos reciben la misma pregunta; en revisión de pares cada investigador recibe a
 /// propósito un texto distinto. Coincide si uno contiene al otro; sin mensaje capturado, el proveedor no entra.
 /// "" = sin aviso.
 pub fn aviso_prompts_de_captura<'a>(
@@ -3658,10 +3679,10 @@ const FRACCION_BUCLE: (usize, usize) = (3, 10);
 /// Con pocas líneas, una sola repetición no es un bucle: se piden al menos tres.
 const MIN_REPETIDAS: usize = 3;
 
-/// PART-027 (D2): el control de lectura de una salida de operador ya registrada; None sin su .marcas (D5).
-fn lectura_de_salida(operaciones: &Path, salida: &Hecho) -> Option<&'static str> {
-    operacion::lectura_registrada(
-        operaciones,
+/// PART-027 (D2): el control de lectura de una salida de investigador ya registrada; None sin su .marcas (D5).
+fn lectura_de_salida(revisiones_pares: &Path, salida: &Hecho) -> Option<&'static str> {
+    revision_pares::lectura_registrada(
+        revisiones_pares,
         salida.texto("promptCompleto")?,
         salida.texto("salidaCruda")?,
         salida.texto("html"),
@@ -3682,7 +3703,7 @@ pub fn aviso_de_bucle(salida: &Texto) -> Option<String> {
     let (num, den) = FRACCION_BUCLE;
     (r.ultima_cortada || (repetidas >= MIN_REPETIDAS && repetidas * den >= n * num)).then(|| {
         format!(
-            "la salida repite muchas líneas iguales ({repetidas} de {n}) o viene cortada: puede ser un bucle del modelo. Vuelve a capturar o repite la operación en este panel antes de integrar."
+            "la salida repite muchas líneas iguales ({repetidas} de {n}) o viene cortada: puede ser un bucle del modelo. Vuelve a capturar o repite la revisión de pares en este panel antes de integrar."
         )
     })
 }
@@ -3889,7 +3910,7 @@ mod pruebas {
                 format!("00000000-0000-4000-8000-{n:012}")
             }),
             Box::new(|| UNIX_EPOCH + Duration::from_secs(1_791_288_000)),
-            crate::operacion::CONOCIDOS
+            crate::revision_pares::CONOCIDOS
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
@@ -4036,16 +4057,16 @@ mod pruebas {
             s(&mut p, "chatgpt", "pregunta", "por-pegar", false),
             Situacion::default()
         );
-        // PART-016: la operación y los roles. Un rol fuera de su etapa, y un operador en la de un rol, quedan sin acción.
+        // PART-016: la revisión de pares y los roles. Un rol fuera de su etapa, y un investigador en la de un rol, quedan sin acción.
         assert_eq!(
-            s(&mut p, "chatgpt", "operacion", "por-pegar", false).accion,
-            Some(PEGAR_OPERACION_AQUI)
+            s(&mut p, "chatgpt", "revision-pares", "por-pegar", false).accion,
+            Some(PEGAR_REVISION_PARES_AQUI)
         );
         assert_eq!(
             s(
                 &mut p,
                 "chatgpt",
-                "operacion",
+                "revision-pares",
                 "parece-terminado-deducido",
                 false
             )
@@ -4251,7 +4272,7 @@ mod pruebas {
         p.abandonar_ronda();
         let segunda = p.abrir_ronda("¿Segunda pregunta?").unwrap();
         let conversacion = p.conversacion_actual().unwrap().to_string();
-        // Un sello en la segunda la lleva a operación; la etapa sale del registro.
+        // Un sello en la segunda la lleva a revisión de pares; la etapa sale del registro.
         agregar(
             &c.0,
             &conversacion,
@@ -4296,7 +4317,12 @@ mod pruebas {
         assert_eq!(
             resumen,
             vec![
-                (segunda, "¿Segunda pregunta?".to_string(), "operacion", None),
+                (
+                    segunda,
+                    "¿Segunda pregunta?".to_string(),
+                    "revision-pares",
+                    None
+                ),
                 (
                     primera,
                     "¿Primera pregunta?".to_string(),
@@ -4411,7 +4437,7 @@ mod pruebas {
             "sello",
             &[("id", "s"), ("rondaId", &primera)],
         );
-        assert_eq!(ver(&p)[1].1, "operacion");
+        assert_eq!(ver(&p)[1].1, "revision-pares");
         assert_eq!(p.lecturas_historial.get(), 4);
 
         // Un informe que cambió se relee, y solo ese.
@@ -4517,7 +4543,7 @@ mod pruebas {
         assert_eq!(ronda.entero("indice"), Some(0));
     }
 
-    // ------------------------------------------------------------ operación
+    // ------------------------------------------------------------ revisión de pares
 
     const CONVERSACION_CORRIDA: &str = "00000000-0000-4000-8000-000000000001";
     const RONDA_CORRIDA: &str = "00000000-0000-4000-8000-000000000003";
@@ -4531,7 +4557,7 @@ mod pruebas {
     }
 
     fn lineas_corrida() -> Vec<String> {
-        strs_del_vector("CorridaOperacionLineas")
+        strs_del_vector("CorridaRevisionParesLineas")
     }
 
     fn pool_puerta() -> Vec<String> {
@@ -4590,21 +4616,26 @@ mod pruebas {
 
     /// PART-022, R27: el nombre del archivo no lleva ningún código estable, y siete paneles dan siete nombres.
     #[test]
-    fn operacion_el_nombre_del_archivo_no_lleva_codigo_estable_y_es_distinto_por_panel() {
-        let c = Carpeta::nueva("operacion-nombres");
+    fn revision_pares_el_nombre_del_archivo_no_lleva_codigo_estable_y_es_distinto_por_panel() {
+        let c = Carpeta::nueva("revision-pares-nombres");
         let todas = lineas_corrida();
         let pool = pool_puerta();
         let mut p = puerta_en_corrida(&c.0, &todas[..=12]);
         let nombres: Vec<String> = pool
             .iter()
-            .map(|op| p.armar_operacion(op, true).unwrap().nombre_archivo.unwrap())
+            .map(|op| {
+                p.armar_revision_pares(op, true)
+                    .unwrap()
+                    .nombre_archivo
+                    .unwrap()
+            })
             .collect();
         assert_eq!(nombres.len(), 7);
         assert_eq!(nombres.iter().collect::<HashSet<_>>().len(), 7);
         for n in &nombres {
             let (_, resto) = n.split_once('-').unwrap();
             assert!(n.starts_with("respuestas-") && n.ends_with(".txt"), "{n}");
-            assert!(!n.contains("operacion"), "{n}");
+            assert!(!n.contains("revision-pares"), "{n}");
             let azar = resto.rsplit_once('-').unwrap().1.trim_end_matches(".txt");
             assert!(
                 azar.len() == 6 && azar.chars().all(|c| c.is_ascii_hexdigit()),
@@ -4614,15 +4645,15 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_la_corrida_de_la_unity_da_los_mismos_sellos_y_prompts() {
-        let c = Carpeta::nueva("operacion-corrida");
+    fn revision_pares_la_corrida_de_la_unity_da_los_mismos_sellos_y_prompts() {
+        let c = Carpeta::nueva("revision-pares-corrida");
         let todas = lineas_corrida();
         let pool = pool_puerta();
         let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
         let mut p = puerta_en_corrida(&c.0, &todas[..=12]);
-        let mut operaciones = Vec::new();
+        let mut revisiones_pares = Vec::new();
         for op in &pool {
-            operaciones.push(p.armar_operacion(op, *op == "kimi").unwrap());
+            revisiones_pares.push(p.armar_revision_pares(op, *op == "kimi").unwrap());
         }
         let escritas: Vec<String> = String::from_utf8(lineas(&c.0, CONVERSACION_CORRIDA))
             .unwrap()
@@ -4632,7 +4663,7 @@ mod pruebas {
         assert_eq!(
             escritas.len(),
             20,
-            "solo la primera operación escribe el sello"
+            "solo la primera revisión de pares escribe el sello"
         );
         assert_eq!(
             escritas[13..20],
@@ -4640,18 +4671,20 @@ mod pruebas {
             "los siete sellos, byte a byte"
         );
         assert!(
-            operaciones
-                .iter()
-                .all(|o| o.marcas.last().unwrap().starts_with("[[CC-MARCA-FIN-"))
+            revisiones_pares.iter().all(|o| o
+                .marcas
+                .last()
+                .unwrap()
+                .starts_with("[[CC-MARCA-FIN-"))
         );
     }
 
     /// REG-017 y OPE-016 sobre la corrida de la Unity: ronda nueva con las respuestas copiadas (líneas
-    /// 60 a 70), kimi recapturada (71), la operación de chatgpt escribe el sello (72 a 78) y kimi
+    /// 60 a 70), kimi recapturada (71), la revisión de pares de chatgpt escribe el sello (72 a 78) y kimi
     /// reutiliza la suya (79 a 82); chatgpt no puede, porque lee la de kimi, que cambió.
     #[test]
-    fn parseos_reuso_la_ronda_copiada_y_la_operacion_reutilizada_son_las_de_la_unity() {
-        let c = Carpeta::nueva("operacion-reuso");
+    fn parseos_reuso_la_ronda_copiada_y_la_revision_pares_reutilizada_son_las_de_la_unity() {
+        let c = Carpeta::nueva("revision-pares-reuso");
         let todas = lineas_corrida();
         let mut p = puerta_en_corrida(&c.0, &todas[..=59]);
         // Los cargados de la puerta de la Unity: los de la condición de la primera ronda (línea 2).
@@ -4688,9 +4721,9 @@ mod pruebas {
         );
         fs::write(&ruta, archivo).unwrap();
         (p.nuevo_id)();
-        p.armar_operacion("chatgpt", false).unwrap();
-        let kimi = p.reutilizar_operacion("kimi").unwrap();
-        let chatgpt = p.reutilizar_operacion("chatgpt").unwrap();
+        p.armar_revision_pares("chatgpt", false).unwrap();
+        let kimi = p.reutilizar_revision_pares("kimi").unwrap();
+        let chatgpt = p.reutilizar_revision_pares("chatgpt").unwrap();
         let escritas: Vec<String> = String::from_utf8(lineas(&c.0, CONVERSACION_CORRIDA))
             .unwrap()
             .lines()
@@ -4708,25 +4741,25 @@ mod pruebas {
 
     #[test]
     fn parseos_reuso_sin_ronda_sin_sello_o_fuera_del_pool_se_niega_sin_escribir() {
-        let c = Carpeta::nueva("operacion-reuso-negativas");
+        let c = Carpeta::nueva("revision-pares-reuso-negativas");
         let mut vacia = nueva_puerta(&c.0);
         assert_eq!(
             vacia.ronda_nueva_con_respuestas_copiadas().unwrap(),
             "No hay una ronda activa de la que copiar."
         );
         assert_eq!(
-            vacia.reutilizar_operacion("kimi").unwrap(),
+            vacia.reutilizar_revision_pares("kimi").unwrap(),
             (false, "no hay una ronda activa".to_string())
         );
         let mut p = puerta_en_corrida(&c.0, &lineas_corrida()[..=12]);
         let antes = lineas(&c.0, CONVERSACION_CORRIDA);
         assert_eq!(
-            p.reutilizar_operacion("glm").unwrap(),
-            (false, "\"GLM\" no es un operador del pool.".to_string())
+            p.reutilizar_revision_pares("glm").unwrap(),
+            (false, "\"GLM\" no es un investigador del pool.".to_string())
         );
         assert_eq!(
-            p.reutilizar_operacion("kimi").unwrap(),
-            (false, "Esta ronda todavía no tiene sello: pega primero la operación en algún panel («Pegar la operación aquí»).".to_string())
+            p.reutilizar_revision_pares("kimi").unwrap(),
+            (false, "Esta ronda todavía no tiene sello: pega primero la revisión de pares en algún panel («Pegar la revisión de pares aquí»).".to_string())
         );
         assert_eq!(lineas(&c.0, CONVERSACION_CORRIDA), antes);
     }
@@ -4734,7 +4767,7 @@ mod pruebas {
     #[test]
     fn parseos_la_ronda_copiada_conserva_un_surrogate_suelto_de_la_pregunta() {
         // revisión PART-005: Puerta.cs:753 pasa el string intacto a AbrirRonda.
-        let c = Carpeta::nueva("operacion-reuso-surrogate");
+        let c = Carpeta::nueva("revision-pares-reuso-surrogate");
         let mut corrida = lineas_corrida()[..=12].to_vec();
         corrida[1] = corrida[1].replace("\"prompt\":\"¿Qué", "\"prompt\":\"\\ud800¿Qué");
         let mut p = puerta_en_corrida(&c.0, &corrida);
@@ -4919,23 +4952,27 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_sin_ronda_sin_pregunta_o_con_faltantes_se_niega_con_el_motivo_de_la_unity() {
-        let error = |p: &mut Puerta| p.armar_operacion("chatgpt", false).unwrap_err().to_string();
+    fn revision_pares_sin_ronda_sin_pregunta_o_con_faltantes_se_niega_con_el_motivo_de_la_unity() {
+        let error = |p: &mut Puerta| {
+            p.armar_revision_pares("chatgpt", false)
+                .unwrap_err()
+                .to_string()
+        };
 
-        let c = Carpeta::nueva("operacion-sin-ronda");
+        let c = Carpeta::nueva("revision-pares-sin-ronda");
         assert_eq!(
             error(&mut nueva_puerta(&c.0)),
-            "no hay una ronda activa: captura las respuestas del pool antes de pegar la operación"
+            "no hay una ronda activa: captura las respuestas del pool antes de pegar la revisión de pares"
         );
 
         // PuertaPruebas:510: solo chatgpt capturado.
-        let c = Carpeta::nueva("operacion-faltantes");
+        let c = Carpeta::nueva("revision-pares-faltantes");
         let todas = lineas_corrida();
         let mut p = puerta_en_corrida(&c.0, &todas[..=5]);
         let antes = lineas(&c.0, CONVERSACION_CORRIDA);
         assert_eq!(
             error(&mut p),
-            "faltan respuestas capturadas en esta ronda: gemini, claude, grok, mistral, kimi, perplexity. Usa \"Capturar\" antes de pegar la operación"
+            "faltan respuestas capturadas en esta ronda: gemini, claude, grok, mistral, kimi, perplexity. Usa \"Capturar\" antes de pegar la revisión de pares"
         );
         assert_eq!(
             lineas(&c.0, CONVERSACION_CORRIDA),
@@ -4943,7 +4980,7 @@ mod pruebas {
             "no se escribe nada"
         );
 
-        let c = Carpeta::nueva("operacion-sin-pregunta");
+        let c = Carpeta::nueva("revision-pares-sin-pregunta");
         let mut sin_pregunta = todas[..=12].to_vec();
         sin_pregunta[1] = sin_pregunta[1].replace(
             "\"prompt\":\"¿Qué dice la evidencia sobre la dosis?\"",
@@ -4954,15 +4991,15 @@ mod pruebas {
         assert_eq!(
             error(&mut p),
             format!(
-                "la ronda {RONDA_CORRIDA} no tiene pregunta registrada: declárala antes de pegar la operación"
+                "la ronda {RONDA_CORRIDA} no tiene pregunta registrada: declárala antes de pegar la revisión de pares"
             )
         );
     }
 
     #[test]
-    fn operacion_una_ronda_sin_semilla_se_niega_y_no_escribe_sello() {
+    fn revision_pares_una_ronda_sin_semilla_se_niega_y_no_escribe_sello() {
         // INV-OPE-004
-        let c = Carpeta::nueva("operacion-sin-semilla");
+        let c = Carpeta::nueva("revision-pares-sin-semilla");
         let todas = lineas_corrida();
         let mut lineas_sin = todas[..=12].to_vec();
         lineas_sin[1] = lineas_sin[1].replace(
@@ -4973,7 +5010,9 @@ mod pruebas {
         let mut p = puerta_en_corrida(&c.0, &lineas_sin);
         let antes = lineas(&c.0, CONVERSACION_CORRIDA);
         assert_eq!(
-            p.armar_operacion("chatgpt", false).unwrap_err().to_string(),
+            p.armar_revision_pares("chatgpt", false)
+                .unwrap_err()
+                .to_string(),
             format!(
                 "ronda {RONDA_CORRIDA} no tiene semilla persistida: no se puede armar un cuerpo anonimizado reproducible sobre una ronda sin semilla."
             )
@@ -4982,20 +5021,23 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_con_el_sello_ya_escrito_una_respuesta_cambiada_se_niega_sin_escribir() {
+    fn revision_pares_con_el_sello_ya_escrito_una_respuesta_cambiada_se_niega_sin_escribir() {
         // PuertaPruebas:248: después del sello, kimi se recaptura con otra respuesta.
-        let c = Carpeta::nueva("operacion-sello");
+        let c = Carpeta::nueva("revision-pares-sello");
         let todas = lineas_corrida();
         let mut p = puerta_en_corrida(&c.0, &todas[..=12]);
-        p.armar_operacion("chatgpt", false).unwrap();
-        let mismo = p.armar_operacion("gemini", false);
+        p.armar_revision_pares("chatgpt", false).unwrap();
+        let mismo = p.armar_revision_pares("gemini", false);
         assert!(mismo.is_ok(), "el mismo sello recalculado coincide");
         let corregida = todas[10].replace("00000000-0000-4000-8000-000000000012", "corregida");
         assert_ne!(corregida, todas[10]);
         let hecho = registro::leer(&format!("{corregida}\n")).hechos.remove(0);
         registro::agregar(&c.0, CONVERSACION_CORRIDA, &hecho).unwrap();
         let antes = lineas(&c.0, CONVERSACION_CORRIDA);
-        let e = p.armar_operacion("claude", false).unwrap_err().to_string();
+        let e = p
+            .armar_revision_pares("claude", false)
+            .unwrap_err()
+            .to_string();
         println!("{e}");
         assert!(e.starts_with(&format!(
             "el sello ya persistido para la ronda {RONDA_CORRIDA} no coincide con el que se acaba de calcular (la etiqueta \"Modelo G\" no coincide: persistido {{codigoEstable:P6, panelSourceId:kimi, replyId:00000000-0000-4000-8000-000000000012"
@@ -5009,19 +5051,21 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_un_operador_fuera_del_pool_no_tiene_cuerpo() {
-        let c = Carpeta::nueva("operacion-fuera");
+    fn revision_pares_un_investigador_fuera_del_pool_no_tiene_cuerpo() {
+        let c = Carpeta::nueva("revision-pares-fuera");
         let mut p = puerta_en_corrida(&c.0, &lineas_corrida()[..=12]);
         let antes = lineas(&c.0, CONVERSACION_CORRIDA);
         assert_eq!(
-            p.armar_operacion("deepseek", false)
+            p.armar_revision_pares("deepseek", false)
                 .unwrap_err()
                 .to_string(),
-            "\"DeepSeek\" no es un operador del pool: no tiene cuerpo que operar"
+            "\"DeepSeek\" no es un investigador del pool: no tiene cuerpo que operar"
         );
         assert_eq!(
-            p.armar_operacion("nuevo", false).unwrap_err().to_string(),
-            "\"Nuevo\" no es un operador del pool: no tiene cuerpo que operar"
+            p.armar_revision_pares("nuevo", false)
+                .unwrap_err()
+                .to_string(),
+            "\"Nuevo\" no es un investigador del pool: no tiene cuerpo que operar"
         );
         assert_eq!(lineas(&c.0, CONVERSACION_CORRIDA), antes);
     }
@@ -5065,13 +5109,13 @@ mod pruebas {
         None
     }
 
-    /// PART-004 T3: armar la operación de los siete del pool con los textos reales de la ronda del
+    /// PART-004 T3: armar la revisión de pares de los siete del pool con los textos reales de la ronda del
     /// 2026-11-10 (docs/investigacion), medida con D15 (ciclos del hilo, mediana de 3, dispersión
     /// ≤ 10 %). Se corre a mano, en release:
     /// cargo test --release -p nucleo medicion -- --ignored --nocapture --test-threads=1
     #[test]
     #[ignore]
-    fn operacion_medicion_con_las_respuestas_de_la_ronda_2026_11_10() {
+    fn revision_pares_medicion_con_las_respuestas_de_la_ronda_2026_11_10() {
         let carpeta = Path::new(env!("CARGO_MANIFEST_DIR")).join(
             "../../docs/investigacion/2026-11-10-alternativas-ui/Respuestas de los investigadores",
         );
@@ -5121,7 +5165,7 @@ mod pruebas {
         };
         let mut totales = Vec::new();
         for corrida in 1..=3 {
-            let c = Carpeta::nueva(&format!("operacion-medicion-{corrida}"));
+            let c = Carpeta::nueva(&format!("revision-pares-medicion-{corrida}"));
             let mut p = puerta_en_corrida(&c.0, &todas);
             let maquina_antes = tiempos_de_la_maquina().unwrap();
             let reloj = std::time::Instant::now();
@@ -5129,7 +5173,7 @@ mod pruebas {
             let mut detalle = Vec::new();
             for op in &pool {
                 let (t, k) = (std::time::Instant::now(), ciclos_del_hilo().unwrap());
-                let o = p.armar_operacion(op, *op == "kimi").unwrap();
+                let o = p.armar_revision_pares(op, *op == "kimi").unwrap();
                 let ciclos = ciclos_del_hilo().unwrap() - k;
                 detalle.push(format!(
                     "{op} {:.1} Mciclos {:.2} ms",
@@ -5144,7 +5188,7 @@ mod pruebas {
             let total = maquina_despues.1 - maquina_antes.1;
             let ocupado = total - (maquina_despues.0 - maquina_antes.0);
             println!(
-                "corrida {corrida}: siete operaciones {:.1} Mciclos, reloj {ms:.2} ms, CPU de la máquina {:.1} % ({})",
+                "corrida {corrida}: siete revisiones de pares {:.1} Mciclos, reloj {ms:.2} ms, CPU de la máquina {:.1} % ({})",
                 ciclos as f64 / 1e6,
                 100.0 * ocupado as f64 / total.max(1) as f64,
                 detalle.join(", ")
@@ -5254,8 +5298,8 @@ mod pruebas {
             .collect()
     }
 
-    fn pregunta_operacion() -> String {
-        registro::pruebas::str_de(&crate::json::vector("PreguntaOperacion")).to_string()
+    fn pregunta_revision_pares() -> String {
+        registro::pruebas::str_de(&crate::json::vector("PreguntaRevisionPares")).to_string()
     }
 
     fn lineas_de(c: &Path, p: &Puerta) -> Vec<String> {
@@ -5280,42 +5324,42 @@ mod pruebas {
         h.texto(k).and_then(Texto::como_str)
     }
 
-    /// La ronda hasta la integración: investigación, operación pegada y capturada en dos lotes.
+    /// La ronda hasta la integración: investigación, revisión de pares pegada y capturada en dos lotes.
     fn ronda_hasta_la_integracion(c: &Path) -> (Puerta, Valor) {
         let mut p = nueva_puerta(c);
-        let lotes = json_de("LotesOperacion");
-        p.abrir_ronda(pregunta_operacion()).unwrap();
+        let lotes = json_de("LotesRevisionPares");
+        p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
         for op in pool_puerta() {
-            let o = p.armar_operacion(&op, false).unwrap();
-            p.operacion_pegada(&o);
+            let o = p.armar_revision_pares(&op, false).unwrap();
+            p.revision_pares_pegada(&o);
         }
-        p.registrar_capturas(&lote(&lotes, "operadores1"), &confirmada)
+        p.registrar_capturas(&lote(&lotes, "investigadores1"), &confirmada)
             .unwrap();
-        p.registrar_capturas(&lote(&lotes, "operadores2"), &confirmada)
+        p.registrar_capturas(&lote(&lotes, "investigadores2"), &confirmada)
             .unwrap();
         (p, lotes)
     }
 
-    // PART-027 (D2, D3, D5): la cabecera del panel avisa si el operador no confirmó que leyó el archivo entero.
+    // PART-027 (D2, D3, D5): la cabecera del panel avisa si el investigador no confirmó que leyó el archivo entero.
     #[test]
-    fn la_cabecera_del_operador_avisa_si_no_confirmo_la_lectura() {
-        let c = Carpeta::nueva("lectura-operador");
+    fn la_cabecera_del_investigador_avisa_si_no_confirmo_la_lectura() {
+        let c = Carpeta::nueva("lectura-investigador");
         let mut p = nueva_puerta(&c.0);
-        let lotes = json_de("LotesOperacion");
-        p.abrir_ronda(pregunta_operacion()).unwrap();
+        let lotes = json_de("LotesRevisionPares");
+        p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
-        let o = p.armar_operacion("chatgpt", true).unwrap();
-        p.operacion_pegada(&o);
-        let mut l = lote(&lotes, "operadores1")
+        let o = p.armar_revision_pares("chatgpt", true).unwrap();
+        p.revision_pares_pegada(&o);
+        let mut l = lote(&lotes, "investigadores1")
             .into_iter()
             .find(|l| l.id == "chatgpt")
             .unwrap();
         let cuerpo = l.text.para_mostrar().into_owned();
         let aviso = |p: &mut Puerta| {
-            p.situacion_de_panel("chatgpt", "operacion", "capturado", true)
+            p.situacion_de_panel("chatgpt", "revision-pares", "capturado", true)
                 .unwrap()
                 .problema
         };
@@ -5323,13 +5367,13 @@ mod pruebas {
             .unwrap();
         // D5: sin .marcas (pegada antes de 0.2.16) no hay aviso nuevo.
         assert_eq!(aviso(&mut p), None);
-        let dir = c.0.join("operaciones");
+        let dir = c.0.join("revisiones-pares");
         fs::create_dir_all(&dir).unwrap();
-        operacion::guardar_marcas(&dir.join(o.nombre_archivo.as_ref().unwrap()), &o.marcas)
+        revision_pares::guardar_marcas(&dir.join(o.nombre_archivo.as_ref().unwrap()), &o.marcas)
             .unwrap();
         // Sin línea ARCHIVO.
         assert!(aviso(&mut p).unwrap().starts_with(
-            "el operador no confirmó que leyó el archivo entero: se saltó la primera línea ARCHIVO"
+            "el investigador no confirmó que leyó el archivo entero: se saltó la primera línea ARCHIVO"
         ));
         // Marcas distintas.
         l.text = Texto::from(format!(
@@ -5340,7 +5384,7 @@ mod pruebas {
         assert_eq!(
             aviso(&mut p).as_deref(),
             Some(
-                "el operador no confirmó que leyó el archivo entero: las marcas de la primera línea no son las del archivo: leyó parcial o resumió. Revisa el panel o repite la operación en él."
+                "el investigador no confirmó que leyó el archivo entero: las marcas de la primera línea no son las del archivo: leyó parcial o resumió. Revisa el panel o repite la revisión de pares en él."
             )
         );
         // Marcas correctas: sin aviso.
@@ -5380,10 +5424,10 @@ mod pruebas {
     fn ronda_una_captura_con_error_no_cierra_la_investigacion() {
         let c = Carpeta::nueva("captura-error");
         let mut p = nueva_puerta(&c.0);
-        let mut lecturas = lote(&json_de("LotesOperacion"), "investigacion");
+        let mut lecturas = lote(&json_de("LotesRevisionPares"), "investigacion");
         let i = lecturas.iter().position(|l| l.id == "chatgpt").unwrap();
         let original = std::mem::take(&mut lecturas[i].text);
-        p.abrir_ronda(pregunta_operacion()).unwrap();
+        p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lecturas, &confirmada).unwrap();
         let paso = p.paso_siguiente().unwrap();
         assert_eq!((paso.etapa, paso.accion), ("investigacion", "capturar"));
@@ -5396,7 +5440,7 @@ mod pruebas {
         p.registrar_capturas(&lecturas[i..=i], &confirmada).unwrap();
         assert_eq!(
             p.paso_siguiente().unwrap().etapa,
-            "operacion",
+            "revision-pares",
             "con la recaptura válida, la investigación sí se cierra"
         );
     }
@@ -5438,13 +5482,13 @@ mod pruebas {
         );
     }
 
-    // Ronda 417be423: la investigación profunda de Claude se capturó a medias y la ronda ya estaba en la operación.
+    // Ronda 417be423: la investigación profunda de Claude se capturó a medias y la ronda ya estaba en la revisión de pares.
     #[test]
-    fn ronda_antes_de_armar_la_operacion_capturar_recaptura_la_investigacion() {
+    fn ronda_antes_de_armar_la_revision_pares_capturar_recaptura_la_investigacion() {
         let c = Carpeta::nueva("recaptura-investigacion");
         let mut p = nueva_puerta(&c.0);
-        p.abrir_ronda(pregunta_operacion()).unwrap();
-        let investigacion = lote(&json_de("LotesOperacion"), "investigacion");
+        p.abrir_ronda(pregunta_revision_pares()).unwrap();
+        let investigacion = lote(&json_de("LotesRevisionPares"), "investigacion");
         p.registrar_capturas(&investigacion, &confirmada).unwrap();
         let mut nueva = investigacion[0].clone();
         nueva
@@ -5462,12 +5506,12 @@ mod pruebas {
                 .unwrap()
                 .ends_with("faltaba en la primera captura.")
         );
-        assert_eq!(de_tipo(&hechos, "salida-operador").count(), 0);
-        assert!(!p.operacion_armada().unwrap());
-        p.armar_operacion(&pool_puerta()[0], false).unwrap();
+        assert_eq!(de_tipo(&hechos, "salida-investigador").count(), 0);
+        assert!(!p.revision_pares_armada().unwrap());
+        p.armar_revision_pares(&pool_puerta()[0], false).unwrap();
         assert!(
-            p.operacion_armada().unwrap(),
-            "con el sello, capturar vuelve a ser la operación"
+            p.revision_pares_armada().unwrap(),
+            "con el sello, capturar vuelve a ser la revisión de pares"
         );
     }
 
@@ -5480,7 +5524,7 @@ mod pruebas {
         p.desfase_local = |_| -3 * 3600;
         p.abrir_ronda(pregunta).unwrap();
         p.registrar_capturas(
-            &lote(&json_de("LotesOperacion"), "investigacion"),
+            &lote(&json_de("LotesRevisionPares"), "investigacion"),
             &confirmada,
         )
         .unwrap();
@@ -5648,7 +5692,7 @@ mod pruebas {
                 format!("00000000-0000-4000-8000-{:012}", n.get())
             }),
             Box::new(|| UNIX_EPOCH + Duration::from_secs(1_791_288_000)),
-            crate::operacion::CONOCIDOS
+            crate::revision_pares::CONOCIDOS
                 .iter()
                 .map(|s| s.to_string())
                 .collect(),
@@ -5656,22 +5700,22 @@ mod pruebas {
             pool_puerta(),
         );
         p.desfase_local = |_| -3 * 3600;
-        let lotes = json_de("LotesOperacion");
+        let lotes = json_de("LotesRevisionPares");
         let mut pasos = vec![p.paso_siguiente().unwrap().accion];
         macro_rules! paso {
             () => {
                 pasos.push(p.paso_siguiente().unwrap().accion)
             };
         }
-        p.abrir_ronda(pregunta_operacion()).unwrap();
+        p.abrir_ronda(pregunta_revision_pares()).unwrap();
         paso!();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
         paso!();
         let mut archivo_kimi = None;
         for op in pool_puerta() {
-            let o = p.armar_operacion(&op, op == "kimi").unwrap();
-            p.operacion_pegada(&o);
+            let o = p.armar_revision_pares(&op, op == "kimi").unwrap();
+            p.revision_pares_pegada(&o);
             if op == "kimi" {
                 archivo_kimi = o.nombre_archivo.clone();
             }
@@ -5684,7 +5728,7 @@ mod pruebas {
             estado(&mut p, "chatgpt", Some(false), Some("deducido")),
             "parece-terminado-deducido"
         );
-        p.registrar_capturas(&lote(&lotes, "operadores1"), &confirmada)
+        p.registrar_capturas(&lote(&lotes, "investigadores1"), &confirmada)
             .unwrap();
         paso!();
         assert_eq!(
@@ -5695,7 +5739,7 @@ mod pruebas {
             estado(&mut p, "claude", Some(false), Some("observado")),
             "parece-terminado-observado"
         );
-        p.registrar_capturas(&lote(&lotes, "operadores2"), &confirmada)
+        p.registrar_capturas(&lote(&lotes, "investigadores2"), &confirmada)
             .unwrap();
         paso!();
         let prompt = p.armar_prompt_integrador().unwrap();
@@ -5720,7 +5764,7 @@ mod pruebas {
         p.redactor_pegado(&redactor);
         paso!();
         p.registrar_capturas(
-            &[lectura(&json_de("LecturaRedactorOperacion"))],
+            &[lectura(&json_de("LecturaRedactorRevisionPares"))],
             &confirmada,
         )
         .unwrap();
@@ -5731,7 +5775,7 @@ mod pruebas {
             [
                 "pegar-pregunta",
                 "capturar",
-                "pegar-operacion",
+                "pegar-revision-pares",
                 "capturar",
                 "capturar",
                 "pegar-integrador",
@@ -5807,10 +5851,10 @@ mod pruebas {
         );
         p.registrar_capturas(&lote(&lotes, "kimiNueva"), &confirmada)
             .unwrap();
-        let o = p.armar_operacion("chatgpt", false).unwrap();
-        p.operacion_pegada(&o);
-        p.reutilizar_operacion("kimi").unwrap();
-        p.reutilizar_operacion("chatgpt").unwrap();
+        let o = p.armar_revision_pares("chatgpt", false).unwrap();
+        p.revision_pares_pegada(&o);
+        p.reutilizar_revision_pares("kimi").unwrap();
+        p.reutilizar_revision_pares("chatgpt").unwrap();
 
         assert_eq!(urls.urls.len(), 6);
         let escritas = lineas_de(&c.0, &p);
@@ -6038,7 +6082,7 @@ Ronda: r{i}
     // D21: cada operación que escribe asienta el registro una sola vez, al terminar; una que no
     // escribe, ninguna. Que los bytes no cambian lo prueba ronda_entera_deja_los_mismos_hechos_que_la_unity.
     #[test]
-    fn registro_cada_operacion_que_escribe_se_asienta_una_vez() {
+    fn registro_cada_revision_pares_que_escribe_se_asienta_una_vez() {
         let c = Carpeta::nueva("asentar");
         let mut p = nueva_puerta(&c.0);
         let http = HttpFalso::default();
@@ -6104,7 +6148,7 @@ Ronda: r{i}
         assert_eq!(http.pedidos.load(std::sync::atomic::Ordering::SeqCst), 0);
     }
 
-    // T22: un operador que ya operó y un rol cuya etapa pasó están capturados; el rol de la etapa sigue su estado.
+    // T22: un investigador que ya operó y un rol cuya etapa pasó están capturados; el rol de la etapa sigue su estado.
     #[test]
     fn ronda_en_las_etapas_de_los_roles_lo_ya_capturado_sigue_capturado() {
         let c = Carpeta::nueva("roles-capturados");
@@ -6149,7 +6193,7 @@ Ronda: r{i}
         let redactor = p.armar_redactor().unwrap();
         p.redactor_pegado(&redactor);
         p.registrar_capturas(
-            &[lectura(&json_de("LecturaRedactorOperacion"))],
+            &[lectura(&json_de("LecturaRedactorRevisionPares"))],
             &confirmada,
         )
         .unwrap();
@@ -6277,27 +6321,27 @@ Ronda: r{i}
         }
     }
 
-    // T21: con la investigación completa el paso ya es la operación aunque no haya sello: el panel está por pegar.
+    // T21: con la investigación completa el paso ya es la revisión de pares aunque no haya sello: el panel está por pegar.
     #[test]
-    fn ronda_el_estado_del_panel_sigue_al_paso_cuando_empieza_la_operacion() {
+    fn ronda_el_estado_del_panel_sigue_al_paso_cuando_empieza_la_revision_pares() {
         let c = Carpeta::nueva("panel-sigue-paso");
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda("¿Pregunta de prueba?").unwrap();
         let lecturas: Vec<Lectura> = pool_puerta().iter().map(|id| x400(id)).collect();
         p.registrar_capturas(&lecturas, &indeterminada).unwrap();
-        assert_eq!(p.paso_siguiente().unwrap().etapa, "operacion");
+        assert_eq!(p.paso_siguiente().unwrap().etapa, "revision-pares");
         let obs = Some("observado");
         assert_eq!(
             p.estado_de_panel("chatgpt", Some(false), obs).unwrap(),
             "por-pegar"
         );
-        let o = p.armar_operacion("chatgpt", false).unwrap();
+        let o = p.armar_revision_pares("chatgpt", false).unwrap();
         // ESC-013: armada no es pegada; solo la que la interfaz verificó en el panel se marca.
         assert_eq!(
             p.estado_de_panel("chatgpt", Some(false), obs).unwrap(),
             "por-pegar"
         );
-        p.operacion_pegada(&o);
+        p.revision_pares_pegada(&o);
         assert_eq!(
             p.estado_de_panel("chatgpt", Some(false), obs).unwrap(),
             "parece-terminado-observado"
@@ -6564,36 +6608,42 @@ Ronda: r{i}
     }
 
     #[test]
-    fn pegado_posterior_a_la_captura_quita_el_capturado_en_la_operacion() {
-        let c = Carpeta::nueva("pegado-operacion");
+    fn pegado_posterior_a_la_captura_quita_el_capturado_en_la_revision_pares() {
+        let c = Carpeta::nueva("pegado-revision-pares");
         let mut p = nueva_puerta(&c.0);
-        let lotes = json_de("LotesOperacion");
-        p.abrir_ronda(pregunta_operacion()).unwrap();
+        let lotes = json_de("LotesRevisionPares");
+        p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
         for op in pool_puerta() {
-            let o = p.armar_operacion(&op, false).unwrap();
-            p.operacion_pegada(&o);
-            p.registrar_pegado("operacion", &op, &o.texto, o.cuerpo_archivo.as_ref(), false)
-                .unwrap();
+            let o = p.armar_revision_pares(&op, false).unwrap();
+            p.revision_pares_pegada(&o);
+            p.registrar_pegado(
+                "revision-pares",
+                &op,
+                &o.texto,
+                o.cuerpo_archivo.as_ref(),
+                false,
+            )
+            .unwrap();
         }
-        p.registrar_capturas(&lote(&lotes, "operadores1"), &confirmada)
+        p.registrar_capturas(&lote(&lotes, "investigadores1"), &confirmada)
             .unwrap();
         let obs = Some("observado");
         let estado = |p: &mut Puerta, g, f| p.estado_de_panel("chatgpt", g, f).unwrap();
-        assert_eq!(p.paso_siguiente().unwrap().etapa, "operacion");
+        assert_eq!(p.paso_siguiente().unwrap().etapa, "revision-pares");
         assert_eq!(estado(&mut p, Some(false), obs), "capturado");
         // Volver a pegar: la Puerta olvida el pegado anterior y el nuevo es posterior a la captura.
-        p.olvidar_pegado("operacion", Some("chatgpt"));
+        p.olvidar_pegado("revision-pares", Some("chatgpt"));
         assert_eq!(
             estado(&mut p, Some(false), obs),
             "capturado",
             "olvidar no cambia lo capturado"
         );
-        let o = p.armar_operacion("chatgpt", false).unwrap();
-        p.operacion_pegada(&o);
+        let o = p.armar_revision_pares("chatgpt", false).unwrap();
+        p.revision_pares_pegada(&o);
         p.registrar_pegado(
-            "operacion",
+            "revision-pares",
             "chatgpt",
             &o.texto,
             o.cuerpo_archivo.as_ref(),
@@ -6734,16 +6784,19 @@ Ronda: r{i}
         );
     }
 
-    // Caso de falla de PART-007: sin las respuestas del pool la operación se niega, no escribe y el paso sigue en capturar.
+    // Caso de falla de PART-007: sin las respuestas del pool la revisión de pares se niega, no escribe y el paso sigue en capturar.
     #[test]
-    fn ronda_sin_las_respuestas_del_pool_la_operacion_se_niega() {
+    fn ronda_sin_las_respuestas_del_pool_la_revision_pares_se_niega() {
         let c = Carpeta::nueva("sin-pool");
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda("¿Pregunta?").unwrap();
         p.registrar_capturas(&[x400("chatgpt")], &confirmada)
             .unwrap();
         let antes = lineas_de(&c.0, &p);
-        let e = p.armar_operacion("chatgpt", false).unwrap_err().to_string();
+        let e = p
+            .armar_revision_pares("chatgpt", false)
+            .unwrap_err()
+            .to_string();
         assert!(
             e.starts_with("faltan respuestas capturadas en esta ronda: gemini, claude"),
             "{e}"
@@ -6831,7 +6884,7 @@ Ronda: r{i}
         assert_eq!(p.paso_siguiente().unwrap().accion, "capturar");
         p.abandonar_ronda();
         assert_eq!(p.paso_siguiente().unwrap().accion, "pegar-pregunta");
-        assert!(p.prompt_operador.is_empty());
+        assert!(p.prompt_investigador.is_empty());
         assert_eq!(
             (
                 &p.prompt_integrador,
@@ -6847,7 +6900,7 @@ Ronda: r{i}
     // RON-015: el nombre visible de los diez conocidos; un id sin entrada sale con la inicial en mayúscula.
     #[test]
     fn ronda_el_nombre_visible_de_los_diez_conocidos() {
-        let nombres: Vec<String> = crate::operacion::CONOCIDOS
+        let nombres: Vec<String> = crate::revision_pares::CONOCIDOS
             .iter()
             .map(|id| dominio::nombre_proveedor(id))
             .collect();
@@ -6899,7 +6952,7 @@ Ronda: r{i}
     // el prompt y el sello de la redacción anterior; sin redacción anterior quedan vacíos.
     #[test]
     fn ronda_reabierta_retoma_su_etapa_y_el_redactor_usa_las_marcas_anteriores() {
-        let redactor = || lectura(&json_de("LecturaRedactorOperacion"));
+        let redactor = || lectura(&json_de("LecturaRedactorRevisionPares"));
         let campos = |h: &Hecho| {
             [
                 "marcaPrimera",
@@ -7030,7 +7083,7 @@ sobre la dosis? Mostrar más"
             aviso_prompts_de_captura([("kimi", None)], Some(&q), "investigacion"),
             ""
         );
-        assert_eq!(con(&[("kimi", "otra cosa")], "operacion"), "");
+        assert_eq!(con(&[("kimi", "otra cosa")], "revision-pares"), "");
     }
 
     /// PART-029, ESC-018: la invocación de una skill al comienzo no es texto distinto.

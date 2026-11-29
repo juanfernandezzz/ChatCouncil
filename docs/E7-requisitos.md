@@ -22,9 +22,9 @@ Cada requisito e invariante de openspec tiene un solo destino (D18). Aquí van l
 - ESC-004 · escritura-compositor · Espera a que el texto asiente y verifica: escritura en el compositor de la página o flujo de la interfaz. → PART-013
 - ESC-005 · escritura-compositor · Pegar la pregunta en todos a la vez: escritura en el compositor de la página o flujo de la interfaz. → PART-015
 - ESC-006 · escritura-compositor · Repegar en un panel sin duplicar: escritura en el compositor de la página o flujo de la interfaz. → PART-015
-- ESC-007 · escritura-compositor · Conversación nueva comprobada vacía antes de operación y roles: escritura en el compositor de la página o flujo de la interfaz. → PART-016
-- ESC-008 · escritura-compositor · Aviso de operación una vez por ronda: escritura en el compositor de la página o flujo de la interfaz. → PART-016
-- ESC-009 · escritura-compositor · Operación de a un panel, al frente: escritura en el compositor de la página o flujo de la interfaz. → PART-016
+- ESC-007 · escritura-compositor · Conversación nueva comprobada vacía antes de revisión de pares y roles: escritura en el compositor de la página o flujo de la interfaz. → PART-016
+- ESC-008 · escritura-compositor · Aviso de revisión de pares una vez por ronda: escritura en el compositor de la página o flujo de la interfaz. → PART-016
+- ESC-009 · escritura-compositor · Revisión de pares de a un panel, al frente: escritura en el compositor de la página o flujo de la interfaz. → PART-016
 - ESC-012 · escritura-compositor · Adjunto después del texto: escritura en el compositor de la página o flujo de la interfaz. → PART-016
 - INV-ESC-001 · escritura-compositor · La app nunca envía: escritura en el compositor de la página o flujo de la interfaz. → PART-013
 - INV-ESC-002 · escritura-compositor · Nunca se escribe encima de un borrador: escritura en el compositor de la página o flujo de la interfaz. → PART-013
@@ -92,7 +92,7 @@ Cada requisito e invariante de openspec tiene un solo destino (D18). Aquí van l
 - PRU-011 · pruebas-internas · Prueba de la interfaz: fases 2 y 3: autopruebas de la app y los paneles. → PART-014
 - PRU-012 · pruebas-internas · Prueba de la ronda por línea de comandos: autopruebas de la app y los paneles. → PART-015
 - PRU-013 · pruebas-internas · Prueba de la ronda: Pregunta e Investigación: autopruebas de la app y los paneles. → PART-015
-- PRU-014 · pruebas-internas · Prueba de la ronda: Operación: autopruebas de la app y los paneles. → PART-016
+- PRU-014 · pruebas-internas · Prueba de la ronda: Revisión de pares: autopruebas de la app y los paneles. → PART-016
 - PRU-015 · pruebas-internas · Prueba de la ronda: roles e informe: autopruebas de la app y los paneles. → PART-016
 - PRU-016 · pruebas-internas · Prueba de la ronda: diálogo, abandonar y declarar: autopruebas de la app y los paneles. → PART-015
 - PRU-017 · pruebas-internas · Prueba de la ronda: secciones, accesibilidad y teclado: autopruebas de la app y los paneles. → PART-017

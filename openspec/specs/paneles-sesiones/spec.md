@@ -92,9 +92,9 @@ Propósito: mostrar las páginas reales de cada proveedor en paneles nativos con
 
 ### PAN-013 · Adjuntar archivo al compositor
 - Qué hace: en Windows suelta el archivo sobre el compositor con un arrastre simulado (`dragEnter`, `dragOver`, `drop`); en Android activa el `<input type=file>` y el selector del sistema devuelve el archivo preparado. Errores: «No está el compositor: no hay dónde soltar el archivo.» / «No hay un <input type=file> en la página: no se puede adjuntar.».
-- Condición y resultado observable: el archivo de la operación aparece adjunto en el compositor del proveedor.
+- Condición y resultado observable: el archivo de la revisión de pares aparece adjunto en el compositor del proveedor.
 - Fuente: unity/Assets/Panel/Paneles.cs:165-199
-- Prueba: manual — 1. En un perfil de prueba llegar a la operación con la ruta de archivo. 2. Tocar «Pegar la operación aquí». 3. Comprobar en la página que el archivo quedó adjunto.
+- Prueba: manual — 1. En un perfil de prueba llegar a la revisión de pares con la ruta de archivo. 2. Tocar «Pegar la revisión de pares aquí». 3. Comprobar en la página que el archivo quedó adjunto.
 - Plataforma: ambas
 
 ### PAN-014 · Panel del PDF con perfil propio

@@ -7,14 +7,14 @@ Propósito: armar desde el registro un informe trazable en Markdown y PDF tamañ
 ## Requisitos
 
 ### INF-001 · Armar el informe desde el registro
-- Qué hace: con ronda activa, comprueba las URLs de los verificadores, desanonimiza (P# a proveedor con el sello, O# a operador con la tabla) y arma el Markdown; sin ronda, «No hay una ronda activa para armar el informe.»; cualquier excepción vuelve como «No se pudo armar el informe final: {error}».
+- Qué hace: con ronda activa, comprueba las URLs de los verificadores, desanonimiza (P# a proveedor con el sello, O# a investigador con la tabla) y arma el Markdown; sin ronda, «No hay una ronda activa para armar el informe.»; cualquier excepción vuelve como «No se pudo armar el informe final: {error}».
 - Condición y resultado observable: «Armar el informe» crea una carpeta en `informes/` de la carpeta de datos.
 - Fuente: motor/Runtime/Puerta.cs:1003-1068
 - Prueba: vector — motor/Tests/InformePruebas.cs:12 (ElInformeFinalEsElMismoQueArmaElTypeScript) ; motor/Tests/Referencias.g.cs:410 (InformesFinales) ; motor/Tests/Referencias.g.cs:591 (InformeDeRonda)
 - Plataforma: ambas
 
 ### INF-002 · Orden de las secciones
-- Qué hace: el informe abre con «# {título}» (o «# Informe de ronda»); luego «## Respuesta a la pregunta (aporte del redactor)» con «Aporte de un solo modelo ({nombre}), basado en el análisis que sigue. No es un resultado del consejo.», la clave «Clave de las verificaciones que cita: A = …, B = ….» y las líneas de control; «## Qué conviene rescatar»; las secciones de verificación; Pregunta, Fecha y «**Eje de registro:** los tres (HECHOS, FUENTES, CONCLUSIONES)»; «## Lectura del integrador», «## Participación de operadores», «## Hallazgos referenciados», «## Hallazgos no referenciados», «## Limitaciones registradas por los operadores», «## Condiciones de la ronda»; Conversación, Ronda, Integrador, Integridad de entrega, Semilla y «## Lo que este informe no dice».
+- Qué hace: el informe abre con «# {título}» (o «# Informe de ronda»); luego «## Respuesta a la pregunta (aporte del redactor)» con «Aporte de un solo modelo ({nombre}), basado en el análisis que sigue. No es un resultado del consejo.», la clave «Clave de las verificaciones que cita: A = …, B = ….» y las líneas de control; «## Qué conviene rescatar»; las secciones de verificación; Pregunta, Fecha y «**Eje de registro:** los tres (HECHOS, FUENTES, CONCLUSIONES)»; «## Lectura del integrador», «## Participación de investigadores», «## Hallazgos referenciados», «## Hallazgos no referenciados», «## Limitaciones registradas por los investigadores», «## Condiciones de la ronda»; Conversación, Ronda, Integrador, Integridad de entrega, Semilla y «## Lo que este informe no dice».
 - Condición y resultado observable: el `.md` generado sigue ese orden y ninguna sección queda vacía.
 - Fuente: motor/Runtime/InformeFinal.cs:122-126 ; motor/Runtime/InformeFinal.cs:259-330
 - Prueba: vector — motor/Tests/InformePruebas.cs:12 (ElInformeFinalEsElMismoQueArmaElTypeScript) ; motor/Tests/InformePruebas.cs:33 (NingunaSeccionQuedaVacia)
@@ -34,9 +34,9 @@ Propósito: armar desde el registro un informe trazable en Markdown y PDF tamañ
 - Prueba: vector — motor/Tests/InformePruebas.cs:62 (LasMarcasDeIntegridadSeQuitanYSeDeclaran)
 - Plataforma: ambas
 
-### INF-005 · Participación de cada operador
-- Qué hace: cada operador del pool figura con estado «fallo» («no se capturó salida: no hay salida de operador en el registro»), «ok» («{n} hallazgos») o «sin-hallazgos» («0 hallazgos parseables ({d} líneas de la salida cruda descartadas)»); nunca desaparece del informe.
-- Condición y resultado observable: un operador sin salida aparece como fallo.
+### INF-005 · Participación de cada investigador
+- Qué hace: cada investigador del pool figura con estado «fallo» («no se capturó salida: no hay salida de investigador en el registro»), «ok» («{n} hallazgos») o «sin-hallazgos» («0 hallazgos parseables ({d} líneas de la salida cruda descartadas)»); nunca desaparece del informe.
+- Condición y resultado observable: un investigador sin salida aparece como fallo.
 - Fuente: motor/Runtime/Puerta.cs:1030-1047
 - Prueba: vector — motor/Tests/InformePruebas.cs:12 (ElInformeFinalEsElMismoQueArmaElTypeScript)
 - Plataforma: ambas
@@ -70,7 +70,7 @@ Propósito: armar desde el registro un informe trazable en Markdown y PDF tamañ
 - Plataforma: windows
 
 ### INF-010 · Carpeta con md, PDF y respuestas
-- Qué hace: crea la carpeta; escribe primero el `.md` y luego el PDF; en «Respuestas de los investigadores» guarda cada respuesta del pool, en el orden del pool, como «n - Proveedor» en `.md` y PDF (nunca las salidas de operador); si una falla, las demás se escriben y «FALTAN - respuestas sin PDF.txt» la nombra.
+- Qué hace: crea la carpeta; escribe primero el `.md` y luego el PDF; en «Respuestas de los investigadores» guarda cada respuesta del pool, en el orden del pool, como «n - Proveedor» en `.md` y PDF (nunca las salidas de investigador); si una falla, las demás se escriben y «FALTAN - respuestas sin PDF.txt» la nombra.
 - Condición y resultado observable: mensaje «Carpeta del informe: {ruta}. El informe está en .md y en PDF. {n} respuestas de investigador, cada una en .md y en PDF.»; si el PDF falla, «… El informe quedó solo en Markdown: no se pudo generar el PDF ({error}). …».
 - Fuente: motor/Runtime/Puerta.cs:1121-1133 ; motor/Runtime/Puerta.cs:1149-1235 ; motor/Runtime/InformeFinal.cs:496 ; motor/Runtime/InformeFinal.cs:530-535
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:315 (SiFallaElPdfDeUnaRespuestaLasDemasSeEscribenYFaltanLaNombra) ; motor/Tests/Referencias.g.cs:612 (NombresRespuesta)
@@ -116,8 +116,8 @@ Propósito: armar desde el registro un informe trazable en Markdown y PDF tamañ
 - Fuente: unity/Assets/Interfaz/Adaptadores.cs:62-68
 - Prueba: manual — 1. En una ronda de prueba, capturar una respuesta del redactor con `<img src=…>` en el texto. 2. Armar el informe. 3. Comprobar que el PDF muestra la etiqueta escrita.
 
-### INV-INF-003 · Las salidas de operador nunca se publican como respuestas
-- Qué nunca pasa: la subcarpeta de respuestas incluye una salida de operador.
+### INV-INF-003 · Las salidas de investigador nunca se publican como respuestas
+- Qué nunca pasa: la subcarpeta de respuestas incluye una salida de investigador.
 - Fuente: motor/Runtime/Puerta.cs:1121-1124
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:315 (SiFallaElPdfDeUnaRespuestaLasDemasSeEscribenYFaltanLaNombra)
 

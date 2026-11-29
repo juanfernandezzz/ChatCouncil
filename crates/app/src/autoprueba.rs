@@ -360,7 +360,7 @@ async fn escritura(
         let e = p.escribir(&s, &con_crlf, ESPERA_CORRER).await;
         let leido = p.leer_compositor(&s).await?;
         let l = leido.clone().unwrap_or_default();
-        let verificado = nucleo::operacion::verificar_igualdad(&con_crlf, &l);
+        let verificado = nucleo::revision_pares::verificar_igualdad(&con_crlf, &l);
         let sin_cr = leido.is_some() && !l.para_mostrar().contains('\r');
         let detalle = verificado
             .clone()
@@ -416,15 +416,15 @@ async fn escritura(
         unidades += linea.encode_utf16().count();
         cuerpo.push_str(&linea);
     }
-    let (con_marcas, marcas) = nucleo::operacion::insertar_marcas_intercaladas(
+    let (con_marcas, marcas) = nucleo::revision_pares::insertar_marcas_intercaladas(
         &Texto::from(cuerpo),
         "autoprueba",
-        nucleo::operacion::INTERVALO_MARCA,
+        nucleo::revision_pares::INTERVALO_MARCA,
     );
     let reloj = Instant::now();
     let e = p.escribir(&s, &con_marcas, Duration::from_secs(120)).await;
     let leido = p.leer_compositor(&s).await?.unwrap_or_default();
-    let integridad = nucleo::operacion::evaluar_integridad(&leido, &marcas);
+    let integridad = nucleo::revision_pares::evaluar_integridad(&leido, &marcas);
     a.anotar(
         e.is_ok() && leido == con_marcas && integridad.estado == "completo",
         "pegado de 180.000 caracteres con marcas (spec kimi)",

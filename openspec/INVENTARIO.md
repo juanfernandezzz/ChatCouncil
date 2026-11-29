@@ -15,7 +15,7 @@ Las columnas de prueba cuentan requisitos e invariantes. «Solo android» cuenta
 | informe-final | 14 | 3 | 13 | 1 | 3 | 0 | 1 |
 | integrador | 9 | 2 | 8 | 2 | 1 | 0 | 0 |
 | interfaz | 24 | 7 | 6 | 0 | 25 | 1 | 0 |
-| operacion | 16 | 4 | 19 | 1 | 0 | 0 | 0 |
+| revision_pares | 16 | 4 | 19 | 1 | 0 | 0 | 0 |
 | paneles-sesiones | 15 | 3 | 2 | 1 | 15 | 0 | 0 |
 | pruebas-internas | 18 | 3 | 0 | 1 | 20 | 0 | 0 |
 | redactor | 7 | 2 | 8 | 1 | 0 | 0 | 0 |
@@ -46,5 +46,5 @@ Las columnas de prueba cuentan requisitos e invariantes. «Solo android» cuenta
 ## No cubierto
 
 - Selectores de packages/providers/src/specs.json y plantillas de packages/analysis/src/prompt-*.ts: cubiertos como datos por sha256 (DAT-001, DAT-002), no selector por selector ni línea por línea.
-- docs/LIMITACIONES.md: leído; no dio requisitos, porque describe límites de los proveedores y del método. Donde contradice al código, manda el código: dice que «Capturar» nunca hace clic (:117-121), pero el código hace clic en el canvas y en las tarjetas de Kimi (pagina/src/pagina.ts:301, :313, :341); dice pool de 8 y «Consolidar respuestas» (:26-29, :49-53, :290-291), y el código tiene 7 y «Pegar la operación en los paneles»; describe envío automático (:195-242), y la app nunca envía (pagina.ts:8-9); habla de DOI y título (:340-342), y el código solo pide el estado HTTP; dice «sin fuentes» (:346-347), y eso no aparece en el código; da deepseek fijo como redactor (:343), y es solo el valor por defecto; dice que el aviso de primer uso lo referencia (:4-5), y ningún .cs ni .uxml lo hace.
+- docs/LIMITACIONES.md: leído; no dio requisitos, porque describe límites de los proveedores y del método. Donde contradice al código, manda el código: dice que «Capturar» nunca hace clic (:117-121), pero el código hace clic en el canvas y en las tarjetas de Kimi (pagina/src/pagina.ts:301, :313, :341); dice pool de 8 y «Consolidar respuestas» (:26-29, :49-53, :290-291), y el código tiene 7 y «Pegar la revisión de pares en los paneles»; describe envío automático (:195-242), y la app nunca envía (pagina.ts:8-9); habla de DOI y título (:340-342), y el código solo pide el estado HTTP; dice «sin fuentes» (:346-347), y eso no aparece en el código; da deepseek fijo como redactor (:343), y es solo el valor por defecto; dice que el aviso de primer uso lo referencia (:4-5), y ningún .cs ni .uxml lo hace.
 - Contenido de las citas: una muestra de 40 de 375 (semilla 20261107) revisada por un agente independiente; las demás solo se comprobaron mecánicamente (archivo y línea existen).

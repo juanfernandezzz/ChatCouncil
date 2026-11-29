@@ -69,7 +69,7 @@ const PROCEDENCIA: &[Campo] = &[
     c("panel", Texto),
 ];
 const COPIA_RESPUESTA: &[Campo] = &[c("rondaId", Texto), c("respuestaId", Texto)];
-const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaOperadorId", Texto)];
+const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaInvestigadorId", Texto)];
 const ETIQUETA_VERIFICADOR: &[Campo] = &[c("etiqueta", Texto), c("verificadorId", Texto)];
 
 /// Los tipos; todos empiezan con esquema e id (tipo se escribe antes, desde el nombre).
@@ -151,12 +151,12 @@ const TIPOS: &[(&str, &[Campo])] = &[
         ],
     ),
     (
-        "salida-operador",
+        "salida-investigador",
         &[
             c("esquema", Esquema),
             c("id", Texto),
             c("rondaId", Texto),
-            c("operadorId", Texto),
+            c("investigadorId", Texto),
             c("promptCompleto", Texto),
             c("salidaCruda", Texto),
             c("recibidaEn", Texto),
@@ -169,7 +169,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
         &[
             c("esquema", Esquema),
             c("id", Texto),
-            c("salidaOperadorId", Texto),
+            c("salidaInvestigadorId", Texto),
             c("categoria", Texto),
             c("eje", Texto),
             c("etiquetas", ListaTexto),
@@ -183,7 +183,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("esquema", Esquema),
             c("id", Texto),
             c("rondaId", Texto),
-            c("operadorId", Texto),
+            c("investigadorId", Texto),
             c("promptCompleto", Texto),
             c("informeCrudo", Texto),
             c("titulo", Texto),

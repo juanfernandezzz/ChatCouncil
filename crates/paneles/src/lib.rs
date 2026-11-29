@@ -42,13 +42,13 @@ pub const HOSTS_DE_PRUEBA: [&str; 2] = ["cc-prueba.test", "cc-otro.test"];
 
 /// Techo de una ejecución de script y de una operación del script de página, como en la Unity.
 const TECHO_EJECUTAR: Duration = Duration::from_secs(90);
-/// La espera de una navegación (Paneles.EsperaMs) y, por defecto, de una operación del script de página.
+/// La espera de una navegación (Paneles.EsperaMs) y, por defecto, de una revisión de pares del script de página.
 const ESPERA: Duration = Duration::from_secs(30);
 pub const ESPERA_CORRER: Duration = ESPERA;
-/// Los techos de PantallaRonda.cs: escribir la pregunta 60 s (la operación, 90 s), leer 60 s, estado y chat
+/// Los techos de PantallaRonda.cs: escribir la pregunta 60 s (la revisión de pares, 90 s), leer 60 s, estado y chat
 /// vacío 5 s, diagnóstico 30 s.
 pub const ESPERA_ESCRIBIR: Duration = Duration::from_secs(60);
-pub const ESPERA_ESCRIBIR_OPERACION: Duration = Duration::from_secs(90);
+pub const ESPERA_ESCRIBIR_REVISION_PARES: Duration = Duration::from_secs(90);
 const ESPERA_LEER: Duration = Duration::from_secs(60);
 const ESPERA_CORTA: Duration = Duration::from_secs(5);
 const ESPERA_DIAGNOSTICO: Duration = Duration::from_secs(30);

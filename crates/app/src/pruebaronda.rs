@@ -1,9 +1,9 @@
 //! PRU-012, PRU-013 y PRU-016: `-pruebaronda RUTA`, el port de PruebaRonda.cs. El recorrido de las etapas
 //! Pregunta e Investigación con los controles reales, sobre una carpeta de prueba (-datos), nunca la real, y
-//! una página local por operador (ronda.html) en lugar de los proveedores. Lo que hace la persona en cada
+//! una página local por investigador (ronda.html) en lugar de los proveedores. Lo que hace la persona en cada
 //! página (enviar) y lo que hace el proveedor (responder) lo simula un script en la página; la app nunca
 //! envía. Llega hasta «fin de la investigación» y sigue con el diálogo cancelado, abandonar la ronda,
-//! capturar sin pegar y declarar la pregunta. PART-016 agrega la operación, los roles y el informe.
+//! capturar sin pegar y declarar la pregunta. PART-016 agrega la revisión de pares, los roles y el informe.
 
 use std::path::Path;
 use std::rc::Rc;
@@ -251,22 +251,22 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     ui.invoke_guardar();
     ui.invoke_empezar();
     let abiertos = hasta(60, || POOL.iter().all(|id| i.panel_de(id).is_some())).await;
-    let operadores = i
+    let investigadores = i
         .ronda
         .borrow()
         .as_ref()
-        .map(|r| r.operadores.clone())
+        .map(|r| r.investigadores.clone())
         .unwrap_or_default();
     a.anotar(
         abiertos
-            && operadores == POOL
+            && investigadores == POOL
             && ["deepseek", "glm", "qwen"]
                 .iter()
                 .all(|id| i.panel_de(id).is_none()),
         "paneles del pool",
         &format!(
-            "operadores [{}]; sin página el integrador y los verificadores (historia 26)",
-            operadores.join(",")
+            "investigadores [{}]; sin página el integrador y los verificadores (historia 26)",
+            investigadores.join(",")
         ),
     );
     hasta(10, || paso() == "Pegar la pregunta en los paneles").await;
@@ -882,8 +882,8 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         tardia.as_deref().unwrap_or("sin respuesta"),
     );
     let fin = hasta(30, || {
-        ui.get_barra_titulo() == "Operación · 3 de 7"
-            && paso() == "Pegar la operación en los paneles"
+        ui.get_barra_titulo() == "Revisión de pares · 3 de 7"
+            && paso() == "Pegar la revisión de pares en los paneles"
             && POOL
                 .iter()
                 .all(|id| estado_en_la_lista(i, id) == "Por pegar")
@@ -899,7 +899,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             estados_en_la_lista(i)
         ),
     );
-    operacion(a, i, salida).await?;
+    revision_pares(a, i, salida).await?;
 
     // PRU-016. Un diálogo cancelado no deja su acción: un «Aceptar» después no abandona nada.
     let antes = ronda_actual(i).await;
@@ -952,7 +952,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         .filter(|r| id_sin_envio.is_some() && texto_de(r, "rondaId") == id_sin_envio)
         .count();
     let indice = sin_envio.and_then(|r| r.entero("indice"));
-    // Índice 2: el recorrido de la operación abrió antes una ronda copiada.
+    // Índice 2: el recorrido de la revisión de pares abrió antes una ronda copiada.
     a.anotar(
         sin_envio.and_then(|r| texto_de(r, "prompt")).as_deref() == Some(puerta::PROMPT_SIN_RONDA)
             && indice == Some(2)
@@ -968,7 +968,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     hasta(10, || ui.get_capa_abierta() && ui.get_dialogo_con_campo()).await;
     ui.set_dialogo_campo(A_MANO.into());
     ui.invoke_dialogo_aceptar();
-    hasta(10, || ui.get_barra_titulo() == "Operación · 3 de 7").await;
+    hasta(10, || ui.get_barra_titulo() == "Revisión de pares · 3 de 7").await;
     let h = hechos(i).await;
     let declarada = de_tipo(&h, "pregunta-declarada");
     let texto = declarada.first().and_then(|d| texto_de(d, "texto"));
@@ -977,7 +977,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         declarada.len() == 1
             && texto.as_deref() == Some(A_MANO)
             && de_la_ronda == id_sin_envio
-            && ui.get_barra_titulo() == "Operación · 3 de 7",
+            && ui.get_barra_titulo() == "Revisión de pares · 3 de 7",
         "declarar la pregunta",
         &format!(
             "\"{}\"; \"{}\"",
@@ -1099,7 +1099,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     Ok(())
 }
 
-// ---------------------------------------------------------------- la operación (PRU-014)
+// ---------------------------------------------------------------- la revisión de pares (PRU-014)
 
 /// Abre ese menú y dice si el renglón está habilitado (None si no está); con `pulsar`, lo elige.
 fn renglon(i: &Rc<Interfaz>, cual: &str, texto: &str, pulsar: bool) -> Option<bool> {
@@ -1115,11 +1115,11 @@ fn renglon(i: &Rc<Interfaz>, cual: &str, texto: &str, pulsar: bool) -> Option<bo
     habilitado
 }
 
-fn operacion_de(i: &Interfaz, id: &str) -> Option<nucleo::puerta::Operacion> {
+fn revision_pares_de(i: &Interfaz, id: &str) -> Option<nucleo::puerta::RevisionPares> {
     i.ronda
         .borrow()
         .as_ref()
-        .and_then(|r| r.operaciones.borrow().get(id).cloned())
+        .and_then(|r| r.revisiones_pares.borrow().get(id).cloned())
 }
 
 async fn texto_en(i: &Interfaz, id: &str, js: &str) -> String {
@@ -1162,7 +1162,7 @@ async fn abrir_conversacion_nueva(a: &mut Anotador, i: &Interfaz, id: &str) -> R
     Ok(())
 }
 
-async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<(), String> {
+async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<(), String> {
     let ui = &i.ui;
     let paso = || ui.get_paso_texto().to_string();
     let resultado = || ui.get_resultado().to_string();
@@ -1174,16 +1174,16 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         .map(|id| i.panel_de(id).map_or(0, |p| p.navegaciones()))
         .collect();
 
-    // Volver atrás: con la investigación cerrada se ofrece corregirla; la operación todavía no.
+    // Volver atrás: con la investigación cerrada se ofrece corregirla; la revisión de pares todavía no.
     let ci = renglon(i, "panel", "Corregir la investigación…", false);
-    let co = renglon(i, "panel", "Corregir la operación…", false);
+    let co = renglon(i, "panel", "Corregir la revisión de pares…", false);
     a.anotar(
         ci == Some(true) && co == Some(false),
         "corregir una fase cerrada",
-        &format!("investigación: {ci:?}; operación: {co:?}"),
+        &format!("investigación: {ci:?}; revisión de pares: {co:?}"),
     );
 
-    // PART-031 (D49.3): «Mostrar los paneles de los roles» abre las páginas de los roles y pone el primero al frente;
+    // PART-031 (D49.3): «Mostrar los paneles de los operadores» abre las páginas de los roles y pone el primero al frente;
     // un clic en otro rol de la lista lo pone al frente; «Ocultar» lo deja como estaba.
     let roles_ids = i
         .ronda
@@ -1221,8 +1221,8 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("rol {sin_pagina}; sin página antes {sin_pagina_antes}; abierto y al frente {abierto_por_clic}"),
     );
     // Con ese rol a la vista el menú ofrece ocultar: se oculta para probar el botón desde cero.
-    let _ = renglon(i, "ronda", "Ocultar los paneles de los roles", true);
-    let mostrar = renglon(i, "ronda", "Mostrar los paneles de los roles", true);
+    let _ = renglon(i, "ronda", "Ocultar los paneles de los operadores", true);
+    let mostrar = renglon(i, "ronda", "Mostrar los paneles de los operadores", true);
     let abiertos = hasta(60, || {
         !roles_ids.is_empty() && roles_ids.iter().all(|id| i.panel_de(id).is_some())
     })
@@ -1242,7 +1242,7 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         i.seleccionar(o);
     }
     let segundo = al_frente(i);
-    let ocultar = renglon(i, "ronda", "Ocultar los paneles de los roles", true);
+    let ocultar = renglon(i, "ronda", "Ocultar los paneles de los operadores", true);
     a.anotar(
         mostrar == Some(true)
             && abiertos
@@ -1250,7 +1250,7 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && otro.is_some()
             && segundo == otro
             && ocultar == Some(true),
-        "mostrar los paneles de los roles en la etapa Operación",
+        "mostrar los paneles de los operadores en la etapa Revisión de pares",
         &format!(
             "botón {mostrar:?}; roles abiertos {abiertos} ({}); al frente {primero:?} y luego {segundo:?}; ocultar {ocultar:?}",
             roles_ids.len()
@@ -1261,11 +1261,11 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     ui.invoke_paso();
     hasta(5, || ui.get_capa_abierta()).await;
     let aviso = ui.get_capa_abierta()
-        && ui.get_dialogo_titulo() == "Antes de pegar la operación"
+        && ui.get_dialogo_titulo() == "Antes de pegar la revisión de pares"
         && ui.get_dialogo_casilla_texto() == "Pegarla como texto, sin archivo";
     a.anotar(
         aviso,
-        "aviso de la operación",
+        "aviso de la revisión de pares",
         &format!(
             "diálogo «{}», casilla «{}»",
             ui.get_dialogo_titulo(),
@@ -1273,25 +1273,25 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         ),
     );
     ui.invoke_dialogo_aceptar();
-    hasta(240, || resultado().starts_with("Operación pegada")).await;
+    hasta(240, || resultado().starts_with("Revisión de pares pegada")).await;
     a.anotar(
         resultado()
-            == "Operación pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala.",
-        "resultado de la operación",
+            == "Revisión de pares pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala.",
+        "resultado de la revisión de pares",
         &resultado(),
     );
 
     // ESC-007, ESC-009 y ESC-012: una navegación, vacía, el texto idéntico al armado y el archivo adjunto.
     let mut bien = Vec::new();
     for (n, id) in POOL.iter().enumerate().filter(|(_, id)| **id != "mistral") {
-        let Some(op) = operacion_de(i, id) else {
+        let Some(op) = revision_pares_de(i, id) else {
             continue;
         };
         let navs = i.panel_de(id).map_or(0, |p| p.navegaciones()) - nav_antes[n];
         let vacio = chat_vacio(i, id).await;
         let adjunto = texto_en(i, id, "document.getElementById('archivo').textContent").await;
         let nombre = op.nombre_archivo.clone().unwrap_or_default();
-        let en_disco = std::fs::read(i.datos.join("operaciones").join(&nombre)).ok();
+        let en_disco = std::fs::read(i.datos.join("revisiones-pares").join(&nombre)).ok();
         let cuerpo = op
             .cuerpo_archivo
             .as_ref()
@@ -1300,9 +1300,9 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             (Some(b), Some(c)) => b.as_slice() == c.as_bytes(),
             _ => false,
         };
-        // PART-026 (4.3): las marcas de la operación quedan en disco, una por línea, junto al archivo.
+        // PART-026 (4.3): las marcas de la revisión de pares quedan en disco, una por línea, junto al archivo.
         let marcas_en_disco =
-            nucleo::operacion::leer_marcas(&i.datos.join("operaciones").join(&nombre));
+            nucleo::revision_pares::leer_marcas(&i.datos.join("revisiones-pares").join(&nombre));
         let con_marcas = marcas_en_disco.as_ref() == Some(&op.marcas) && !op.marcas.is_empty();
         if navs == 1
             && vacio
@@ -1334,10 +1334,11 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let navs = i.panel_de("mistral").map_or(0, |p| p.navegaciones()) - nav_antes[i_mistral];
     a.anotar(
         estado_en_la_lista(i, "mistral") == "Con problema"
-            && problema
-                .starts_with("La operación no se pegó: la conversación nueva no quedó vacía")
+            && problema.starts_with(
+                "La revisión de pares no se pegó: la conversación nueva no quedó vacía",
+            )
             && compositor(i, "mistral").await.is_empty()
-            && operacion_de(i, "mistral").is_none()
+            && revision_pares_de(i, "mistral").is_none()
             && navs == 1,
         "conversación que no queda vacía: no se pega",
         &format!(
@@ -1349,14 +1350,22 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     // Mistral otra vez, en una conversación nueva y por la vía del texto: el aviso ya se dio en esta ronda.
     i.sucios.borrow_mut().remove("mistral");
     abrir_conversacion_nueva(a, i, "mistral").await?;
-    renglon(i, "panel", crate::interfaz::PEGAR_OPERACION_TEXTO, true);
+    renglon(
+        i,
+        "panel",
+        crate::interfaz::PEGAR_REVISION_PARES_TEXTO,
+        true,
+    );
     let sin_aviso = !ui.get_capa_abierta();
-    hasta(60, || resultado().starts_with("Operación pegada en 1 de 1")).await;
+    hasta(60, || {
+        resultado().starts_with("Revisión de pares pegada en 1 de 1")
+    })
+    .await;
     hasta(15, || {
         estado_en_la_lista(i, "mistral") == "Pegado, falta que envíes"
     })
     .await;
-    let op = operacion_de(i, "mistral");
+    let op = revision_pares_de(i, "mistral");
     let texto_op = op
         .as_ref()
         .map(|o| o.texto.para_mostrar().into_owned())
@@ -1367,7 +1376,7 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && texto_op.contains("[[CC-MARCA-")
             && compositor(i, "mistral").await == texto_op
             && estado_en_la_lista(i, "mistral") == "Pegado, falta que envíes",
-        "operación como texto, con el aviso una vez por ronda",
+        "revisión de pares como texto, con el aviso una vez por ronda",
         &format!(
             "sin aviso: {sin_aviso}; «{}»; «{}»",
             resultado(),
@@ -1376,8 +1385,8 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     );
 
     // Los siete envían con «Enviar a todos» (ESC-014) y responden con un hallazgo; la captura los registra como
-    // operación. Medición: de «Sí» al último panel comprobado, con sondeo de 10 ms.
-    let (dialogo, visto) = con_el_boton(i, "operacion", true).await;
+    // revisión de pares. Medición: de «Sí» al último panel comprobado, con sondeo de 10 ms.
+    let (dialogo, visto) = con_el_boton(i, "revision-pares", true).await;
     let t0 = Instant::now();
     let objetivo = "Enviado en los 7 paneles. Captura cuando terminen.";
     while resultado() != objetivo && t0.elapsed() < Duration::from_secs(60) {
@@ -1390,13 +1399,13 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     }
     a.anotar(
         dialogo && resultado() == objetivo && vacios == 7,
-        "enviar a todos en la operación",
+        "enviar a todos en la revisión de pares",
         &format!(
             "{visto}; «{}»; compositores vacíos {vacios}; envío de 7 en {ms} ms",
             resultado()
         ),
     );
-    // PART-027 (D6): el control de lectura del operador, en vivo. Tres operadores devuelven la primera línea
+    // PART-027 (D6): el control de lectura del investigador, en vivo. Tres investigadores devuelven la primera línea
     // ARCHIVO con las marcas correctas, con otras y sin la línea; cada uno se captura solo y su cabecera
     // avisa, o no, que no se pudo confirmar la lectura. La captura de todos de abajo sigue siendo la que cierra la etapa.
     let tres: Vec<&str> = POOL
@@ -1410,7 +1419,9 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         let hallazgo = format!(
             "CONVERGENCIA|ALCANCE|P1,P2|Las respuestas coinciden en el punto central ({id})."
         );
-        let marcas = operacion_de(i, id).map(|o| o.marcas).unwrap_or_default();
+        let marcas = revision_pares_de(i, id)
+            .map(|o| o.marcas)
+            .unwrap_or_default();
         let linea = match tres.iter().position(|x| *x == id) {
             Some(0) => marcas
                 .first()
@@ -1462,34 +1473,34 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
                 .1
                 .contains("las marcas de la primera línea no son las del archivo")
             && lecturas[2].1.contains("se saltó la primera línea ARCHIVO"),
-        "control de lectura del operador en la cabecera",
+        "control de lectura del investigador en la cabecera",
         &format!("{lecturas:?}"),
     );
     ui.invoke_paso();
     hasta(60, || ui.get_barra_titulo() == "Integración · 4 de 7").await;
     let h = hechos(i).await;
-    let salidas = de_la_ronda(&h, "salida-operador", &ronda);
+    let salidas = de_la_ronda(&h, "salida-investigador", &ronda);
     let ids_salidas: Vec<String> = salidas.iter().filter_map(|s| texto_de(s, "id")).collect();
     let hallazgos = de_tipo(&h, "hallazgo")
         .iter()
-        .filter(|x| texto_de(x, "salidaOperadorId").is_some_and(|s| ids_salidas.contains(&s)))
+        .filter(|x| texto_de(x, "salidaInvestigadorId").is_some_and(|s| ids_salidas.contains(&s)))
         .count();
     let prompts_iguales = salidas.iter().all(|s| {
-        let op = texto_de(s, "operadorId").and_then(|o| operacion_de(i, &o));
+        let op = texto_de(s, "investigadorId").and_then(|o| revision_pares_de(i, &o));
         op.is_some_and(|o| {
             texto_de(s, "promptCompleto") == Some(o.prompt_completo.para_mostrar().into_owned())
         })
     });
     let mut ops: Vec<String> = salidas
         .iter()
-        .filter_map(|s| texto_de(s, "operadorId"))
+        .filter_map(|s| texto_de(s, "investigadorId"))
         .collect();
     ops.sort();
     ops.dedup();
     let distintos = ops.len();
     let con_archivo = salidas
         .iter()
-        .find(|s| texto_de(s, "operadorId").as_deref() == Some("chatgpt"))
+        .find(|s| texto_de(s, "investigadorId").as_deref() == Some("chatgpt"))
         .and_then(|s| texto_de(s, "promptCompleto"))
         .is_some_and(|p| p.contains("=== ARCHIVO ADJUNTO:"));
     a.anotar(
@@ -1498,7 +1509,7 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && hallazgos == salidas.len()
             && con_archivo
             && ui.get_barra_titulo() == "Integración · 4 de 7",
-        "capturar la operación",
+        "capturar la revisión de pares",
         &format!(
             "{} salidas con su prompt ({prompts_iguales}), {hallazgos} hallazgos; «{}»",
             salidas.len(),
@@ -1508,7 +1519,7 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
 
     roles(a, i, salida, &ronda).await?;
 
-    // Ronda nueva con las respuestas copiadas, y un operador que reutiliza su operación.
+    // Ronda nueva con las respuestas copiadas, y un investigador que reutiliza su revisión de pares.
     renglon(i, "ronda", "Ronda nueva con las respuestas copiadas", true);
     hasta(5, || ui.get_capa_abierta()).await;
     ui.invoke_dialogo_aceptar();
@@ -1522,13 +1533,13 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         }),
         _ => false,
     });
-    hasta(10, || ui.get_barra_titulo() == "Operación · 3 de 7").await;
+    hasta(10, || ui.get_barra_titulo() == "Revisión de pares · 3 de 7").await;
     a.anotar(
         copiada != ronda
             && resultado().starts_with("Ronda nueva abierta")
             && copias.len() == 7
             && de_la_anterior
-            && ui.get_barra_titulo() == "Operación · 3 de 7",
+            && ui.get_barra_titulo() == "Revisión de pares · 3 de 7",
         "ronda nueva con las respuestas copiadas",
         &format!(
             "«{}»; {} copias; «{}»",
@@ -1562,32 +1573,38 @@ async fn operacion(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     // Reutilizar necesita el sello de la ronda nueva: primero se pega en un panel y el aviso vuelve.
     abrir_conversacion_nueva(a, i, "gemini").await?;
     i.seleccionar("gemini");
-    hasta(30, || ui.get_accion_texto() == puerta::PEGAR_OPERACION_AQUI).await;
+    hasta(30, || {
+        ui.get_accion_texto() == puerta::PEGAR_REVISION_PARES_AQUI
+    })
+    .await;
     ui.invoke_accion_panel();
     hasta(5, || ui.get_capa_abierta()).await;
     let de_nuevo =
-        ui.get_capa_abierta() && ui.get_dialogo_titulo() == "Antes de pegar la operación";
+        ui.get_capa_abierta() && ui.get_dialogo_titulo() == "Antes de pegar la revisión de pares";
     a.anotar(
         de_nuevo,
         "el aviso vuelve en la ronda nueva",
         &format!("diálogo abierto: {de_nuevo}"),
     );
     ui.invoke_dialogo_aceptar();
-    hasta(60, || resultado().starts_with("Operación pegada en 1 de 1")).await;
+    hasta(60, || {
+        resultado().starts_with("Revisión de pares pegada en 1 de 1")
+    })
+    .await;
     i.seleccionar("chatgpt");
     esperar(300).await;
     renglon(i, "panel", crate::interfaz::USAR_ANTERIOR, true);
     hasta(10, || resultado().starts_with("ChatGPT: se reutilizó")).await;
     hasta(10, || estado_en_la_lista(i, "chatgpt") == "Capturado").await;
     let h = hechos(i).await;
-    let reusada = de_la_ronda(&h, "salida-operador", &copiada)
+    let reusada = de_la_ronda(&h, "salida-investigador", &copiada)
         .into_iter()
-        .any(|x| texto_de(x, "operadorId").as_deref() == Some("chatgpt"));
+        .any(|x| texto_de(x, "investigadorId").as_deref() == Some("chatgpt"));
     a.anotar(
         resultado().starts_with("ChatGPT: se reutilizó")
             && reusada
             && estado_en_la_lista(i, "chatgpt") == "Capturado",
-        "usar la operación anterior",
+        "usar la revisión de pares anterior",
         &format!("«{}»; «{}»", resultado(), estado_en_la_lista(i, "chatgpt")),
     );
     Ok(())
@@ -2178,7 +2195,7 @@ async fn roles(
     copiar(&i.datos, &con_sufijo(salida, ".roles")).map_err(|e| e.to_string())?;
 
     // En la segunda parte no hay investigadores detrás de los roles: ocultarlos no se ofrece.
-    let ocultar = renglon(i, "ronda", "Ocultar los paneles de los roles", false);
+    let ocultar = renglon(i, "ronda", "Ocultar los paneles de los operadores", false);
     a.anotar(
         ocultar.is_none()
             && POOL.iter().all(|id| i.panel_de(id).is_none())
@@ -2542,7 +2559,7 @@ fn pixeles_de_foco(ui: &crate::ventana::Ventana) -> Result<usize, String> {
         .count())
 }
 
-/// En Operación, el paso es pegar: la primera vez en la ronda abre el aviso (ESC-008). Con el aviso abierto,
+/// En Revisión de pares, el paso es pegar: la primera vez en la ronda abre el aviso (ESC-008). Con el aviso abierto,
 /// F2 no mueve el panel (IFZ-008: sin capa abierta). Se cancela sin pegar.
 async fn f3_abre_el_aviso(i: &Interfaz, ventana: isize) -> bool {
     let ui = &i.ui;
@@ -2953,11 +2970,11 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
             && f3
             && v1 != v0
             && v2 == v0
-            && paso_antes == "Pegar la operación en los paneles"
+            && paso_antes == "Pegar la revisión de pares en los paneles"
             && aviso,
         "F3, F2 y F1",
         &format!(
-            "F2 {v0} → {v1}; F1 → {v2}; F3 sobre «{paso_antes}» abre el aviso de la operación y ni F2 ni Ctrl+Tab actúan con él abierto: {aviso}"
+            "F2 {v0} → {v1}; F1 → {v2}; F3 sobre «{paso_antes}» abre el aviso de la revisión de pares y ni F2 ni Ctrl+Tab actúan con él abierto: {aviso}"
         ),
     );
 

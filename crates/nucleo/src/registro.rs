@@ -300,6 +300,17 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("pegadoEn", Texto),
         ],
     ),
+    // PART-037 (C1): las partes del informe que la persona quiso conservar; vale el último de la ronda.
+    (
+        "partes-informe",
+        &[
+            c("esquema", Esquema),
+            c("id", Texto),
+            c("rondaId", Texto),
+            c("partes", ListaTexto),
+            c("elegidasEn", Texto),
+        ],
+    ),
     // PART-033 (D52.3, B2): lo que la captura vio y la persona debe saber: más de un mensaje suyo en la
     // conversación o un enlace de descarga en la respuesta.
     (

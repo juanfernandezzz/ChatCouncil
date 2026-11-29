@@ -717,7 +717,9 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     // PART-037 (B3): en Ayuda los créditos de terceros quedan plegados detrás de un botón, y se pliegan al salir.
     let w = crate::lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
     let nombres = |w: isize| {
-        let h = crate::lector::en_hilo(w, |u| Ok(u.nodos()?.into_iter().map(|n| n.nombre).collect::<Vec<_>>()));
+        let h = crate::lector::en_hilo(w, |u| {
+            Ok(u.nodos()?.into_iter().map(|n| n.nombre).collect::<Vec<_>>())
+        });
         async move {
             hasta(60, || h.is_finished()).await;
             if !h.is_finished() {
@@ -727,7 +729,8 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         }
     };
     // La lista de accesibilidad solo trae lo que cabe en la ventana: se alarga para ver Ayuda entera.
-    ui.window().set_size(slint::LogicalSize::new(1280.0, 4000.0));
+    ui.window()
+        .set_size(slint::LogicalSize::new(1280.0, 4000.0));
     ui.invoke_ir(SharedString::from("ayuda"));
     esperar(500).await;
     let plegada = nombres(w).await;

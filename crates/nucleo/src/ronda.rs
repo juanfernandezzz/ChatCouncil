@@ -35,17 +35,19 @@ pub fn ronda_no_abierta(e: &str) -> String {
         "La pregunta quedó pegada en los paneles, pero no se pudo abrir la ronda: {e}. No la envíes todavía: vuelve a pegarla cuando esto se resuelva."
     )
 }
+/// Lo que devuelve el cierre del núcleo: los intentos sin anotar (si fallaron) y los pegados sin anotar.
+pub type SinAnotar = (Option<String>, Vec<(String, String)>);
+pub type CierreDelPegado = Result<SinAnotar, String>;
+
 /// PART-037 (D1): el texto con que cierra «Pegar la pregunta». Si abrir la ronda falló, la ronda no se abrió; si
 /// solo los intentos no se anotaron, la ronda sí está abierta y se sigue con lo demás.
-pub fn cierre_del_pegado(
-    hecho: &Result<(Option<String>, Vec<(String, String)>), String>,
-    ok: usize,
-    n: usize,
-) -> (String, bool) {
+pub fn cierre_del_pegado(hecho: &CierreDelPegado, ok: usize, n: usize) -> (String, bool) {
     let (mut dicho, mut problema) = match hecho {
         Err(e) => return (ronda_no_abierta(e), true),
         Ok(_) if ok == n => (
-            format!("Pegada en los {ok} paneles. Revísala y envíala con «Enviar a todos» o a mano."),
+            format!(
+                "Pegada en los {ok} paneles. Revísala y envíala con «Enviar a todos» o a mano."
+            ),
             false,
         ),
         Ok(_) => (
@@ -458,16 +460,18 @@ mod pruebas {
     // PART-037 (D1): si los intentos no quedan anotados con la ronda ya abierta, no se dice «ronda no abierta».
     #[test]
     fn cierre_del_pegado_con_intentos_sin_anotar_no_dice_ronda_no_abierta() {
-        let hecho: Result<(Option<String>, Vec<(String, String)>), String> =
-            Ok((Some("disco lleno".into()), vec![]));
+        let hecho: CierreDelPegado = Ok((Some("disco lleno".into()), vec![]));
         let (dicho, problema) = cierre_del_pegado(&hecho, 7, 7);
         assert!(problema);
         assert!(!dicho.contains("no se pudo abrir la ronda"), "{dicho}");
         assert!(dicho.ends_with(
             "La ronda se abrió, pero los intentos de pegado no quedaron anotados en el registro: disco lleno."
         ), "{dicho}");
-        let sin_ronda: Result<(Option<String>, Vec<(String, String)>), String> = Err("x".into());
-        assert_eq!(cierre_del_pegado(&sin_ronda, 7, 7), (ronda_no_abierta("x"), true));
+        let sin_ronda: CierreDelPegado = Err("x".into());
+        assert_eq!(
+            cierre_del_pegado(&sin_ronda, 7, 7),
+            (ronda_no_abierta("x"), true)
+        );
     }
 
     #[test]

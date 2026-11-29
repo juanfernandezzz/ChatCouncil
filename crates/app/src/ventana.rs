@@ -22,6 +22,8 @@ slint::slint! {
     export struct Anterior { id: string, pregunta: string, detalle: string, carpeta: string }
 // D6, D7: un renglón del menú. El grupo va solo en el primero de cada grupo; el motivo, si está deshabilitado.
 export struct Renglon { grupo: string, texto: string, motivo: string }
+// PART-037 (C2): una casilla del diálogo de las partes del informe; la fija va marcada y no se cambia.
+export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
 
     // A1 (D28): con un menú, un diálogo o el cajón abiertos, el fondo queda inerte (Slint 1.18 no saca nodos
     // del árbol de accesibilidad). Si el foco cae en el fondo (Tab), escapes sube y el modal lo recupera.
@@ -86,6 +88,8 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         in property <string> text;
         in-out property <bool> checked;
         in property <bool> en-modal;
+        in property <bool> fija;
+        callback cambio(bool);
         property <bool> inerte: Modal.abierto && !root.en-modal;
         property <bool> enfocado: c.has-focus;
         changed enfocado => { if (self.enfocado && self.inerte) { Modal.escapes += 1; } }
@@ -96,8 +100,9 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
             width: parent.width;
             height: parent.height;
             text: root.text;
-            enabled: !root.inerte;
+            enabled: !root.inerte && !root.fija;
             checked <=> root.checked;
+            toggled => { root.cambio(self.checked); }
         }
         Anillo { foco: c.has-focus; }
     }
@@ -416,10 +421,18 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         in property <bool> dialogo-con-campo;
         in-out property <string> dialogo-campo;
         in property <string> dialogo-casilla-texto;
+        // Varias casillas, con su estado en el núcleo de la interfaz; cerrar el diálogo equivale a guardar.
+        in property <[CasillaDialogo]> dialogo-casillas;
+        in property <bool> dialogo-guarda-al-cerrar;
+        callback dialogo-casilla-cambio(int, bool);
         in-out property <bool> dialogo-casilla;
         in property <string> dialogo-aceptar-texto;
         callback dialogo-aceptar();
         callback dialogo-cancelar();
+        // Esc y el fondo: cancelan, salvo en el diálogo de las partes del informe, donde guardan lo marcado.
+        function cerrar-dialogo() {
+            if (root.dialogo-guarda-al-cerrar) { root.dialogo-aceptar(); } else { root.dialogo-cancelar(); }
+        }
         callback paso();
         // D6, D7: los menús. El origen es el botón que lo abrió, en coordenadas de la ventana.
         in property <[Renglon]> menu-items;
@@ -1059,7 +1072,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                 init => { self.enfocar(); }
                 property <int> escapes: Modal.escapes;
                 changed escapes => { self.enfocar(); }
-                TouchArea { clicked => { root.dialogo-cancelar(); } }
+                TouchArea { clicked => { root.cerrar-dialogo(); } }
                 Rectangle {
                     width: min(560px, parent.width - 32px);
                     height: min(self.preferred-height, parent.height - 32px);
@@ -1071,7 +1084,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                     // ESC-015: Esc equivale a «Cancelar» (en «Enviar a todos», a «No, todavía no»).
                     FocusScope {
                       key-pressed(e) => {
-                        if (e.text == Key.Escape) { root.dialogo-cancelar(); return accept; }
+                        if (e.text == Key.Escape) { root.cerrar-dialogo(); return accept; }
                         reject
                       }
                       VerticalLayout {
@@ -1092,11 +1105,18 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                             Anillo { foco: dialogo-campo-edit.has-focus; }
                         }
                         if root.dialogo-casilla-texto != "" : Marcar { text: root.dialogo-casilla-texto; en-modal: true; checked <=> root.dialogo-casilla; }
+                        for c[i] in root.dialogo-casillas : Marcar {
+                            text: c.texto;
+                            en-modal: true;
+                            fija: c.fija;
+                            checked: c.marcada;
+                            cambio(v) => { root.dialogo-casilla-cambio(i, v); }
+                        }
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: start;
                             dialogo-aceptar-boton := Boton { text: root.dialogo-aceptar-texto; primario: true; en-modal: true; clicked => { root.dialogo-aceptar(); } }
-                            dialogo-cancelar-boton := Boton { text: root.dialogo-cancelar-texto; en-modal: true; clicked => { root.dialogo-cancelar(); } }
+                            dialogo-cancelar-boton := Boton { text: root.dialogo-cancelar-texto; visible: !root.dialogo-guarda-al-cerrar; en-modal: true; clicked => { root.dialogo-cancelar(); } }
                         }
                       }
                     }

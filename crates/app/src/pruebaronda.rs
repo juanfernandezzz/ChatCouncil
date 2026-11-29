@@ -32,6 +32,25 @@ const POOL: [&str; 7] = [
 ];
 const A_MANO: &str = "Pregunta escrita a mano en cada página";
 
+/// PART-037 (C2): las casillas del diálogo de las partes, como las ve la persona: (texto, marcada, fija).
+fn casillas_del_dialogo(ui: &crate::ventana::Ventana) -> Vec<(String, bool, bool)> {
+    let m = ui.get_dialogo_casillas();
+    (0..m.row_count())
+        .filter_map(|n| m.row_data(n))
+        .map(|c| (c.texto.to_string(), c.marcada, c.fija))
+        .collect()
+}
+
+const TITULO_PARTES: &str = "¿Qué partes deseas conservar en tu informe final?";
+
+/// PART-037 (C2): espera la ventana de las partes del informe; dice si abrió.
+async fn espera_las_partes(ui: &crate::ventana::Ventana, segundos: u64) -> bool {
+    hasta(segundos, || {
+        ui.get_capa_abierta() && ui.get_dialogo_titulo() == TITULO_PARTES
+    })
+    .await
+}
+
 async fn esperar(ms: u64) {
     let _ = paneles::dormir(Duration::from_millis(ms)).await;
 }
@@ -881,6 +900,43 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         "continuidad confirmada",
         tardia.as_deref().unwrap_or("sin respuesta"),
     );
+    // PART-037 (C2): al quedar capturado el último investigador sin error aparece la ventana de las partes del
+    // informe; cerrarla con Esc guarda lo marcado.
+    let abre = espera_las_partes(ui, 30).await;
+    let casillas = casillas_del_dialogo(ui);
+    a.anotar(
+        abre && ui.get_dialogo_aceptar_texto() == "Guardar"
+            && ui.get_dialogo_texto() == "El registro guarda todo; esto solo decide qué va en la carpeta del informe. Puedes cambiarlo en «Ronda…» → «Partes del informe…» hasta armar el informe. Si cierras esta ventana, queda solo el informe final."
+            && casillas.len() == 5
+            && casillas[..4].iter().all(|c| !c.1 && !c.2)
+            && casillas[4] == ("Informe final (siempre va)".to_string(), true, true),
+        "ventana de las partes del informe",
+        &format!("abrió {abre}; casillas {casillas:?}"),
+    );
+    ui.invoke_dialogo_casilla_cambio(1, true);
+    ui.window()
+        .dispatch_event(slint::platform::WindowEvent::KeyPressed {
+            text: slint::platform::Key::Escape.into(),
+        });
+    esperar(500).await;
+    let guardadas: Vec<Vec<String>> = de_tipo(&hechos(i).await, "partes-informe")
+        .iter()
+        .map(|h| match h.valor("partes") {
+            Valor::Lista(l) => l
+                .iter()
+                .filter_map(|v| match v {
+                    Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        })
+        .collect();
+    a.anotar(
+        !ui.get_capa_abierta() && guardadas == vec![vec!["revision-pares".to_string()]],
+        "Esc guarda las partes marcadas",
+        &format!("cerrada {}; hechos {guardadas:?}", !ui.get_capa_abierta()),
+    );
     let fin = hasta(30, || {
         ui.get_barra_titulo() == "Revisión de pares · 3 de 7"
             && paso() == "Pegar la revisión de pares en los paneles"
@@ -943,6 +999,11 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         responder(i, id, &format!("{} (segunda)", respuesta_de(id))).await?;
     }
     i.capturar_todo().await;
+    // PART-037 (C2): esa ronda también queda capturada por completo: la ventana de las partes se guarda sin marcar nada.
+    if espera_las_partes(ui, 10).await {
+        ui.invoke_dialogo_aceptar();
+        hasta(10, || !ui.get_ocupado()).await;
+    }
     hasta(60, || paso() == "Declarar la pregunta de esta ronda").await;
     let h = hechos(i).await;
     let sin_envio = de_tipo(&h, "ronda").into_iter().last();
@@ -1002,6 +1063,13 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     .await?;
     i.capturar(vec!["chatgpt".into(), "gemini".into(), "claude".into()])
         .await;
+    // PART-037 (C5): una recaptura no vuelve a abrir la ventana de las partes.
+    esperar(500).await;
+    a.anotar(
+        !ui.get_capa_abierta(),
+        "la recaptura no vuelve a preguntar las partes",
+        &format!("capa abierta: {}", ui.get_capa_abierta()),
+    );
     let h = hechos(i).await;
     let avisos: Vec<(String, Option<i64>, bool)> = de_tipo(&h, "aviso-captura")
         .into_iter()
@@ -1607,6 +1675,18 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         "usar la revisión de pares anterior",
         &format!("«{}»; «{}»", resultado(), estado_en_la_lista(i, "chatgpt")),
     );
+    // PART-037 (C2, C5): una ronda sin elección de partes (esta, copiada) pregunta al pulsar «Armar el informe»;
+    // cerrar la ventana por «Cancelar» de la capa no arma nada.
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
+    i.armar_informe(&r).await;
+    let pide = espera_las_partes(ui, 30).await;
+    let sin_elegir = casillas_del_dialogo(ui);
+    a.anotar(
+        pide && sin_elegir.len() == 5 && sin_elegir[..4].iter().all(|c| !c.1),
+        "Armar el informe sin partes elegidas pregunta primero",
+        &format!("abrió {pide}; casillas {sin_elegir:?}"),
+    );
+    i.cerrar_capa();
     Ok(())
 }
 
@@ -2032,6 +2112,25 @@ async fn roles(
         &format!("marca última {marca}; «{}»", paso()),
     );
 
+    // PART-037 (C3): «Partes del informe…» abre la misma ventana, con la última elección; vale la nueva.
+    let habilitado_antes = renglon(i, "ronda", "Partes del informe…", false);
+    renglon(i, "ronda", "Partes del informe…", true);
+    let abre_menu = espera_las_partes(ui, 30).await;
+    let previas = casillas_del_dialogo(ui);
+    a.anotar(
+        habilitado_antes == Some(true)
+            && abre_menu
+            && previas.len() == 5
+            && previas.iter().map(|c| c.1).collect::<Vec<_>>() == [false, true, false, false, true],
+        "«Partes del informe…» abre la ventana con la última elección",
+        &format!("menú habilitado {habilitado_antes:?}; abrió {abre_menu}; casillas {previas:?}"),
+    );
+    for n in [0, 2, 3] {
+        ui.invoke_dialogo_casilla_cambio(n, true);
+    }
+    ui.invoke_dialogo_aceptar();
+    hasta(10, || !ui.get_capa_abierta() && !ui.get_ocupado()).await;
+
     // INF-013: las URLs locales sin pedir, la carpeta con .md y PDF, y la carpeta que se abre.
     *i.carpeta_abierta.borrow_mut() = None;
     ui.invoke_paso();
@@ -2105,6 +2204,36 @@ async fn roles(
             "carpeta «{nombre}»; .md {} caracteres; PDF {} bytes; páginas {paginas:?}",
             md.chars().count(),
             pdf.len()
+        ),
+    );
+    // PART-037 (C4): con todo elegido, la subcarpeta de las revisiones de pares trae la salida de cada investigador.
+    let revisiones_dir = carpeta.join(nucleo::informe::SUBCARPETA_REVISIONES);
+    let con_ext = |ext: &str| {
+        std::fs::read_dir(&revisiones_dir).map_or(0, |d| {
+            d.flatten()
+                .filter(|e| e.path().extension().is_some_and(|x| x == ext))
+                .count()
+        })
+    };
+    let salidas_vigentes = {
+        let mut ids: Vec<String> = de_la_ronda(&h, "salida-investigador", ronda)
+            .iter()
+            .filter_map(|s| texto_de(s, "investigadorId"))
+            .collect();
+        ids.sort();
+        ids.dedup();
+        ids.len()
+    };
+    a.anotar(
+        salidas_vigentes > 0
+            && con_ext("md") == salidas_vigentes
+            && con_ext("pdf") == salidas_vigentes
+            && !md.contains("Este informe no incluye"),
+        "subcarpeta de las revisiones de pares",
+        &format!(
+            "{} .md y {} PDF de {salidas_vigentes} investigadores",
+            con_ext("md"),
+            con_ext("pdf")
         ),
     );
     let respuestas = carpeta.join(nucleo::informe::SUBCARPETA_RESPUESTAS);

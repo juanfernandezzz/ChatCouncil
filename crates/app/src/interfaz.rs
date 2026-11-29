@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::actualizador;
 use crate::hilo::HiloNucleo;
-use crate::ventana::{Anterior, Cuenta, Fila, Marca, Renglon, Ventana};
+use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Marca, Renglon, Ventana};
 
 /// IFZ-016: los crates enlazados y su licencia, de `cargo tree -p app -e normal`.
 const LICENCIAS: &str = include_str!("licencias.txt");
@@ -300,6 +300,8 @@ pub struct Interfaz {
     tamano: Cell<(f64, f64)>,
     /// Los renglones del menú abierto y la acción de cada uno (D6, D7).
     pub menu: Rc<VecModel<Renglon>>,
+    /// PART-037 (C2): las casillas del diálogo de las partes del informe.
+    pub casillas: Rc<VecModel<CasillaDialogo>>,
     acciones_menu: RefCell<Vec<Option<AccionMenu>>>,
     /// -pruebaronda: los investigadores cuya conversación «nueva» llega con un mensaje (ronda.html?sucio=1).
     pub sucios: RefCell<HashSet<String>>,
@@ -556,6 +558,7 @@ impl Interfaz {
             vueltas: RefCell::default(),
             navegador: RefCell::default(),
             menu: Rc::new(VecModel::default()),
+            casillas: Rc::new(VecModel::default()),
             acciones_menu: RefCell::default(),
             sucios: RefCell::default(),
             carpeta_abierta: RefCell::default(),
@@ -699,6 +702,8 @@ impl Interfaz {
         al!(on_mover, |x, paso: i32| x.mover(paso));
         al!(on_dialogo_aceptar, |x| x.aceptar_dialogo());
         al!(on_dialogo_cancelar, |x| x.cerrar_capa());
+        al!(on_dialogo_casilla_cambio, |x, i: i32, v: bool| x
+            .casilla_cambio(i, v));
         al!(on_cuenta_area_cambio, |x| x.ubicar_cuenta());
         al!(on_abrir_menu, |x, cual: SharedString| x.abrir_menu(&cual));
         al!(on_menu_item, |x, i: i32| x.menu_item(i));
@@ -1819,7 +1824,7 @@ impl Interfaz {
         let pegado = t.clone();
         let hecho = r
             .nucleo
-            .pedir(move |p| -> std::io::Result<(Option<String>, Vec<(String, String)>)> {
+            .pedir(move |p| -> std::io::Result<ronda::SinAnotar> {
                 p.abrir_ronda(pregunta.as_str())?;
                 let v: Vec<(&str, bool, Option<&str>)> = registro
                     .iter()
@@ -1834,7 +1839,10 @@ impl Interfaz {
                     .filter(|(_, e)| e.is_none())
                     .map(|(id, _)| id.as_str())
                     .collect();
-                Ok((intentos, p.registrar_pegados_de_la_pregunta(&pegados, &pegado)))
+                Ok((
+                    intentos,
+                    p.registrar_pegados_de_la_pregunta(&pegados, &pegado),
+                ))
             })
             .await
             .and_then(|x| x.map_err(|e| e.to_string()));
@@ -2197,6 +2205,18 @@ impl Interfaz {
                     t.push_str(dicho);
                 }
                 self.resultado(&t, problema || !avisos_dichos.is_empty());
+            }
+        }
+        // PART-037 (C2): la primera vez que todos los investigadores quedan capturados sin error, y la ronda
+        // todavía no tiene su elección de partes, se pregunta qué partes conservar en el informe.
+        if ids.iter().any(|i| r.investigadores.contains(i)) {
+            let pendiente = r
+                .nucleo
+                .pedir(|p| p.investigacion_capturada_sin_partes())
+                .await;
+            if let (Ok(Ok(true)), Some(x)) = (pendiente, self.yo().upgrade()) {
+                self.refrescar();
+                x.dialogo_partes(&r, false).await;
             }
         }
         self.refrescar();
@@ -2969,7 +2989,11 @@ impl Interfaz {
     /// INF-013 y D41: comprueba las URLs de los verificadores y arma la carpeta del informe en el hilo del
     /// núcleo, fuera del de la interfaz; al terminar abre la carpeta. Tras un error no se reintenta solo
     /// (ADR-0010 p.6): se vuelve a pedir el estado.
-    async fn armar_informe(&self, r: &Rc<Ronda>) {
+    pub(crate) async fn armar_informe(self: &Rc<Self>, r: &Rc<Ronda>) {
+        // PART-037 (C2): sin elección de partes, primero se pregunta; «Guardar» sigue con el informe.
+        if let Ok(Ok(None)) = r.nucleo.pedir(|p| p.partes_informe()).await {
+            return self.dialogo_partes(r, true).await;
+        }
         self.resultado("Comprobando las URLs y armando el informe…", false);
         self.refrescar();
         let res = r
@@ -3696,6 +3720,26 @@ impl Interfaz {
                 }),
             ),
             (
+                grupo.clone(),
+                "Partes del informe…".into(),
+                if sin_ronda {
+                    Some("No hay una ronda abierta.".to_string())
+                } else if vista.accion_paso == "abrir-carpeta" {
+                    Some("El informe de esta ronda ya se armó.".to_string())
+                } else {
+                    None
+                },
+                Rc::new(|x: &Rc<Interfaz>| {
+                    let x = x.clone();
+                    let _ = slint::spawn_local(async move {
+                        let r = x.ronda.borrow().clone();
+                        if let Some(r) = r {
+                            x.dialogo_partes(&r, false).await;
+                        }
+                    });
+                }),
+            ),
+            (
                 grupo,
                 "Abandonar la ronda".into(),
                 sin_ronda.then(|| "No hay una ronda abierta.".to_string()),
@@ -3737,6 +3781,9 @@ impl Interfaz {
         ui.set_dialogo_campo(SharedString::new());
         ui.set_dialogo_casilla_texto(texto(casilla.unwrap_or("")));
         ui.set_dialogo_casilla(false);
+        self.casillas.set_vec(Vec::new());
+        ui.set_dialogo_casillas(modelo(&self.casillas));
+        ui.set_dialogo_guarda_al_cerrar(false);
         ui.set_dialogo_aceptar_texto(texto(aceptar));
         ui.set_dialogo_cancelar_texto("Cancelar".into());
         ui.set_dialogo_foco_en_cancelar(false);
@@ -3766,6 +3813,67 @@ impl Interfaz {
         self.ui.set_dialogo_foco_en_cancelar(true);
     }
 
+    /// PART-037 (C2): el diálogo de las partes del informe. Cerrarlo, con Esc o tocando el fondo, también guarda lo
+    /// marcado; si no se cambia nada, queda solo el informe final. `armar`: seguir armando el informe al guardar.
+    async fn dialogo_partes(self: &Rc<Self>, r: &Rc<Ronda>, armar: bool) {
+        if self.ui.get_capa_abierta() {
+            return;
+        }
+        let previas = match r.nucleo.pedir(|p| p.partes_informe()).await {
+            Ok(Ok(v)) => v.unwrap_or_default(),
+            Ok(Err(e)) => return self.resultado(&e.to_string(), true),
+            Err(e) => return self.resultado(&e, true),
+        };
+        let marcada = |k: &str| previas.iter().any(|p| p == k);
+        self.abrir_dialogo(
+            "¿Qué partes deseas conservar en tu informe final?",
+            "El registro guarda todo; esto solo decide qué va en la carpeta del informe. Puedes cambiarlo en «Ronda…» → «Partes del informe…» hasta armar el informe. Si cierras esta ventana, queda solo el informe final.",
+            false,
+            None,
+            "Guardar",
+            Box::new(move |x, _, _| {
+                let claves: Vec<&'static str> = (0..PARTES_DEL_INFORME.len())
+                    .filter(|i| x.casillas.row_data(*i).is_some_and(|c| c.marcada))
+                    .map(|i| PARTES_DEL_INFORME[i].0)
+                    .collect();
+                x.en_accion(move |x, r| async move {
+                    let guardado = r
+                        .nucleo
+                        .pedir(move |p| p.registrar_partes_informe(&claves))
+                        .await
+                        .and_then(|v| v.map_err(|e| e.to_string()));
+                    match guardado {
+                        Err(e) => x.resultado(&format!("No se pudieron guardar las partes del informe: {e}"), true),
+                        Ok(()) if armar => x.armar_informe(&r).await,
+                        Ok(()) => {}
+                    }
+                });
+            }),
+        );
+        let mut filas: Vec<CasillaDialogo> = PARTES_DEL_INFORME
+            .iter()
+            .map(|(k, t)| CasillaDialogo {
+                texto: texto(t),
+                marcada: marcada(k),
+                fija: false,
+            })
+            .collect();
+        filas.push(CasillaDialogo {
+            texto: "Informe final (siempre va)".into(),
+            marcada: true,
+            fija: true,
+        });
+        self.casillas.set_vec(filas);
+        self.ui.set_dialogo_guarda_al_cerrar(true);
+    }
+
+    pub fn casilla_cambio(&self, i: i32, v: bool) {
+        if let Some(mut c) = self.casillas.row_data(i as usize) {
+            c.marcada = v;
+            self.casillas.set_row_data(i as usize, c);
+        }
+    }
+
     /// «Cancelar», el fondo o el cierre tras aceptar: un diálogo cerrado no deja su acción para el siguiente.
     pub fn cerrar_capa(&self) {
         *self.al_aceptar.borrow_mut() = None;
@@ -3783,6 +3891,20 @@ impl Interfaz {
         }
     }
 }
+
+/// PART-037 (C2): las casillas del diálogo de las partes, con su clave en el hecho «partes-informe».
+const PARTES_DEL_INFORME: [(&str, &str); 4] = [
+    (
+        "investigacion",
+        "Investigación inicial (las respuestas de los investigadores)",
+    ),
+    (
+        "revision-pares",
+        "Revisión de pares (la revisión de cada investigador)",
+    ),
+    ("integracion", "Integración y tabla de hallazgos"),
+    ("verificaciones", "Verificaciones"),
+];
 
 /// CAP-014: una vuelta cada 1500 ms mientras la Ronda está a la vista (PantallaRonda.Sondear). El estado solo
 /// avisa: nunca captura (INV-CAP-002).
@@ -4139,12 +4261,6 @@ mod pruebas {
             ("Capturados 0 de 1. Con problema: Grok.".to_string(), true)
         );
         assert!(!texto_de_captura(&filas[..1], "").1);
-    }
-
-    fn temporal(nombre: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("cc-{nombre}-{}", crate::nuevo_id()));
-        std::fs::create_dir_all(&d).unwrap();
-        d
     }
 
     #[test]

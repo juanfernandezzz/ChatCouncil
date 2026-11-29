@@ -570,6 +570,9 @@ fn entregar_carpeta(
     nombre_base: &str,
     texto_informe: &Texto,
     respuestas: &[(String, String, Texto)],
+    // PART-037 (C4): la parte «investigación» fuera del informe no deja subcarpeta ni dice que faltan respuestas.
+    con_respuestas: bool,
+    revisiones: &[(String, String, Texto)],
     pdf: &dyn Pdf,
 ) -> io::Result<InformeArmado> {
     let carpeta_informe = dir_informes.join(nombre_base);
@@ -634,7 +637,9 @@ fn entregar_carpeta(
     con_fallo.dedup();
     let (total, con_fallo) = (respuestas.len(), con_fallo.len());
     let completas = total - con_fallo;
-    let detalle = if total == 0 {
+    let detalle = if !con_respuestas {
+        String::new()
+    } else if total == 0 {
         "Sin respuestas de investigador en el registro de esta ronda.".to_string()
     } else if let Some(f) = &fallo_subcarpeta {
         format!(
@@ -653,6 +658,51 @@ fn entregar_carpeta(
             }
         )
     };
+    // PART-037 (C4): las salidas de la etapa 3, en su subcarpeta, también en .md y en PDF.
+    let mut revisiones_completas = true;
+    let mut detalle = detalle;
+    if !revisiones.is_empty() {
+        let dir = carpeta_informe.join(informe::SUBCARPETA_REVISIONES);
+        let dicho = match fs::create_dir_all(&dir) {
+            Err(e) => {
+                revisiones_completas = false;
+                format!(
+                    "NINGUNA de las {} revisiones de pares se escribió: no se pudo crear la subcarpeta \"{}\" ({e}).",
+                    revisiones.len(),
+                    informe::SUBCARPETA_REVISIONES
+                )
+            }
+            Ok(()) => {
+                let mut faltan: Vec<String> = Vec::new();
+                for (archivo, titulo, markdown) in revisiones {
+                    let md = escribir_nuevo(&dir.join(format!("{archivo}.md")), markdown);
+                    let pdf_ok = pdf.generar(markdown, &dir.join(format!("{archivo}.pdf")), titulo);
+                    if md.is_err() || pdf_ok.is_err() {
+                        faltan.push(archivo.clone());
+                    }
+                }
+                if faltan.is_empty() {
+                    format!(
+                        "{} revisiones de pares, cada una en .md y en PDF.",
+                        revisiones.len()
+                    )
+                } else {
+                    revisiones_completas = false;
+                    format!(
+                        "{} de {} revisiones de pares completas; con archivos faltantes: {}.",
+                        revisiones.len() - faltan.len(),
+                        revisiones.len(),
+                        faltan.join(", ")
+                    )
+                }
+            }
+        };
+        detalle = if detalle.is_empty() {
+            dicho
+        } else {
+            format!("{detalle} {dicho}")
+        };
+    }
     let carpeta = carpeta_informe.display();
     Ok(match fallo_informe {
         Some(f) => InformeArmado {
@@ -668,7 +718,7 @@ fn entregar_carpeta(
             mensaje: format!(
                 "Carpeta del informe: {carpeta}. El informe está en .md y en PDF. {detalle}"
             ),
-            completo: faltantes.is_empty() && fallo_subcarpeta.is_none(),
+            completo: faltantes.is_empty() && fallo_subcarpeta.is_none() && revisiones_completas,
             ruta: Some(carpeta_informe),
         },
     })
@@ -1640,6 +1690,18 @@ impl Puerta {
             let pool_propio = self.pool.clone();
             let pool = &strs(&pool_propio)[..];
             let roles = self.roles.clone();
+            // PART-037 (C1): sin elección, solo el informe final.
+            let partes = hechos
+                .iter()
+                .rfind(|h| es_de(h, "partes-informe", &id))
+                .map_or(informe::Partes::NINGUNA, |h| {
+                    informe::Partes::de_claves(
+                        &textos_de_lista(h.valor("partes"))
+                            .iter()
+                            .map(|t| t.para_mostrar().into_owned())
+                            .collect::<Vec<_>>(),
+                    )
+                });
 
             let semilla = ronda.texto("semilla").cloned().unwrap_or_default();
             let sello: Vec<&Hecho> = hechos.iter().filter(|h| es_de(h, "sello", &id)).collect();
@@ -1903,6 +1965,7 @@ impl Puerta {
                     .map(|t| cadena_de(Some(t))),
                 verificaciones,
                 redaccion,
+                partes,
             });
 
             // El nombre: fecha y hora locales y el título del integrador (o las primeras palabras de la pregunta).
@@ -1979,7 +2042,42 @@ impl Puerta {
                     ),
                 ));
             }
-            let entrega = entregar_carpeta(&dir, &nombre, &texto, &respuestas, pdf)?;
+            if !partes.investigacion {
+                respuestas.clear();
+            }
+            // PART-037 (C4): la salida vigente de cada investigador en la etapa 3, en el orden del pool.
+            let mut revisiones: Vec<(String, String, Texto)> = Vec::new();
+            if partes.revision_pares {
+                for (i, op) in pool.iter().enumerate() {
+                    let Some(salida) = vigentes
+                        .iter()
+                        .find(|v| v.investigador_id.and_then(Texto::como_str) == Some(*op))
+                        .and_then(|v| {
+                            hechos.iter().find(|h| {
+                                h.tipo() == "salida-investigador" && h.texto("id") == v.salida_id
+                            })
+                        })
+                    else {
+                        continue;
+                    };
+                    let titulo = format!("{} — revisión de pares", dominio::nombre_proveedor(op));
+                    let cuerpo = salida.texto("salidaCruda").cloned().unwrap_or_default();
+                    revisiones.push((
+                        informe::nombre_archivo_respuesta(i, op),
+                        titulo.clone(),
+                        informe::markdown_de_revision_de_pares(&titulo, &cuerpo),
+                    ));
+                }
+            }
+            let entrega = entregar_carpeta(
+                &dir,
+                &nombre,
+                &texto,
+                &respuestas,
+                partes.investigacion,
+                &revisiones,
+                pdf,
+            )?;
             self.informe_armado = Some((ronda_id, dir.join(&nombre)));
             Ok(entrega)
         })();
@@ -2886,6 +2984,78 @@ impl Puerta {
             Ok(())
         })();
         self.asentar(r)
+    }
+
+    /// PART-037 (C1): las partes del informe elegidas para esta ronda (el último hecho manda); None si no hay.
+    pub fn partes_informe(&mut self) -> io::Result<Option<Vec<String>>> {
+        let Some(ronda_id) = self.ronda_actual.clone() else {
+            return Ok(None);
+        };
+        let id = Texto::from(ronda_id.as_str());
+        let leido = self.leer_registro()?;
+        Ok(leido
+            .hechos
+            .iter()
+            .rfind(|h| es_de(h, "partes-informe", &id))
+            .map(|h| {
+                textos_de_lista(h.valor("partes"))
+                    .iter()
+                    .map(|t| t.para_mostrar().into_owned())
+                    .collect()
+            }))
+    }
+
+    /// PART-037 (C1): anota la elección de partes del informe; solo agrega.
+    pub fn registrar_partes_informe(&mut self, partes: &[&str]) -> io::Result<()> {
+        self.profundidad += 1;
+        let r = (|| -> io::Result<()> {
+            let ronda_id = self.ronda_actual.clone().ok_or_else(|| {
+                io::Error::other("no hay una ronda abierta para registrar las partes del informe")
+            })?;
+            let h = Hecho::nuevo(
+                "partes-informe",
+                &[
+                    ("id", Valor::Texto((self.nuevo_id)().into())),
+                    ("rondaId", Valor::Texto(Texto::from(ronda_id.as_str()))),
+                    (
+                        "partes",
+                        Valor::Lista(partes.iter().map(|p| Valor::Texto((*p).into())).collect()),
+                    ),
+                    ("elegidasEn", Valor::Texto(self.ahora().into())),
+                ],
+            )?;
+            self.escribir(&h)
+        })();
+        self.asentar(r)
+    }
+
+    /// PART-037 (C2): ¿hay que preguntar las partes del informe ahora? Sí si la ronda no tiene la elección y todos
+    /// sus investigadores están capturados sin error.
+    pub fn investigacion_capturada_sin_partes(&mut self) -> io::Result<bool> {
+        let Some(ronda_id) = self.ronda_actual.clone() else {
+            return Ok(false);
+        };
+        let id = Texto::from(ronda_id.as_str());
+        let leido = self.leer_registro()?;
+        let hechos = &leido.hechos;
+        if hechos.iter().any(|h| es_de(h, "partes-informe", &id)) {
+            return Ok(false);
+        }
+        let pool = self.pool.clone();
+        Ok(!pool.is_empty()
+            && pool.iter().all(|p| {
+                hechos
+                    .iter()
+                    .rfind(|h| {
+                        es_de(h, "respuesta", &id)
+                            && h.texto("proveedorId").and_then(Texto::como_str) == Some(p.as_str())
+                    })
+                    .is_some_and(|r| {
+                        r.texto("error").is_none_or(|e| e.largo_utf16() == 0)
+                            && r.texto("textoOriginal")
+                                .is_some_and(|t| t.largo_utf16() >= UMBRAL_LECTURA_MINIMO)
+                    })
+            }))
     }
 
     /// PART-032 (D52.3): «Volver a pegar» parte de cero: la Puerta olvida el prompt pegado de ese panel (o de
@@ -3896,6 +4066,17 @@ mod pruebas {
         }
     }
 
+    /// PART-037 (C): la elección de las cuatro partes, como si la persona las marcara todas.
+    fn todas_las_partes(p: &mut Puerta) {
+        p.registrar_partes_informe(&[
+            "investigacion",
+            "revision-pares",
+            "integracion",
+            "verificaciones",
+        ])
+        .unwrap();
+    }
+
     /// Ids y reloj fijos, como NuevaPuerta de las pruebas de la Unity: las 12:00 UTC del 2026-10-06.
     fn nueva_puerta(carpeta: &Path) -> Puerta {
         puerta_con_ids_desde(carpeta, 1)
@@ -4171,8 +4352,15 @@ mod pruebas {
         let nueva = p.abrir_ronda("otra").unwrap();
         assert!(!nueva.is_empty());
         let archivo = registro::ruta_archivo(&c.0, p.conversacion_actual().unwrap());
-        assert!(archivo.to_string_lossy().ends_with(".v2.jsonl"), "{archivo:?}");
-        assert_eq!(fs::read(&viejo).unwrap(), contenido, "el archivo de antes no cambia");
+        assert!(
+            archivo.to_string_lossy().ends_with(".v2.jsonl"),
+            "{archivo:?}"
+        );
+        assert_eq!(
+            fs::read(&viejo).unwrap(),
+            contenido,
+            "el archivo de antes no cambia"
+        );
     }
 
     #[test]
@@ -4237,6 +4425,80 @@ mod pruebas {
             .find(|h| h.texto("id").and_then(Texto::como_str) == Some(nueva.as_str()))
             .unwrap();
         assert_eq!(ronda.entero("indice"), Some(2));
+    }
+
+    // PART-037 (C5): con solo el informe final no hay lectura del integrador, ni verificaciones, ni subcarpetas.
+    #[test]
+    fn el_informe_con_solo_el_final_nombra_las_cuatro_partes_que_faltan() {
+        let c = Carpeta::nueva("partes-ninguna");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok, "{}", r.mensaje);
+        let carpeta = r.ruta.unwrap();
+        let md = fs::read_dir(&carpeta)
+            .unwrap()
+            .flatten()
+            .find(|e| e.path().extension().is_some_and(|x| x == "md"))
+            .unwrap();
+        let t = fs::read_to_string(md.path()).unwrap();
+        assert!(!t.contains("## Lectura del integrador"), "{t}");
+        assert!(!t.contains("## Participación de los investigadores"));
+        assert!(!t.contains("## Hallazgos referenciados"));
+        assert!(t.contains("## Condiciones de la ronda"));
+        assert!(t.contains("## Lo que este informe no dice"));
+        assert!(t.contains("Este informe no incluye la investigación inicial, la revisión de pares, la integración y la tabla de hallazgos y las verificaciones. Están en el registro de la ronda."), "{t}");
+        assert!(!carpeta.join(informe::SUBCARPETA_RESPUESTAS).exists());
+        assert!(!carpeta.join(informe::SUBCARPETA_REVISIONES).exists());
+    }
+
+    // PART-037 (C5): con todo elegido, el informe sale completo, con la subcarpeta de revisiones y sin la línea.
+    #[test]
+    fn el_informe_con_todo_elegido_sale_completo_y_trae_las_revisiones_de_pares() {
+        let c = Carpeta::nueva("partes-todas");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        todas_las_partes(&mut p);
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok && r.completo, "{}", r.mensaje);
+        let carpeta = r.ruta.unwrap();
+        let md = fs::read_dir(&carpeta)
+            .unwrap()
+            .flatten()
+            .find(|e| e.path().extension().is_some_and(|x| x == "md"))
+            .unwrap();
+        let t = fs::read_to_string(md.path()).unwrap();
+        assert!(t.contains("## Lectura del integrador"));
+        assert!(t.contains("## Participación de los investigadores"));
+        assert!(!t.contains("Este informe no incluye"), "{t}");
+        assert!(carpeta.join(informe::SUBCARPETA_RESPUESTAS).is_dir());
+    }
+
+    // PART-037 (C1): vale la última elección de la ronda; la anterior sigue en el registro.
+    #[test]
+    fn las_partes_del_informe_valen_por_la_ultima_eleccion() {
+        let c = Carpeta::nueva("partes-ultima");
+        let mut p = nueva_puerta(&c.0);
+        p.abrir_ronda("¿Pregunta?").unwrap();
+        assert_eq!(p.partes_informe().unwrap(), None);
+        p.registrar_partes_informe(&["investigacion"]).unwrap();
+        p.registrar_partes_informe(&["integracion", "verificaciones"])
+            .unwrap();
+        assert_eq!(
+            p.partes_informe().unwrap(),
+            Some(vec![
+                "integracion".to_string(),
+                "verificaciones".to_string()
+            ])
+        );
+        let hechos = registro::leer_archivo(&c.0, p.conversacion_actual().unwrap())
+            .unwrap()
+            .hechos;
+        assert_eq!(
+            hechos
+                .iter()
+                .filter(|h| h.tipo() == "partes-informe")
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -4386,6 +4648,8 @@ mod pruebas {
             &dir,
             "2026-10-06 0900 informe",
             &Texto::from("nuevo"),
+            &[],
+            true,
             &[],
             &pdf,
         )
@@ -5562,6 +5826,7 @@ mod pruebas {
             fallar_en: Some("4 - Grok.pdf"),
             ..Default::default()
         };
+        todas_las_partes(&mut p);
         let r = p.armar_informe(&HttpFalso::default(), &pdf);
         let respuestas = r
             .ruta
@@ -5631,6 +5896,7 @@ mod pruebas {
             &honda,
             "¿Cuáles investigaciones longitudinales comparables documentan efectos persistentes?",
         );
+        todas_las_partes(&mut p);
         let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
         assert!(r.ok && r.completo, "{}", r.mensaje);
         let mut rutas = Vec::new();
@@ -5816,6 +6082,7 @@ mod pruebas {
         // T11: el informe con su carpeta (INF-002, INF-005, INF-008, INF-011). INF-001: armarlo
         // comprueba las URLs, que nadie comprobó antes; INF-007: su estado sale en el informe.
         let pdf = PdfFalso::default();
+        todas_las_partes(&mut p);
         let informe = p.armar_informe(&http, &pdf);
         let tras_el_informe = pedidos();
         assert!(tras_el_informe > 0, "el informe comprobó las URLs");

@@ -127,6 +127,8 @@ pub struct InformeFinalInput {
     /// Una por verificador, el 1 primero; vacía = no hubo verificación.
     pub verificaciones: Vec<VerificacionParaInforme>,
     pub redaccion: Option<RedaccionParaInforme>,
+    /// Lo que la persona eligió conservar; sin elección, solo el informe final.
+    pub partes: Partes,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -152,6 +154,76 @@ const SIN_TABLA: &str = "La tabla de hallazgos de esta ronda está vacía: ning�
 
 /// Nombre literal de la subcarpeta, dentro de la carpeta del informe.
 pub const SUBCARPETA_RESPUESTAS: &str = "Respuestas de los investigadores";
+pub const SUBCARPETA_REVISIONES: &str = "Revisiones de pares";
+
+/// PART-037 (C): las partes del informe que la persona eligió conservar. El informe final siempre va.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Partes {
+    pub investigacion: bool,
+    pub revision_pares: bool,
+    pub integracion: bool,
+    pub verificaciones: bool,
+}
+
+impl Partes {
+    pub const TODAS: Partes = Partes {
+        investigacion: true,
+        revision_pares: true,
+        integracion: true,
+        verificaciones: true,
+    };
+    pub const NINGUNA: Partes = Partes {
+        investigacion: false,
+        revision_pares: false,
+        integracion: false,
+        verificaciones: false,
+    };
+
+    /// Las claves del hecho «partes-informe»; una que no se conoce se ignora.
+    pub fn de_claves<S: AsRef<str>>(claves: &[S]) -> Partes {
+        let hay = |k: &str| claves.iter().any(|c| c.as_ref() == k);
+        Partes {
+            investigacion: hay("investigacion"),
+            revision_pares: hay("revision-pares"),
+            integracion: hay("integracion"),
+            verificaciones: hay("verificaciones"),
+        }
+    }
+
+    pub fn a_claves(&self) -> Vec<&'static str> {
+        [
+            (self.investigacion, "investigacion"),
+            (self.revision_pares, "revision-pares"),
+            (self.integracion, "integracion"),
+            (self.verificaciones, "verificaciones"),
+        ]
+        .into_iter()
+        .filter_map(|(on, k)| on.then_some(k))
+        .collect()
+    }
+
+    /// «Este informe no incluye …»: las partes que quedaron fuera, con «y» antes de la última.
+    fn linea_de_lo_que_falta(&self) -> Option<String> {
+        let nombres: Vec<&str> = [
+            (self.investigacion, "la investigación inicial"),
+            (self.revision_pares, "la revisión de pares"),
+            (self.integracion, "la integración y la tabla de hallazgos"),
+            (self.verificaciones, "las verificaciones"),
+        ]
+        .into_iter()
+        .filter_map(|(on, n)| (!on).then_some(n))
+        .collect();
+        let (ultima, resto) = nombres.split_last()?;
+        let partes = if resto.is_empty() {
+            ultima.to_string()
+        } else {
+            format!("{} y {ultima}", resto.join(", "))
+        };
+        Some(format!(
+            "Este informe no incluye {partes}. Están en el registro de la ronda."
+        ))
+    }
+}
 
 /// Un Texto armado por tramos.
 struct T(Texto);
@@ -464,6 +536,7 @@ fn secciones_verificacion(v: &VerificacionParaInforme, nombre: Option<&str>) -> 
 
 /// InformeFinal.Armar: el .md del informe, en el orden de INF-002.
 pub fn armar(input: &InformeFinalInput) -> Texto {
+    let p = input.partes;
     let existentes: HashSet<&str> = input.hallazgos.iter().map(|h| h.codigo.as_str()).collect();
     // La línea "TITULO:" pasa a ser el encabezado y no se muestra en la lectura del integrador.
     let (titulo, cuerpo_integrador) = match &input.informe_integrador_crudo {
@@ -480,6 +553,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     // La sección 5 del integrador va al principio: es lo que lee quien hizo la pregunta.
     let rescate = cuerpo_integrador
         .as_ref()
+        .filter(|_| p.integracion)
         .and_then(parseos::extraer_seccion_rescate)
         .map(|r| marcar_referencias(&r, &existentes));
 
@@ -597,7 +671,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
         partes.extend([ENCABEZADO_RESCATE.into(), "".into(), r, "".into()]);
     }
     let dos = input.verificaciones.len() > 1;
-    for v in &input.verificaciones {
+    for v in input.verificaciones.iter().filter(|_| p.verificaciones) {
         let nombre = dos.then(|| nombre_proveedor(&v.verificador_id));
         partes.extend(secciones_verificacion(v, nombre.as_deref()));
     }
@@ -606,29 +680,44 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
         format!("**Fecha:** {}", input.fecha).into(),
         "**Eje de registro:** los tres (HECHOS, FUENTES, CONCLUSIONES)".into(),
         "".into(),
-        "## Lectura del integrador".into(),
-        "".into(),
-        lectura,
-        "".into(),
-        "## Participación de los investigadores".into(),
-        "".into(),
-        seccion_participacion,
-        "".into(),
-        "## Hallazgos referenciados".into(),
-        "".into(),
-        seccion_referenciados,
-        "".into(),
-        "## Hallazgos no referenciados".into(),
-        "".into(),
-        seccion_no_referenciados,
-        "".into(),
-        "## Limitaciones registradas por los investigadores".into(),
-        "".into(),
-        seccion_limitaciones,
-        "".into(),
-        "## Condiciones de la ronda".into(),
-        "".into(),
     ]);
+    if p.integracion {
+        partes.extend([
+            "## Lectura del integrador".into(),
+            "".into(),
+            lectura,
+            "".into(),
+        ]);
+    }
+    if p.revision_pares {
+        partes.extend([
+            "## Participación de los investigadores".into(),
+            "".into(),
+            seccion_participacion,
+            "".into(),
+        ]);
+    }
+    if p.integracion {
+        partes.extend([
+            "## Hallazgos referenciados".into(),
+            "".into(),
+            seccion_referenciados,
+            "".into(),
+            "## Hallazgos no referenciados".into(),
+            "".into(),
+            seccion_no_referenciados,
+            "".into(),
+        ]);
+    }
+    if p.revision_pares {
+        partes.extend([
+            "## Limitaciones registradas por los investigadores".into(),
+            "".into(),
+            seccion_limitaciones,
+            "".into(),
+        ]);
+    }
+    partes.extend(["## Condiciones de la ronda".into(), "".into()]);
     // Sin respuestas no se imprime una tabla con encabezado y ninguna fila.
     if input.condiciones.is_empty() {
         partes.push("No hay respuestas de investigador en el registro de esta ronda.".into());
@@ -679,8 +768,11 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     for l in &input.avisos_captura {
         partes.extend([Texto::from(l.as_str()), "".into()]);
     }
+    partes.push(T::de("**Semilla de la ronda:** ").t(&input.semilla).0);
+    if let Some(l) = p.linea_de_lo_que_falta() {
+        partes.extend(["".into(), l.into()]);
+    }
     partes.extend([
-        T::de("**Semilla de la ronda:** ").t(&input.semilla).0,
         "".into(),
         "## Lo que este informe no dice".into(),
         "".into(),
@@ -899,6 +991,11 @@ pub fn markdown_de_respuesta_investigador(pregunta: &Texto, r: &RespuestaParaPdf
         .0
 }
 
+/// PART-037 (C4): el documento de la salida de un investigador en la etapa 3, tal cual se capturó.
+pub fn markdown_de_revision_de_pares(titulo: &str, cuerpo: &Texto) -> Texto {
+    T::de("# ").s(titulo).s("\n\n").t(cuerpo).0
+}
+
 /// «n - Proveedor», sin extensión: el número conserva el orden del pool en el explorador.
 pub fn nombre_archivo_respuesta(indice_en_pool: usize, proveedor_id: &str) -> String {
     let limpio =
@@ -1074,6 +1171,7 @@ pub(crate) mod pruebas {
                     })
                     .unwrap_or_default(),
             }),
+            partes: Partes::TODAS,
         }
     }
 

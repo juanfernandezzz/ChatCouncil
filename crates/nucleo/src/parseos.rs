@@ -228,6 +228,9 @@ const CATEGORIAS4: [&str; 5] = [
     "SINGULARIDAD",
     "AUSENCIA",
 ];
+/// PART-038, E2: los estados de lo que el investigador comprobó en la web.
+pub const ESTADOS: [&str; 4] = ["VERIFICADO", "REFUTADO", "NO_VERIFICABLE", "NO_REVISADO"];
+const NO_REVISADO: &str = "NO_REVISADO";
 /// D35.5 (R30): los tres ejes del formato de revisión de pares.
 const EJES: [&str; 3] = ["HECHOS", "FUENTES", "CONCLUSIONES"];
 const CATEGORIAS_LIMITACION: [&str; 4] = [
@@ -244,6 +247,8 @@ pub struct Hallazgo {
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
     pub descripcion: Texto,
+    /// PART-038, E2: lo que el investigador comprobó; NO_REVISADO si no escribió estado.
+    pub estado: &'static str,
     /// Una etiqueta que ese investigador no recibió, o un eje que no es HECHOS, FUENTES ni CONCLUSIONES.
     pub etiqueta_invalida: bool,
 }
@@ -303,9 +308,22 @@ pub fn parsear_hallazgos<S: AsRef<str>>(salida: &Texto, validas: &[S]) -> Hallaz
         let linea = trim(&limpia);
         let con_eje = prefijo(linea, &CATEGORIAS4);
         let categoria = con_eje.or_else(|| prefijo(linea, &CATEGORIAS_LIMITACION));
-        let Some((categoria, c)) = categoria
-            .and_then(|cat| Some((cat, campos(linea, if con_eje.is_some() { 4 } else { 3 })?)))
-        else {
+        // PART-038, E2: con eje, cinco campos si el cuarto es exactamente un estado; si no, cuatro y NO_REVISADO.
+        let con_estado = con_eje.and_then(|_| campos(linea, 5)).and_then(|c| {
+            let e = ESTADOS.iter().find(|e| es(trim(c[3]), e))?;
+            Some((c, *e))
+        });
+        let Some((categoria, c)) = categoria.and_then(|cat| {
+            let c = match &con_estado {
+                Some((c5, _)) => {
+                    let mut c = c5.clone();
+                    c.remove(3);
+                    c
+                }
+                None => campos(linea, if con_eje.is_some() { 4 } else { 3 })?,
+            };
+            Some((cat, c))
+        }) else {
             r.lineas_descartadas += 1;
             r.ultima_cortada = categoria.is_some();
             continue;
@@ -321,6 +339,7 @@ pub fn parsear_hallazgos<S: AsRef<str>>(salida: &Texto, validas: &[S]) -> Hallaz
             etiqueta_invalida: eje_invalido || et.iter().any(|e| !valida(e, validas)),
             etiquetas: et.iter().map(|e| texto(e)).collect(),
             descripcion: texto(trim(c[c.len() - 1])),
+            estado: con_estado.map_or(NO_REVISADO, |(_, e)| e),
         });
     }
     r
@@ -1843,6 +1862,7 @@ mod pruebas {
                                 ("eje", vo(&h.eje)),
                                 ("etiquetas", vl(&h.etiquetas)),
                                 ("descripcion", vt(&h.descripcion)),
+                                ("estado", Valor::Texto(t(h.estado))),
                                 ("etiquetaInvalida", Valor::Bool(h.etiqueta_invalida)),
                             ])
                         })
@@ -1911,6 +1931,78 @@ mod pruebas {
         let prosa = parsear_hallazgos(&t("- hola|HECHOS|P1|no"), &P1_A_P6);
         assert_eq!(prosa.hallazgos.len(), 0);
         assert_eq!(prosa.lineas_descartadas, 1);
+    }
+
+    // PART-038, E2: el cuarto campo es el estado si es exactamente uno de los cuatro.
+    #[test]
+    fn parseos_el_estado_de_cinco_campos_se_lee() {
+        let r = parsear_hallazgos(
+            &t(concat!(
+                "CONVERGENCIA|HECHOS|P1,P3|VERIFICADO|misma fecha (https://example.org/a)
+",
+                "DIVERGENCIA|HECHOS|P2,P5|REFUTADO|P2 dice 2019
+",
+                "TENSION|CONCLUSIONES|P1,P4|NO_REVISADO|opuestas
+",
+                "SINGULARIDAD|FUENTES|P4|NO_VERIFICABLE|el enlace no abre
+",
+                "AUSENCIA|HECHOS|—|NO_REVISADO|sin cifras"
+            )),
+            &P1_A_P6,
+        );
+        let estados: Vec<&str> = r.hallazgos.iter().map(|h| h.estado).collect();
+        assert_eq!(
+            estados,
+            [
+                "VERIFICADO",
+                "REFUTADO",
+                "NO_REVISADO",
+                "NO_VERIFICABLE",
+                "NO_REVISADO"
+            ]
+        );
+        assert_eq!(
+            r.hallazgos[0].descripcion,
+            t("misma fecha (https://example.org/a)")
+        );
+        assert_eq!(r.lineas_descartadas, 0);
+    }
+
+    #[test]
+    fn parseos_sin_estado_de_cuatro_campos_queda_no_revisado() {
+        let r = parsear_hallazgos(&t("CONVERGENCIA|HECHOS|P1,P2|las dos coinciden"), &P1_A_P6);
+        assert_eq!(r.hallazgos[0].estado, "NO_REVISADO");
+        assert_eq!(r.hallazgos[0].descripcion, t("las dos coinciden"));
+    }
+
+    #[test]
+    fn parseos_una_barra_dentro_de_la_descripcion_no_rompe_el_estado() {
+        let r = parsear_hallazgos(
+            &t("DIVERGENCIA|HECHOS|P1,P2|REFUTADO|P1 dice A|B y P2 dice C|D"),
+            &P1_A_P6,
+        );
+        assert_eq!(r.hallazgos[0].estado, "REFUTADO");
+        assert_eq!(r.hallazgos[0].descripcion, t("P1 dice A|B y P2 dice C|D"));
+    }
+
+    #[test]
+    fn parseos_un_cuarto_campo_que_no_es_estado_es_parte_de_la_descripcion() {
+        let r = parsear_hallazgos(
+            &t(
+                "CONVERGENCIA|HECHOS|P1|VERIFICADA|la descripcion sigue\nCONVERGENCIA|HECHOS|P1|verificado|minuscula no vale",
+            ),
+            &P1_A_P6,
+        );
+        assert_eq!(r.hallazgos[0].estado, "NO_REVISADO");
+        assert_eq!(
+            r.hallazgos[0].descripcion,
+            t("VERIFICADA|la descripcion sigue")
+        );
+        assert_eq!(r.hallazgos[1].estado, "NO_REVISADO");
+        assert_eq!(
+            r.hallazgos[1].descripcion,
+            t("verificado|minuscula no vale")
+        );
     }
 
     // PART-022, R30: un eje fuera de los tres se marca igual que una etiqueta inválida.

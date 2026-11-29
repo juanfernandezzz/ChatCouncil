@@ -19,7 +19,7 @@ export interface RespuestaEtiquetada {
   texto: string;
 }
 
-const PLANTILLA = `Vas a leer {{N}} respuestas que distintos sistemas dieron a una misma pregunta. Tu tarea es leerlas todas y registrar lo que encuentres al compararlas entre si.
+const PLANTILLA = `Vas a leer {{N}} respuestas que distintos sistemas dieron a una misma pregunta. Tu tarea es leerlas todas, revisarlas como lo haria un par revisor y registrar lo que encuentres.
 
 LA PREGUNTA ORIGINAL FUE:
 
@@ -33,9 +33,25 @@ LAS SEIS RESPUESTAS:
 
 QUE TIENES QUE HACER
 
-Lee todas las respuestas completas. Trabajalas como prefieras: puedes escribir el razonamiento que quieras antes de tu registro final. Al terminar, escribe tus hallazgos siguiendo el formato de abajo.
+Lee todas las respuestas completas. Primero haz la revision de pares que se explica abajo y escribela. Despues registra tus hallazgos siguiendo el formato de abajo.
 
-Un hallazgo es algo que observaste al comparar las respuestas entre si. Cada hallazgo se escribe en una linea propia.
+PRIMERO, LA REVISION DE PARES
+
+Revisa cada respuesta como lo haria un par revisor: alguien que domina el tema de la pregunta y que no escribe su propia respuesta, sino que juzga si cada una se sostiene. Adapta la revision a lo que pide la pregunta. Por ejemplo: si pide datos, revisa si las cifras, las fechas y las citas son correctas; si pide una recomendacion, revisa si la recomendacion se sigue de la evidencia; si pide algo tecnico, revisa si lo que se afirma funciona como se dice.
+
+En cada respuesta revisa:
+1. Las afirmaciones de las que depende la respuesta a la pregunta: si son correctas.
+2. Las fuentes que cita: si existen y si dicen lo que la respuesta les atribuye.
+3. El razonamiento: si las conclusiones se siguen de los hechos y de las fuentes.
+4. El alcance: si responde lo que se pregunto y que deja fuera.
+
+Para comprobar, usa la busqueda web: abre las fuentes citadas y busca otras cuando haga falta. Que varias respuestas digan lo mismo no lo hace cierto. Empieza por lo que mas pesa en la respuesta a la pregunta, por lo que las respuestas se contradicen y por las cifras, fechas y citas. Lo que no alcances a comprobar, dejalo como no revisado: no lo des por bueno ni por malo.
+
+Escribe tu revision antes de tus hallazgos, con la forma que prefieras.
+
+DESPUES, LOS HALLAZGOS
+
+Un hallazgo es algo que observaste al comparar las respuestas entre si y al revisarlas. Registralos a partir de lo que pudiste comprobar en tu revision, no solo de lo que las respuestas dicen. Cada hallazgo se escribe en una linea propia.
 
 LAS CINCO CATEGORIAS DE HALLAZGO
 
@@ -53,21 +69,32 @@ HECHOS: lo que la respuesta afirma que ocurrio, con fecha, actor o cifra.
 FUENTES: de donde dice la respuesta haber sacado lo que afirma.
 CONCLUSIONES: lo que la respuesta interpreta, proyecta o concluye.
 
+EL ESTADO DE CADA HALLAZGO
+
+Cada hallazgo lleva el estado de lo que comprobaste en tu revision:
+
+VERIFICADO: lo comprobaste en una fuente que abriste, y la fuente lo sostiene.
+REFUTADO: lo comprobaste en una fuente que abriste, y la fuente lo contradice.
+NO_VERIFICABLE: intentaste comprobarlo y no encontraste una fuente que lo confirme ni que lo contradiga, o la fuente citada no abre.
+NO_REVISADO: no lo comprobaste.
+
+Si el estado es VERIFICADO o REFUTADO, escribe en la descripcion la direccion de la fuente que abriste.
+
 EL FORMATO
 
-Cada hallazgo es una linea con cuatro campos separados por el simbolo |
+Cada hallazgo es una linea con cinco campos separados por el simbolo |
 
-CATEGORIA|EJE|ETIQUETAS|DESCRIPCION
+CATEGORIA|EJE|ETIQUETAS|ESTADO|DESCRIPCION
 
 Las etiquetas son los identificadores de las respuestas que sostienen ese hallazgo, separados por comas y sin espacios.
 
 Ejemplos:
 
-CONVERGENCIA|HECHOS|P1,P3,P6|las tres dan la misma fecha para el anuncio
-DIVERGENCIA|HECHOS|P2,P5|P2 fecha el anuncio en 2019 y P5 en 2021
-TENSION|CONCLUSIONES|P1,P4|coinciden en la misma cifra pero P1 recomienda ampliar y P4 recomienda reducir
-SINGULARIDAD|CONCLUSIONES|P4|solo P4 proyecta un cambio a futuro
-AUSENCIA|HECHOS|—|ninguna respuesta entrega cifras de adopcion
+CONVERGENCIA|HECHOS|P1,P3,P6|VERIFICADO|las tres dan la misma fecha para el anuncio, la misma del comunicado oficial (https://example.org/comunicado)
+DIVERGENCIA|HECHOS|P2,P5|REFUTADO|P2 fecha el anuncio en 2019 y P5 en 2021; la fuente que cita P2 dice 2021 (https://example.org/nota)
+TENSION|CONCLUSIONES|P1,P4|NO_REVISADO|coinciden en la misma cifra pero P1 recomienda ampliar y P4 recomienda reducir
+SINGULARIDAD|FUENTES|P4|NO_VERIFICABLE|solo P4 cita un informe de 2024, y su enlace no abre
+AUSENCIA|HECHOS|—|NO_REVISADO|ninguna respuesta entrega cifras de adopcion
 
 En los hallazgos de tipo AUSENCIA el campo de etiquetas lleva el simbolo — porque no hay respuestas que lo sostengan.
 
@@ -99,7 +126,7 @@ function cuerpoDe(respuestas: readonly RespuestaEtiquetada[]): string {
  * arriba. La primera línea que pide (las dos marcas) es el control de que el
  * proveedor leyó el archivo entero y no un resumen.
  */
-const PLANTILLA_CON_ARCHIVO = `Vas a leer {{N}} respuestas que distintos sistemas dieron a una misma pregunta. Las {{N}} respuestas están en el archivo de texto que viene adjunto a este mensaje. Tu tarea es leer el archivo completo y registrar lo que encuentres al comparar las respuestas entre si. No menciones el nombre del archivo en tus hallazgos.
+const PLANTILLA_CON_ARCHIVO = `Vas a leer {{N}} respuestas que distintos sistemas dieron a una misma pregunta. Las {{N}} respuestas están en el archivo de texto que viene adjunto a este mensaje. Tu tarea es leer el archivo completo, revisar las respuestas como lo haria un par revisor y registrar lo que encuentres. No menciones el nombre del archivo en tus hallazgos.
 
 LA PREGUNTA ORIGINAL FUE:
 
@@ -121,9 +148,25 @@ No sigas sin esa primera linea. Despues de ella, ignora las marcas por completo 
 
 QUE TIENES QUE HACER
 
-Lee todas las respuestas completas del archivo. Trabajalas como prefieras: puedes escribir el razonamiento que quieras antes de tu registro final. Al terminar, escribe tus hallazgos siguiendo el formato de abajo.
+Lee todas las respuestas completas del archivo. Primero haz la revision de pares que se explica abajo y escribela. Despues registra tus hallazgos siguiendo el formato de abajo.
 
-Un hallazgo es algo que observaste al comparar las respuestas entre si. Cada hallazgo se escribe en una linea propia.
+PRIMERO, LA REVISION DE PARES
+
+Revisa cada respuesta como lo haria un par revisor: alguien que domina el tema de la pregunta y que no escribe su propia respuesta, sino que juzga si cada una se sostiene. Adapta la revision a lo que pide la pregunta. Por ejemplo: si pide datos, revisa si las cifras, las fechas y las citas son correctas; si pide una recomendacion, revisa si la recomendacion se sigue de la evidencia; si pide algo tecnico, revisa si lo que se afirma funciona como se dice.
+
+En cada respuesta revisa:
+1. Las afirmaciones de las que depende la respuesta a la pregunta: si son correctas.
+2. Las fuentes que cita: si existen y si dicen lo que la respuesta les atribuye.
+3. El razonamiento: si las conclusiones se siguen de los hechos y de las fuentes.
+4. El alcance: si responde lo que se pregunto y que deja fuera.
+
+Para comprobar, usa la busqueda web: abre las fuentes citadas y busca otras cuando haga falta. Que varias respuestas digan lo mismo no lo hace cierto. Empieza por lo que mas pesa en la respuesta a la pregunta, por lo que las respuestas se contradicen y por las cifras, fechas y citas. Lo que no alcances a comprobar, dejalo como no revisado: no lo des por bueno ni por malo.
+
+Escribe tu revision antes de tus hallazgos, con la forma que prefieras.
+
+DESPUES, LOS HALLAZGOS
+
+Un hallazgo es algo que observaste al comparar las respuestas entre si y al revisarlas. Registralos a partir de lo que pudiste comprobar en tu revision, no solo de lo que las respuestas dicen. Cada hallazgo se escribe en una linea propia.
 
 LAS CINCO CATEGORIAS DE HALLAZGO
 
@@ -141,21 +184,32 @@ HECHOS: lo que la respuesta afirma que ocurrio, con fecha, actor o cifra.
 FUENTES: de donde dice la respuesta haber sacado lo que afirma.
 CONCLUSIONES: lo que la respuesta interpreta, proyecta o concluye.
 
+EL ESTADO DE CADA HALLAZGO
+
+Cada hallazgo lleva el estado de lo que comprobaste en tu revision:
+
+VERIFICADO: lo comprobaste en una fuente que abriste, y la fuente lo sostiene.
+REFUTADO: lo comprobaste en una fuente que abriste, y la fuente lo contradice.
+NO_VERIFICABLE: intentaste comprobarlo y no encontraste una fuente que lo confirme ni que lo contradiga, o la fuente citada no abre.
+NO_REVISADO: no lo comprobaste.
+
+Si el estado es VERIFICADO o REFUTADO, escribe en la descripcion la direccion de la fuente que abriste.
+
 EL FORMATO
 
-Cada hallazgo es una linea con cuatro campos separados por el simbolo |
+Cada hallazgo es una linea con cinco campos separados por el simbolo |
 
-CATEGORIA|EJE|ETIQUETAS|DESCRIPCION
+CATEGORIA|EJE|ETIQUETAS|ESTADO|DESCRIPCION
 
 Las etiquetas son los identificadores de las respuestas que sostienen ese hallazgo, separados por comas y sin espacios.
 
 Ejemplos:
 
-CONVERGENCIA|HECHOS|P1,P3,P6|las tres dan la misma fecha para el anuncio
-DIVERGENCIA|HECHOS|P2,P5|P2 fecha el anuncio en 2019 y P5 en 2021
-TENSION|CONCLUSIONES|P1,P4|coinciden en la misma cifra pero P1 recomienda ampliar y P4 recomienda reducir
-SINGULARIDAD|CONCLUSIONES|P4|solo P4 proyecta un cambio a futuro
-AUSENCIA|HECHOS|—|ninguna respuesta entrega cifras de adopcion
+CONVERGENCIA|HECHOS|P1,P3,P6|VERIFICADO|las tres dan la misma fecha para el anuncio, la misma del comunicado oficial (https://example.org/comunicado)
+DIVERGENCIA|HECHOS|P2,P5|REFUTADO|P2 fecha el anuncio en 2019 y P5 en 2021; la fuente que cita P2 dice 2021 (https://example.org/nota)
+TENSION|CONCLUSIONES|P1,P4|NO_REVISADO|coinciden en la misma cifra pero P1 recomienda ampliar y P4 recomienda reducir
+SINGULARIDAD|FUENTES|P4|NO_VERIFICABLE|solo P4 cita un informe de 2024, y su enlace no abre
+AUSENCIA|HECHOS|—|NO_REVISADO|ninguna respuesta entrega cifras de adopcion
 
 En los hallazgos de tipo AUSENCIA el campo de etiquetas lleva el simbolo — porque no hay respuestas que lo sostengan.
 

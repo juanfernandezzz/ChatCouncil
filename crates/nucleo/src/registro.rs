@@ -173,6 +173,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("categoria", Texto),
             c("eje", Texto),
             c("etiquetas", ListaTexto),
+            c("estado", Texto),
             c("descripcion", Texto),
             c("etiquetaInvalida", Bool),
         ],

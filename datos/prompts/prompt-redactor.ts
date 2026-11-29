@@ -97,7 +97,7 @@ export function armarArchivoRedactor(m: MaterialRedactor): string {
       ? ["===== VERIFICACION =====", "(sin verificacion capturada en esta ronda)"]
       : m.verificaciones.flatMap((v) => [`===== VERIFICACION ${v.etiqueta} =====`, v.texto])),
     "===== HALLAZGOS =====",
-    "H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|INVESTIGADOR",
+    "H##|CATEGORIA|EJE|RESPUESTAS|ESTADO|DESCRIPCION|INVESTIGADOR",
     m.tabla,
     "===== RESPUESTAS =====",
     m.respuestas.map((r) => `=== ${r.etiqueta} ===\n${r.texto}`).join("\n\n"),

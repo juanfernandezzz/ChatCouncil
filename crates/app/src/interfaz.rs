@@ -2348,7 +2348,7 @@ impl Interfaz {
         let r = r.clone();
         self.abrir_dialogo(
             "Antes de pegar la revisión de pares",
-            "La app abre una conversación nueva en cada panel (si siguiera el hilo anterior, el investigador leería su propia respuesta y la evaluación dejaría de ser ciega), comprueba que quede vacía, pega solo el prompt y adjunta el archivo de ese proveedor. Antes de enviar, activa en cada panel el razonamiento si el proveedor lo tiene, sin búsqueda web: la revisión de pares compara las respuestas del archivo. Revisa que el archivo quedó adjunto; después envía con «Enviar a todos» o a mano en cada panel.",
+            "La app abre una conversación nueva en cada panel (si siguiera el hilo anterior, el investigador leería su propia respuesta y la evaluación dejaría de ser ciega), comprueba que quede vacía, pega solo el prompt y adjunta el archivo de ese proveedor. Antes de enviar, activa en cada panel la búsqueda web y el razonamiento si el proveedor lo tiene: la revisión de pares comprueba lo que afirman las respuestas. Revisa que el archivo quedó adjunto; después envía con «Enviar a todos» o a mano en cada panel.",
             false,
             Some("Pegarla como texto, sin archivo"),
             "Entendido, pegar",
@@ -4027,7 +4027,7 @@ pub(crate) fn confirmacion_de_envio(etapa: &str) -> Option<(&'static str, &'stat
         ),
         "revision-pares" => (
             "Antes de enviar la revisión de pares",
-            "En cada panel debe estar activado el razonamiento si el proveedor lo tiene, sin búsqueda web. Si va con archivo, debe verse adjunto.",
+            "En cada panel deben estar activados la búsqueda web y el razonamiento si el proveedor lo tiene, no la investigación profunda. Si va con archivo, debe verse adjunto.",
         ),
         "integracion" => (
             "Antes de enviar al integrador",

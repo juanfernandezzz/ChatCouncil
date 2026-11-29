@@ -474,6 +474,7 @@ fn para_tabla(hechos: &[Hecho], ronda_id: &Texto) -> Vec<prompts::HallazgoParaTa
                 categoria: h.texto("categoria").cloned().unwrap_or_default(),
                 eje: h.texto("eje").cloned(),
                 etiquetas: textos_de_lista(h.valor("etiquetas")),
+                estado: h.texto("estado").cloned().unwrap_or_default(),
                 descripcion: h.texto("descripcion").cloned().unwrap_or_default(),
                 investigador_id_original: cadena(s.investigador_id),
             })
@@ -1844,6 +1845,7 @@ impl Puerta {
                         .filter_map(|p| p.como_str().and_then(|p| proveedor_de_codigo.get(p)))
                         .cloned()
                         .collect(),
+                    estado: f.estado.clone(),
                     descripcion: f.descripcion.clone(),
                     investigador_real: f.investigador_id_original.clone(),
                     repetido_veces: f.repetidos.len(),
@@ -2127,6 +2129,7 @@ impl Puerta {
                         "etiquetas",
                         Valor::Lista(h.etiquetas.iter().cloned().map(Valor::Texto).collect()),
                     ),
+                    ("estado", Valor::Texto(h.estado.into())),
                     ("descripcion", Valor::Texto(h.descripcion.clone())),
                     ("etiquetaInvalida", Valor::Bool(h.etiqueta_invalida)),
                 ],

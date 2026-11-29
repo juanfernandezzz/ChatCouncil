@@ -12,7 +12,7 @@ Términos del dominio, con el sentido que tienen en el código y en la interfaz.
 - **Operador**: proveedor que tiene un rol (integrador, verificador o redactor). Hoy son cuatro. No es lo mismo que un investigador.
 - **Rol**: la función de un operador: integrador, verificador o redactor.
 - **Revisión de pares**: etapa 3, en que los investigadores revisan las respuestas anonimizadas de los demás y registran hallazgos. En el código y en el registro, su clave es «revision-pares».
-- **Hallazgo**: lo que registra un investigador durante la revisión de pares, con su categoría y su código H##.
+- **Hallazgo**: lo que registra un investigador durante la revisión de pares, con su categoría y su código H##. Lleva un estado: VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO.
 - **Integrador**: proveedor que lee la tabla de hallazgos y escribe la lectura de conjunto. Es uno.
 - **Verificador**: proveedor que comprueba las fuentes de lo que conviene rescatar. Son dos.
 - **Redactor**: proveedor que escribe la respuesta a la pregunta. Es uno.

@@ -19,6 +19,8 @@ pub struct HallazgoResuelto {
     pub categoria: Texto,
     pub eje: Option<Texto>,
     pub respuestas_reales: Vec<String>,
+    /// PART-038, E6: VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO.
+    pub estado: Texto,
     pub descripcion: Texto,
     pub investigador_real: String,
     /// PART-022, R14: cuántas filas iguales del mismo investigador se juntaron en esta.
@@ -355,6 +357,16 @@ fn sin_marcas_de_integridad(texto: &Texto) -> (Texto, usize) {
     (b, quitadas)
 }
 
+/// PART-038, E6: «Verificado», «Refutado», «No verificable» o «No revisado».
+fn estado_legible(estado: &Texto) -> &'static str {
+    match estado.como_str() {
+        Some("VERIFICADO") => "Verificado",
+        Some("REFUTADO") => "Refutado",
+        Some("NO_VERIFICABLE") => "No verificable",
+        _ => "No revisado",
+    }
+}
+
 fn entrada_hallazgo(h: &HallazgoResuelto) -> Texto {
     let mut l = T::de("**").s(&h.codigo).s("** — ").t(&h.categoria);
     if let Some(eje) = &h.eje {
@@ -362,7 +374,10 @@ fn entrada_hallazgo(h: &HallazgoResuelto) -> Texto {
     }
     l = l
         .s("\nRegistrado por: ")
-        .s(&nombre_proveedor(&h.investigador_real));
+        .s(&nombre_proveedor(&h.investigador_real))
+        .s("\nEstado: ")
+        .s(estado_legible(&h.estado))
+        .s(".");
     if !h.respuestas_reales.is_empty() {
         let nombres: Vec<String> = h
             .respuestas_reales
@@ -1063,6 +1078,7 @@ pub(crate) mod pruebas {
             categoria: tx(campo(h, "categoria")),
             eje: opc(h, "eje").map(tx),
             respuestas_reales: strs(campo(h, "respuestasReales")),
+            estado: opc(h, "estado").map_or_else(|| "NO_REVISADO".into(), tx),
             descripcion: tx(campo(h, "descripcion")),
             investigador_real: st(campo(h, "investigadorReal")),
             repetido_veces: 0,

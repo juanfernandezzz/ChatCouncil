@@ -285,11 +285,11 @@ mod pruebas {
         for (fuente, esperado) in [
             (
                 PROMPT_REVISION_PARES,
-                "f03fc8b8471dab69c650e9b19c3551ce445acab5dc2f806ef6966ff1200fded1",
+                "bae760cd79e4b9e08809503074358ea136de174c57724af7e5b5a44ac1cf02b9",
             ),
             (
                 PROMPT_INTEGRADOR,
-                "0c03135dd2a652355b75b52acf0923fca38824748e362363175d0288cbd6f049",
+                "00e2d32c00ad8973627e056b068407f5a16dcf5021b55e506f54eced16fc50f9",
             ),
             (
                 PROMPT_VERIFICADOR,
@@ -297,11 +297,75 @@ mod pruebas {
             ),
             (
                 PROMPT_REDACTOR,
-                "c5def77ecb4e9234636b1c12edacd5913e314c8e1d36c70ddfc57e3511839409",
+                "e2fd8cfbe26532f0ecb4b295c25c5336774d2f36e115c585ac5fb8d416e0ad65",
             ),
         ] {
             assert_eq!(sha256(fuente), esperado);
         }
+    }
+
+    /// PART-038, E1: las dos plantillas piden la revisión de pares y el formato de cinco campos con estado.
+    #[test]
+    fn plantillas_de_revision_pares_piden_revision_y_estado() {
+        for nombre in ["PLANTILLA", "PLANTILLA_CON_ARCHIVO"] {
+            let t = plantilla(PROMPT_REVISION_PARES, nombre).expect(nombre);
+            for debe in [
+                "revisarlas como lo haria un par revisor",
+                "revisar las respuestas como lo haria un par revisor",
+                "CATEGORIA|EJE|ETIQUETAS|ESTADO|DESCRIPCION",
+                "PRIMERO, LA REVISION DE PARES",
+                "EL ESTADO DE CADA HALLAZGO",
+                "NO_VERIFICABLE: intentaste comprobarlo",
+            ] {
+                // Cada plantilla trae su propia frase de la tarea; el resto es común.
+                let propia = debe.contains("revisarlas") || debe.contains("revisar las");
+                if !propia {
+                    assert!(t.contains(debe), "{nombre}: {debe}");
+                }
+            }
+            assert!(!t.contains("al compararlas entre si."), "{nombre}");
+            assert!(
+                !t.contains("CATEGORIA|EJE|ETIQUETAS|DESCRIPCION"),
+                "{nombre}"
+            );
+        }
+        assert!(
+            plantilla(PROMPT_REVISION_PARES, "PLANTILLA")
+                .unwrap()
+                .contains("revisarlas como lo haria un par revisor")
+        );
+        assert!(
+            plantilla(PROMPT_REVISION_PARES, "PLANTILLA_CON_ARCHIVO")
+                .unwrap()
+                .contains("revisar las respuestas como lo haria un par revisor")
+        );
+    }
+
+    /// PART-038, E4: las dos líneas nuevas del integrador no traen palabras que leen los analizadores.
+    #[test]
+    fn el_integrador_describe_siete_campos_y_el_estado_sin_palabras_de_analizador() {
+        let t = plantilla(PROMPT_INTEGRADOR, "PLANTILLA").unwrap();
+        let siete = t
+            .lines()
+            .find(|l| l.starts_with("Cada linea tiene siete campos"))
+            .unwrap();
+        let estado = t
+            .lines()
+            .find(|l| l.starts_with("El estado dice lo que"))
+            .unwrap();
+        for l in [siete, estado] {
+            for p in [
+                "CONFIRMA",
+                "CONTRADICE",
+                "NO_ENCONTRADA",
+                "ARCHIVO:",
+                "TITULO:",
+                "[H",
+            ] {
+                assert!(!l.contains(p), "{p}: {l}");
+            }
+        }
+        assert!(!t.contains("seis campos"));
     }
 
     /// PART-022, R33: el bloque de categorías es el mismo en las dos plantillas de revisión de pares.

@@ -190,18 +190,6 @@ impl Partes {
         }
     }
 
-    pub fn a_claves(&self) -> Vec<&'static str> {
-        [
-            (self.investigacion, "investigacion"),
-            (self.revision_pares, "revision-pares"),
-            (self.integracion, "integracion"),
-            (self.verificaciones, "verificaciones"),
-        ]
-        .into_iter()
-        .filter_map(|(on, k)| on.then_some(k))
-        .collect()
-    }
-
     /// «Este informe no incluye …»: las partes que quedaron fuera, con «y» antes de la última.
     fn linea_de_lo_que_falta(&self) -> Option<String> {
         let nombres: Vec<&str> = [

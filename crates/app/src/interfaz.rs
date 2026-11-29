@@ -134,7 +134,7 @@ pub struct Ronda {
     revision_pares_por_texto: Cell<bool>,
     /// La ronda que se mostró la última vez: al cambiar se olvidan los fallos y las revisiones de pares de la anterior.
     ronda_vista: RefCell<Option<String>>,
-    /// Lo pegado en cada investigador en esta ronda (PantallaRonda.operaciones).
+    /// Lo pegado en cada investigador en esta ronda (PantallaRonda.revisiones_pares).
     pub revisiones_pares: RefCell<HashMap<String, RevisionPares>>,
     /// ESC-016: lo que quedó escrito en cada compositor, tal como se escribió (no el prompt registrado).
     pegados: RefCell<HashMap<String, Texto>>,

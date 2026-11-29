@@ -228,7 +228,7 @@ const CATEGORIAS4: [&str; 5] = [
     "SINGULARIDAD",
     "AUSENCIA",
 ];
-/// D35.5 (R30): los tres ejes del formato de operación.
+/// D35.5 (R30): los tres ejes del formato de revisión de pares.
 const EJES: [&str; 3] = ["HECHOS", "FUENTES", "CONCLUSIONES"];
 const CATEGORIAS_LIMITACION: [&str; 4] = [
     "LIMITACION:CORPUS",
@@ -237,14 +237,14 @@ const CATEGORIAS_LIMITACION: [&str; 4] = [
     "LIMITACION:OTRA",
 ];
 
-/// Un hallazgo parseado, sin id ni salidaOperadorId: los pone quien escribe el hecho.
+/// Un hallazgo parseado, sin id ni salidaInvestigadorId: los pone quien escribe el hecho.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Hallazgo {
     pub categoria: &'static str,
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
     pub descripcion: Texto,
-    /// Una etiqueta que ese operador no recibió, o un eje que no es HECHOS, FUENTES ni CONCLUSIONES.
+    /// Una etiqueta que ese investigador no recibió, o un eje que no es HECHOS, FUENTES ni CONCLUSIONES.
     pub etiqueta_invalida: bool,
 }
 
@@ -279,7 +279,7 @@ fn valida<S: AsRef<str>>(s: &U, validas: &[S]) -> bool {
     validas.iter().any(|v| es(s, v.as_ref()))
 }
 
-/// Parseos.ParsearHallazgos: `validas` son las etiquetas del cuerpo que recibió ESTE operador.
+/// Parseos.ParsearHallazgos: `validas` son las etiquetas del cuerpo que recibió ESTE investigador.
 pub fn parsear_hallazgos<S: AsRef<str>>(salida: &Texto, validas: &[S]) -> Hallazgos {
     // Espacio duro a espacio antes de parsear, como la Unity.
     let s: Vec<u16> = salida
@@ -1858,7 +1858,7 @@ mod pruebas {
 
     #[test]
     fn parseos_los_hallazgos_son_los_mismos_que_en_la_unity() {
-        let r = parsear_hallazgos(texto_de(&vector("SalidaOperador")), &P1_A_P6);
+        let r = parsear_hallazgos(texto_de(&vector("SalidaInvestigador")), &P1_A_P6);
         assert_eq!(hallazgos_como_json(&r), esperado("HallazgosParseados"));
     }
 
@@ -1875,7 +1875,7 @@ mod pruebas {
 
     #[test]
     fn parseos_tension_se_lee_y_una_etiqueta_inexistente_queda_marcada() {
-        let r = parsear_hallazgos(texto_de(&vector("SalidaOperador")), &P1_A_P6);
+        let r = parsear_hallazgos(texto_de(&vector("SalidaInvestigador")), &P1_A_P6);
         let tension: Vec<_> = r
             .hallazgos
             .iter()

@@ -1,4 +1,4 @@
-//! La operación: anonimización y barajado (Anonimizacion.cs), cuerpos ciegos con marcas y control de
+//! La revisión de pares: anonimización y barajado (Anonimizacion.cs), cuerpos ciegos con marcas y control de
 //! fugas (Cuerpos.cs) y su prompt (Prompts.cs:80-99). Todo se calcula en unidades UTF-16, como C#:
 //! largos, cortes e índices son los de la Unity.
 
@@ -177,7 +177,7 @@ pub struct RespuestaParaOperar {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Anonimizado {
     pub etiquetadas: Vec<(String, Texto)>,
-    /// Sin código estable: lo pone armar_cuerpos_por_operador.
+    /// Sin código estable: lo pone armar_cuerpos_por_investigador.
     pub sello: Vec<EntradaSello>,
     /// Solo las etiquetas con al menos un término tapado.
     pub redacciones: Vec<(String, usize)>,
@@ -649,50 +649,50 @@ pub fn localizar_perdida(original: &Texto, final_: &Texto, marcas: &[String]) ->
 /// Comprobación cruzada de la exclusión de autoevaluación: lo esperado sale del pool menos la
 /// respuesta propia, nunca de lo que el cuerpo terminó incluyendo.
 pub fn comprobar_exclusion(
-    operador_id: &str,
+    investigador_id: &str,
     marcas_reales: usize,
     tamano_esperado: usize,
 ) -> Result<(), String> {
     let esperadas = ((tamano_esperado as f64 / INTERVALO_MARCA as f64).round() as usize).max(1);
     if marcas_reales.abs_diff(esperadas) > TOLERANCIA_MARCAS {
         return Err(format!(
-            "cuerpo de {operador_id}: {marcas_reales} marcas, esperadas ~{esperadas} (±{TOLERANCIA_MARCAS}) a partir de \"pool menos la respuesta propia\" — posible fallo de exclusión de autoevaluación u otro cambio en qué se incluye."
+            "cuerpo de {investigador_id}: {marcas_reales} marcas, esperadas ~{esperadas} (±{TOLERANCIA_MARCAS}) a partir de \"pool menos la respuesta propia\" — posible fallo de exclusión de autoevaluación u otro cambio en qué se incluye."
         ));
     }
     Ok(())
 }
 
-// ------------------------------------------------------------------ cuerpos por operador
+// ------------------------------------------------------------------ cuerpos por investigador
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct CuerpoOperador {
+pub struct CuerpoInvestigador {
     /// El proveedor que VA A OPERAR este cuerpo.
-    pub operador_id: String,
+    pub investigador_id: String,
     pub cuerpo: Texto,
     /// Las intercaladas y al final la de FIN.
     pub marcas: Vec<String>,
-    /// Solo para verificar la exclusión; nunca es lo que el operador lee.
+    /// Solo para verificar la exclusión; nunca es lo que el investigador lee.
     pub proveedores_incluidos: Vec<String>,
-    /// Código estable P# y texto limpio de fuentes, sin marcas: lo que arma el prompt de operación.
-    pub respuestas_para_operador: Vec<(String, Texto)>,
+    /// Código estable P# y texto limpio de fuentes, sin marcas: lo que arma el prompt de revisión de pares.
+    pub respuestas_para_investigador: Vec<(String, Texto)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct CuerposPorOperador {
-    pub cuerpos: Vec<CuerpoOperador>,
+pub struct CuerposPorInvestigador {
+    pub cuerpos: Vec<CuerpoInvestigador>,
     pub sello: Vec<EntradaSello>,
     /// Todo el pool, en el orden barajado: lo que lee el redactor.
     pub respuestas_todas: Vec<(String, Texto)>,
 }
 
-/// Los cuerpos de todos los operadores. `respuestas` es exactamente el pool y `pool_orden` el mismo
+/// Los cuerpos de todos los investigadores. `respuestas` es exactamente el pool y `pool_orden` el mismo
 /// conjunto en el orden declarado, de donde salen los P#. El token va inyectado para las pruebas.
-pub fn armar_cuerpos_por_operador(
+pub fn armar_cuerpos_por_investigador(
     respuestas: &[RespuestaParaOperar],
     pool_orden: &[&str],
     semilla: u32,
     generar_token: &mut dyn FnMut() -> String,
-) -> Result<CuerposPorOperador, String> {
+) -> Result<CuerposPorInvestigador, String> {
     let mut a = anonimizar_respuestas(respuestas, semilla);
     let urls_por: HashMap<&str, &[Texto]> = respuestas
         .iter()
@@ -710,23 +710,24 @@ pub fn armar_cuerpos_por_operador(
         largo_por.insert(&s.panel_source_id, c.len());
         limpios.push(c);
     }
-    // Cada respuesta limpia pasa a Texto una sola vez; los cuerpos de los operadores la clonan.
+    // Cada respuesta limpia pasa a Texto una sola vez; los cuerpos de los investigadores la clonan.
     let limpios_texto: Vec<Texto> = limpios.iter().map(|c| Texto::desde_utf16(c)).collect();
     let suma_total: usize = largo_por.values().sum();
     let codigos = codigos_estables(pool_orden);
     let codigo_de = |id: &str| codigos.get(id).cloned().unwrap_or_default();
 
     let mut cuerpos = Vec::with_capacity(pool_orden.len());
-    for &operador in pool_orden {
-        let (mut bloques, mut incluidos, mut para_operador) = (Vec::new(), Vec::new(), Vec::new());
+    for &investigador in pool_orden {
+        let (mut bloques, mut incluidos, mut para_investigador) =
+            (Vec::new(), Vec::new(), Vec::new());
         for ((s, limpio), limpio_texto) in a.sello.iter().zip(&limpios).zip(&limpios_texto) {
-            if s.panel_source_id == operador {
+            if s.panel_source_id == investigador {
                 continue; // exclusión de autoevaluación
             }
             bloques.push([u(&format!("### Respuesta {}\n", s.label)), limpio.clone()].concat());
             incluidos.push(s.panel_source_id.clone());
-            // El prompt de operación promete «P1 a P7»: el operador lee el código estable.
-            para_operador.push((codigo_de(&s.panel_source_id), limpio_texto.clone()));
+            // El prompt de revisión de pares promete «P1 a P7»: el investigador lee el código estable.
+            para_investigador.push((codigo_de(&s.panel_source_id), limpio_texto.clone()));
         }
         let token = generar_token();
         let (con_marcas, mut marcas) =
@@ -734,24 +735,24 @@ pub fn armar_cuerpos_por_operador(
         let fin = format!("[[CC-MARCA-FIN-{token}]]");
         let cuerpo = [con_marcas, u(&format!("\n{fin}\n"))].concat();
         comprobar_exclusion(
-            operador,
+            investigador,
             marcas.len(),
-            suma_total - largo_por.get(operador).copied().unwrap_or(0),
+            suma_total - largo_por.get(investigador).copied().unwrap_or(0),
         )?;
         let f = fugas(&cuerpo);
         if !f.is_empty() {
             return Err(format!(
-                "cuerpo del operador {operador} filtra identidad de proveedor por URL: {}",
+                "cuerpo del investigador {investigador} filtra identidad de proveedor por URL: {}",
                 unir_fugas(&f)
             ));
         }
         marcas.push(fin);
-        cuerpos.push(CuerpoOperador {
-            operador_id: operador.to_string(),
+        cuerpos.push(CuerpoInvestigador {
+            investigador_id: investigador.to_string(),
             cuerpo: Texto::desde_utf16(&cuerpo),
             marcas,
             proveedores_incluidos: incluidos,
-            respuestas_para_operador: para_operador,
+            respuestas_para_investigador: para_investigador,
         });
     }
     for s in &mut a.sello {
@@ -763,14 +764,14 @@ pub fn armar_cuerpos_por_operador(
         .zip(limpios_texto)
         .map(|(s, c)| (s.codigo_estable.clone(), c))
         .collect();
-    Ok(CuerposPorOperador {
+    Ok(CuerposPorInvestigador {
         cuerpos,
         sello: a.sello,
         respuestas_todas,
     })
 }
 
-// ------------------------------------------------------------------ prompt de operación
+// ------------------------------------------------------------------ prompt de revisión de pares
 
 // Partiendo y juntando, en una sola pasada: lo insertado no se vuelve a recorrer.
 pub(crate) fn sustituir(texto: &[u16], pares: &[(&str, &[u16])]) -> Vec<u16> {
@@ -793,16 +794,19 @@ pub(crate) fn cuerpo_de(respuestas: &[(String, Texto)]) -> Vec<u16> {
 }
 
 fn plantilla(nombre: &str) -> Vec<u16> {
-    u(datos::plantilla(datos::PROMPT_OPERACION, nombre)
-        .expect("plantilla de operación en datos/prompts"))
+    u(datos::plantilla(datos::PROMPT_REVISION_PARES, nombre)
+        .expect("plantilla de revisión de pares en datos/prompts"))
 }
 
-pub fn armar_prompt_operacion(pregunta: &Texto, respuestas: &[(String, Texto)]) -> Texto {
-    Texto::desde_utf16(&prompt_operacion_utf16(pregunta, respuestas))
+pub fn armar_prompt_revision_pares(pregunta: &Texto, respuestas: &[(String, Texto)]) -> Texto {
+    Texto::desde_utf16(&prompt_revision_pares_utf16(pregunta, respuestas))
 }
 
-/// El prompt de operación en unidades UTF-16, para intercalarle las marcas sin pasar por Texto.
-pub(crate) fn prompt_operacion_utf16(pregunta: &Texto, respuestas: &[(String, Texto)]) -> Vec<u16> {
+/// El prompt de revisión de pares en unidades UTF-16, para intercalarle las marcas sin pasar por Texto.
+pub(crate) fn prompt_revision_pares_utf16(
+    pregunta: &Texto,
+    respuestas: &[(String, Texto)],
+) -> Vec<u16> {
     sustituir(
         &plantilla("PLANTILLA"),
         &[
@@ -813,12 +817,12 @@ pub(crate) fn prompt_operacion_utf16(pregunta: &Texto, respuestas: &[(String, Te
     )
 }
 
-/// PART-022, R05: la cantidad de respuestas que recibe ese operador, en cifras.
+/// PART-022, R05: la cantidad de respuestas que recibe ese investigador, en cifras.
 fn cifras(n: usize) -> Vec<u16> {
     u(&n.to_string())
 }
 
-/// `n` es la cantidad de respuestas que trae el archivo de ese operador (PART-022, R05).
+/// `n` es la cantidad de respuestas que trae el archivo de ese investigador (PART-022, R05).
 pub(crate) fn prompt_con_archivo(pregunta: &Texto, n: usize) -> Texto {
     Texto::desde_utf16(&sustituir(
         &plantilla("PLANTILLA_CON_ARCHIVO"),
@@ -828,7 +832,7 @@ pub(crate) fn prompt_con_archivo(pregunta: &Texto, n: usize) -> Texto {
 
 /// La vía de archivo: el prompt sin el cuerpo, y el cuerpo con sus separadores === P# ===. Las
 /// marcas las intercala quien llama.
-pub fn armar_prompt_operacion_con_archivo(
+pub fn armar_prompt_revision_pares_con_archivo(
     pregunta: &Texto,
     respuestas: &[(String, Texto)],
 ) -> (Texto, Texto) {
@@ -838,8 +842,8 @@ pub fn armar_prompt_operacion_con_archivo(
     )
 }
 
-/// Las diez cadenas que tiene que contener el prompt de operación (REQUISITOS_PROMPT_OPERACION).
-pub const REQUISITOS_PROMPT_OPERACION: [&str; 10] = [
+/// Las diez cadenas que tiene que contener el prompt de revisión de pares (REQUISITOS_PROMPT_REVISION_PARES).
+pub const REQUISITOS_PROMPT_REVISION_PARES: [&str; 10] = [
     "CONVERGENCIA",
     "DIVERGENCIA",
     "TENSION",
@@ -900,12 +904,12 @@ fn sin_marcas_con_saltos(t: &[u16]) -> Vec<u16> {
     r
 }
 
-/// Cuerpos.VerificarEscritura (ESC-010, T21): el error de la operación escrita en el compositor, o
+/// Cuerpos.VerificarEscritura (ESC-010, T21): el error de la revisión de pares escrita en el compositor, o
 /// None si quedó bien. Primero las diez cadenas, buscadas sin las marcas que pueden partirlas;
 /// después la igualdad.
 pub fn verificar_escritura(esperado: &Texto, leido: &Texto) -> Option<String> {
     let sin_marcas = sin_marcas_con_saltos(&normalizar(&leido.a_utf16()));
-    let faltantes: Vec<&str> = REQUISITOS_PROMPT_OPERACION
+    let faltantes: Vec<&str> = REQUISITOS_PROMPT_REVISION_PARES
         .into_iter()
         .filter(|r| {
             let r: Vec<u16> = r.encode_utf16().collect();
@@ -979,18 +983,18 @@ pub fn anonimizar_verificaciones(
     )
 }
 
-/// PART-026 (4.3): junto al archivo de operación, mismo nombre y extensión .marcas.
+/// PART-026 (4.3): junto al archivo de revisión de pares, mismo nombre y extensión .marcas.
 pub fn ruta_de_marcas(archivo: &std::path::Path) -> std::path::PathBuf {
     archivo.with_extension("marcas")
 }
 
-/// Guarda las marcas del archivo de operación (una por línea) para que el control de lectura las
+/// Guarda las marcas del archivo de revisión de pares (una por línea) para que el control de lectura las
 /// encuentre aunque la app se reinicie entre pegar y capturar. El registro no cambia de formato.
 pub fn guardar_marcas(archivo: &std::path::Path, marcas: &[String]) -> std::io::Result<()> {
     std::fs::write(ruta_de_marcas(archivo), marcas.join("\n"))
 }
 
-/// Las marcas guardadas por `guardar_marcas`, o None si no hay archivo (operación pegada antes de
+/// Las marcas guardadas por `guardar_marcas`, o None si no hay archivo (revisión de pares pegada antes de
 /// este cambio) o no se pudo leer.
 pub fn leer_marcas(archivo: &std::path::Path) -> Option<Vec<String>> {
     let texto = std::fs::read_to_string(ruta_de_marcas(archivo)).ok()?;
@@ -1004,20 +1008,20 @@ pub fn nombre_de_archivo_adjunto(prompt: &Texto) -> Option<String> {
     let texto = prompt.para_mostrar();
     let desde = texto.rfind(ABRE)? + ABRE.len();
     let nombre = texto[desde..].lines().next()?.strip_suffix(" ===")?;
-    // Solo un nombre de archivo: nunca una ruta que salga de la carpeta de operaciones.
+    // Solo un nombre de archivo: nunca una ruta que salga de la carpeta de revisiones de pares.
     (!nombre.is_empty() && nombre != ".." && !nombre.contains(['/', '\\', ':']))
         .then(|| nombre.to_string())
 }
 
-/// El control de lectura de un operador: las marcas salen del archivo guardado junto al adjunto.
-pub fn lectura_de_operador(
-    operaciones: &std::path::Path,
+/// El control de lectura de un investigador: las marcas salen del archivo guardado junto al adjunto.
+pub fn lectura_de_investigador(
+    revisiones_pares: &std::path::Path,
     prompt_completo: &Texto,
     cruda: &Texto,
     html: Option<&Texto>,
 ) -> &'static str {
-    let marcas =
-        nombre_de_archivo_adjunto(prompt_completo).and_then(|n| leer_marcas(&operaciones.join(n)));
+    let marcas = nombre_de_archivo_adjunto(prompt_completo)
+        .and_then(|n| leer_marcas(&revisiones_pares.join(n)));
     let (primera, ultima) = match &marcas {
         Some(m) => (m.first().map(String::as_str), m.last().map(String::as_str)),
         None => (None, None),
@@ -1026,15 +1030,15 @@ pub fn lectura_de_operador(
         .map_or("sin-marcas-registradas", |c| c.lectura_archivo)
 }
 
-/// PART-027 (D2): el control de lectura de un operador YA registrado: Some(lectura) si la operación
+/// PART-027 (D2): el control de lectura de un investigador YA registrado: Some(lectura) si la revisión de pares
 /// tiene su .marcas, None si no (pegada antes de 0.2.16, D5) o si no se pudo leer la salida.
 pub fn lectura_registrada(
-    operaciones: &std::path::Path,
+    revisiones_pares: &std::path::Path,
     prompt_completo: &Texto,
     cruda: &Texto,
     html: Option<&Texto>,
 ) -> Option<&'static str> {
-    let marcas = leer_marcas(&operaciones.join(nombre_de_archivo_adjunto(prompt_completo)?))?;
+    let marcas = leer_marcas(&revisiones_pares.join(nombre_de_archivo_adjunto(prompt_completo)?))?;
     let primera = marcas.first().map(String::as_str);
     let ultima = marcas.last().map(String::as_str);
     crate::prompts::controles_redaccion(cruda, html, primera, ultima, &[], &[])
@@ -1042,7 +1046,7 @@ pub fn lectura_registrada(
         .map(|c| c.lectura_archivo)
 }
 
-/// PART-027 (D3): lo que dice la cabecera del panel si el operador no confirmó la lectura entera.
+/// PART-027 (D3): lo que dice la cabecera del panel si el investigador no confirmó la lectura entera.
 /// La línea de control ya termina en punto: se le quita para que no queden dos.
 pub fn aviso_de_lectura(lectura: &str) -> Option<String> {
     (lectura != "entero").then(|| {
@@ -1051,7 +1055,7 @@ pub fn aviso_de_lectura(lectura: &str) -> Option<String> {
         let mut letras = texto.chars();
         let primera: String = letras.next().into_iter().flat_map(char::to_lowercase).collect();
         format!(
-            "el operador no confirmó que leyó el archivo entero: {primera}{}. Revisa el panel o repite la operación en él.",
+            "el investigador no confirmó que leyó el archivo entero: {primera}{}. Revisa el panel o repite la revisión de pares en él.",
             letras.as_str()
         )
     })
@@ -1086,7 +1090,7 @@ mod pruebas {
             "Haz esto.\n\n=== ARCHIVO ADJUNTO: {nombre} ===\ncuerpo"
         ));
         assert_eq!(nombre_de_archivo_adjunto(&prompt).as_deref(), Some(nombre));
-        let lectura = |cruda: &str| lectura_de_operador(&dir, &prompt, &t(cruda), None);
+        let lectura = |cruda: &str| lectura_de_investigador(&dir, &prompt, &t(cruda), None);
         assert_eq!(
             lectura("ARCHIVO: [[CC-MARCA-0000-TK]] y [[CC-MARCA-FIN-TK]]\nH01 ..."),
             "entero"
@@ -1100,12 +1104,12 @@ mod pruebas {
             lectura("ARCHIVO: no pude leer el archivo adjunto"),
             "no-pudo-leer"
         );
-        // Una operación pegada antes de este cambio no tiene .marcas: sigue sin poder comprobarse.
+        // Una revisión de pares pegada antes de este cambio no tiene .marcas: sigue sin poder comprobarse.
         let antigua = t(
             "Haz esto.\n\n=== ARCHIVO ADJUNTO: respuestas-2026-10-05-0900-ffffff.txt ===\ncuerpo",
         );
         assert_eq!(
-            lectura_de_operador(
+            lectura_de_investigador(
                 &dir,
                 &antigua,
                 &t("ARCHIVO: [[CC-MARCA-0000-TK]] y [[CC-MARCA-FIN-TK]]"),
@@ -1158,13 +1162,13 @@ mod pruebas {
         assert_eq!(
             aviso_de_lectura("marcas-distintas").as_deref(),
             Some(
-                "el operador no confirmó que leyó el archivo entero: las marcas de la primera línea no son las del archivo: leyó parcial o resumió. Revisa el panel o repite la operación en él."
+                "el investigador no confirmó que leyó el archivo entero: las marcas de la primera línea no son las del archivo: leyó parcial o resumió. Revisa el panel o repite la revisión de pares en él."
             )
         );
         let sin_linea = lectura("H01 sin la línea de archivo");
         assert_eq!(sin_linea, Some("sin-linea"));
         assert!(aviso_de_lectura("sin-linea").unwrap().starts_with(
-            "el operador no confirmó que leyó el archivo entero: se saltó la primera línea ARCHIVO"
+            "el investigador no confirmó que leyó el archivo entero: se saltó la primera línea ARCHIVO"
         ));
         // PART-028 (C7): tras los dos puntos va minúscula, en cada texto de lectura que avisa.
         for lectura in [
@@ -1288,7 +1292,7 @@ mod pruebas {
     const SEMILLA_CUERPOS: u32 = 3680786241;
 
     #[test]
-    fn operacion_el_hash_de_la_semilla_es_el_de_la_unity() {
+    fn revision_pares_el_hash_de_la_semilla_es_el_de_la_unity() {
         let obtenidos: Vec<i64> = lista(&vector("Semillas"))
             .iter()
             .map(|s| hash_semilla(texto_de(s)) as i64)
@@ -1299,7 +1303,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_el_barajado_es_el_de_la_unity_y_no_toca_la_entrada() {
+    fn revision_pares_el_barajado_es_el_de_la_unity_y_no_toca_la_entrada() {
         let v = vector("Barajados");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1326,7 +1330,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_el_barajado_es_uniforme() {
+    fn revision_pares_el_barajado_es_uniforme() {
         let pool: Vec<usize> = (0..8).collect();
         let ordenes: Vec<Vec<usize>> = semillas_de_prueba(200)
             .iter()
@@ -1351,14 +1355,14 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_terminos_token_y_conocidos_son_los_de_la_unity() {
+    fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
         assert_eq!(strs(&vector("TerminosBloqueados")), TERMINOS_BLOQUEADOS);
         assert_eq!(str_de(&vector("TokenRedaccion")), TOKEN_REDACCION);
         assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
     }
 
     #[test]
-    fn operacion_anonimizar_da_etiquetas_textos_sello_y_conteo_de_la_unity() {
+    fn revision_pares_anonimizar_da_etiquetas_textos_sello_y_conteo_de_la_unity() {
         let v = vector("Anonimizados");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1393,7 +1397,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_los_terminos_se_tapan_por_punto_de_codigo() {
+    fn revision_pares_los_terminos_se_tapan_por_punto_de_codigo() {
         let tapado = |s: &str| {
             let (x, n) = tapar(&u(s));
             (mostrar(&x), n)
@@ -1405,7 +1409,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_los_codigos_estables_siguen_el_orden_del_pool() {
+    fn revision_pares_los_codigos_estables_siguen_el_orden_del_pool() {
         let v = vector("Codigos");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1419,7 +1423,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_la_query_solo_conserva_model() {
+    fn revision_pares_la_query_solo_conserva_model() {
         let v = vector("Limpiezas");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1433,7 +1437,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_las_fugas_son_las_de_la_unity() {
+    fn revision_pares_las_fugas_son_las_de_la_unity() {
         let v = vector("Fugas");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1447,7 +1451,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_una_fuente_de_docs_o_blog_de_un_proveedor_no_es_fuga() {
+    fn revision_pares_una_fuente_de_docs_o_blog_de_un_proveedor_no_es_fuga() {
         for url in [
             "https://learn.chatgpt.com/guides/best-practices,",
             "https://platform.kimi.ai/docs/guide/use-thinking-models",
@@ -1477,7 +1481,7 @@ mod pruebas {
     /// con un prefijo de idioma opcional (/xx, /xx-YY, /xx-NNN); la interfaz de chat sigue siendo fuga, también
     /// con ese prefijo.
     #[test]
-    fn operacion_paginas_publicas_con_prefijo_de_idioma_no_son_fuga() {
+    fn revision_pares_paginas_publicas_con_prefijo_de_idioma_no_son_fuga() {
         for url in [
             "https://www.perplexity.ai/en-GB/changelog/x",
             "https://www.perplexity.ai/changelog/x",
@@ -1520,7 +1524,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_un_enlace_a_la_interfaz_del_proveedor_sigue_siendo_fuga() {
+    fn revision_pares_un_enlace_a_la_interfaz_del_proveedor_sigue_siendo_fuga() {
         for url in [
             "https://chatgpt.com/share/abc123",
             "https://chatgpt.com/c/6812",
@@ -1541,7 +1545,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_el_cuerpo_limpio_pasa_y_el_que_delata_al_proveedor_tira() {
+    fn revision_pares_el_cuerpo_limpio_pasa_y_el_que_delata_al_proveedor_tira() {
         let limpio = armar_cuerpo_con_fuentes(
             &t("texto de respuesta sin nada raro"),
             &[t("https://arxiv.org/abs/2212.10001")],
@@ -1554,10 +1558,10 @@ mod pruebas {
         assert!(delator.is_err());
     }
 
-    /// AC de PART-004: una URL de la interfaz de un proveedor (claude.ai/new) bloquea la operación
+    /// AC de PART-004: una URL de la interfaz de un proveedor (claude.ai/new) bloquea la revisión de pares
     /// con el mismo aviso que la Unity.
     #[test]
-    fn operacion_caso_de_falla_claude_ai_new_bloquea_con_el_aviso_de_la_unity() {
+    fn revision_pares_caso_de_falla_claude_ai_new_bloquea_con_el_aviso_de_la_unity() {
         let r =
             armar_cuerpo_con_fuentes(&t("Respuesta con fuente."), &[t("https://claude.ai/new")]);
         println!("resultado: {r:?}");
@@ -1568,7 +1572,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_el_cuerpo_con_fuentes_es_el_de_la_unity() {
+    fn revision_pares_el_cuerpo_con_fuentes_es_el_de_la_unity() {
         let v = vector("Armados");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1584,7 +1588,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_las_marcas_van_en_el_primer_blanco_despues_del_intervalo() {
+    fn revision_pares_las_marcas_van_en_el_primer_blanco_despues_del_intervalo() {
         let v = vector("Marcas");
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
@@ -1604,7 +1608,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_la_integridad_distingue_completo_truncado_e_indeterminado() {
+    fn revision_pares_la_integridad_distingue_completo_truncado_e_indeterminado() {
         let v = vector("Integridades");
         let marcas = strs(&vector("MarcasIntegridad"));
         let estados: Vec<&str> = lista(&v)
@@ -1644,7 +1648,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_la_perdida_se_localiza_en_el_segmento_que_cambio() {
+    fn revision_pares_la_perdida_se_localiza_en_el_segmento_que_cambio() {
         let v = vector("Perdidas");
         let marcas = strs(&vector("MarcasIntegridad"));
         let original = vector("ConMarcas");
@@ -1668,7 +1672,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_la_comprobacion_cruzada_tira_si_el_cuerpo_incluye_la_respuesta_propia() {
+    fn revision_pares_la_comprobacion_cruzada_tira_si_el_cuerpo_incluye_la_respuesta_propia() {
         let marcas = |largo: usize| {
             insertar_marcas_intercaladas(&t(&"palabra ".repeat(largo / 8)), "t", INTERVALO_MARCA)
                 .1
@@ -1684,7 +1688,7 @@ mod pruebas {
     }
 
     #[test]
-    fn operacion_cada_cuerpo_excluye_la_respuesta_de_su_operador() {
+    fn revision_pares_cada_cuerpo_excluye_la_respuesta_de_su_investigador() {
         let pool = pool_cuerpos();
         let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
         let respuestas: Vec<RespuestaParaOperar> = pool
@@ -1697,23 +1701,23 @@ mod pruebas {
                 urls_citadas: vec![],
             })
             .collect();
-        let a = armar_cuerpos_por_operador(&respuestas, &pool, 7, &mut || "t".into()).unwrap();
+        let a = armar_cuerpos_por_investigador(&respuestas, &pool, 7, &mut || "t".into()).unwrap();
         assert_eq!(a.cuerpos.len(), pool.len());
         for k in &a.cuerpos {
             let mut incluidos = k.proveedores_incluidos.clone();
             incluidos.sort();
             let mut esperados: Vec<String> = pool
                 .iter()
-                .filter(|id| **id != k.operador_id)
+                .filter(|id| **id != k.investigador_id)
                 .map(|s| s.to_string())
                 .collect();
             esperados.sort();
-            assert_eq!(incluidos, esperados, "{}", k.operador_id);
+            assert_eq!(incluidos, esperados, "{}", k.investigador_id);
         }
     }
 
     #[test]
-    fn operacion_los_cuerpos_son_los_de_la_unity() {
+    fn revision_pares_los_cuerpos_son_los_de_la_unity() {
         let v = vector("Cuerpos");
         let pool = pool_cuerpos();
         let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
@@ -1721,10 +1725,11 @@ mod pruebas {
         for caso in lista(&v) {
             let respuestas = respuestas_de(&json_de(campo(caso, "entrada")), true);
             let mut n = 0;
-            let r = armar_cuerpos_por_operador(&respuestas, &pool, SEMILLA_CUERPOS, &mut || {
-                n += 1;
-                format!("tok{n}")
-            });
+            let r =
+                armar_cuerpos_por_investigador(&respuestas, &pool, SEMILLA_CUERPOS, &mut || {
+                    n += 1;
+                    format!("tok{n}")
+                });
             if let e @ Valor::Texto(_) = campo(caso, "error") {
                 assert_eq!(r.unwrap_err(), str_de(e));
                 continue;
@@ -1735,7 +1740,7 @@ mod pruebas {
                 .iter()
                 .map(|k| {
                     obj(vec![
-                        ("operadorId", vs(&k.operador_id)),
+                        ("investigadorId", vs(&k.investigador_id)),
                         ("cuerpo", vt(&k.cuerpo)),
                         (
                             "marcas",
@@ -1746,8 +1751,8 @@ mod pruebas {
                             Valor::Lista(k.proveedores_incluidos.iter().map(|m| vs(m)).collect()),
                         ),
                         (
-                            "respuestasParaOperador",
-                            etiquetadas(&k.respuestas_para_operador),
+                            "respuestasParaInvestigador",
+                            etiquetadas(&k.respuestas_para_investigador),
                         ),
                     ])
                 })
@@ -1775,14 +1780,14 @@ mod pruebas {
 
     /// PART-022, B5: la cantidad de respuestas la pone la ronda; ninguna plantilla dice "seis".
     #[test]
-    fn operacion_el_prompt_lleva_la_cantidad_de_respuestas_de_la_ronda() {
+    fn revision_pares_el_prompt_lleva_la_cantidad_de_respuestas_de_la_ronda() {
         let respuestas = respuestas_etiquetadas();
         let n = respuestas.len();
         let pregunta = Texto::from("¿Qué dice la evidencia sobre X?");
-        let sin_archivo = armar_prompt_operacion(&pregunta, &respuestas)
+        let sin_archivo = armar_prompt_revision_pares(&pregunta, &respuestas)
             .para_mostrar()
             .into_owned();
-        let (con_archivo, _) = armar_prompt_operacion_con_archivo(&pregunta, &respuestas);
+        let (con_archivo, _) = armar_prompt_revision_pares_con_archivo(&pregunta, &respuestas);
         let con_archivo = con_archivo.para_mostrar().into_owned();
         for t in [&sin_archivo, &con_archivo] {
             assert!(t.starts_with(&format!("Vas a leer {n} respuestas")));
@@ -1792,27 +1797,27 @@ mod pruebas {
 
     #[test]
     #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn operacion_los_prompts_de_operacion_son_los_de_la_unity() {
+    fn revision_pares_los_prompts_de_revision_pares_son_los_de_la_unity() {
         let v = vector("Prompts");
         let respuestas = respuestas_etiquetadas();
         assert!(!lista(&v).is_empty());
         for caso in lista(&v) {
             let pregunta = texto_de(campo(caso, "pregunta"));
             assert_eq!(
-                &armar_prompt_operacion(pregunta, &respuestas),
-                texto_de(campo(caso, "operacion"))
+                &armar_prompt_revision_pares(pregunta, &respuestas),
+                texto_de(campo(caso, "revision-pares"))
             );
-            let (prompt, archivo) = armar_prompt_operacion_con_archivo(pregunta, &respuestas);
-            assert_eq!(&prompt, texto_de(campo(caso, "operacionConArchivo")));
+            let (prompt, archivo) = armar_prompt_revision_pares_con_archivo(pregunta, &respuestas);
+            assert_eq!(&prompt, texto_de(campo(caso, "revisionParesConArchivo")));
             assert_eq!(&archivo, texto_de(campo(caso, "cuerpoArchivo")));
         }
     }
 
     #[test]
-    fn operacion_un_marcador_dentro_de_la_pregunta_queda_literal() {
+    fn revision_pares_un_marcador_dentro_de_la_pregunta_queda_literal() {
         let v = vector("Prompts");
         let pregunta = texto_de(campo(&lista(&v)[1], "pregunta"));
-        let prompt = armar_prompt_operacion(pregunta, &respuestas_etiquetadas());
+        let prompt = armar_prompt_revision_pares(pregunta, &respuestas_etiquetadas());
         assert!(prompt.para_mostrar().contains(&*pregunta.para_mostrar()));
     }
 
@@ -1831,15 +1836,15 @@ mod pruebas {
     // ESC-010 (T21): las diez cadenas sin las marcas, que pueden partirlas; después la igualdad
     // carácter por carácter, con \r\n y el espacio duro normalizados.
     #[test]
-    fn prompts_la_operacion_escrita_se_verifica_como_en_la_unity() {
+    fn prompts_la_revision_pares_escrita_se_verifica_como_en_la_unity() {
         let pregunta = t("¿La pregunta?");
         let respuestas = respuestas_etiquetadas();
         let (pegado, _) = insertar_marcas_intercaladas(
-            &armar_prompt_operacion(&pregunta, &respuestas),
+            &armar_prompt_revision_pares(&pregunta, &respuestas),
             "t",
             INTERVALO_MARCA,
         );
-        let (con_archivo, _) = armar_prompt_operacion_con_archivo(&pregunta, &respuestas);
+        let (con_archivo, _) = armar_prompt_revision_pares_con_archivo(&pregunta, &respuestas);
         assert_eq!(verificar_escritura(&pegado, &pegado), None);
         assert_eq!(verificar_escritura(&con_archivo, &con_archivo), None);
         let duro = reemplazar(&reemplazar(&pegado, "\n", "\r\n"), " ", "\u{A0}");

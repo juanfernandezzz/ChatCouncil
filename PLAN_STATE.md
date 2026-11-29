@@ -5,7 +5,7 @@ Created: 2026-11-10T05:22:26.876Z
 
 ## Current Part
 
-Next: plans/PART36_PLAN.ai.md
+Next: plans/PART38_PLAN.ai.md
 
 ## Parts
 
@@ -179,10 +179,20 @@ Next: plans/PART36_PLAN.ai.md
   - Outcome: README con la skill obligatoria en los siete; Muse se llama «Muse»; Muse como integrador guardado
   - Evidence: recorded
 
-- [ ] Part 36: plans/PART36_PLAN.ai.md
+- [x] Part 36: plans/PART36_PLAN.ai.md
   - Scenario: SCN-036
   - Outcome: La captura no se traba y cuenta mensajes; arreglos de la revisión de PART-032/033; capturas, ratón real y bytes de CC-2
   - Evidence: recorded
+
+- [x] Part 37: plans/PART37_PLAN.ai.md
+  - Scenario: SCN-037
+  - Outcome: Operador e investigador se distinguen en todo, incluidos el código y el registro; la etapa 3 se llama Revisión de pares; registro nuevo; partes del informe a elección; créditos plegables; arreglo de registrar_intentos; bytes de CC-2
+  - Evidence: recorded
+
+- [ ] Part 38: plans/PART38_PLAN.ai.md
+  - Scenario: SCN-038
+  - Outcome: La etapa 3 es una revisión de pares con búsqueda web, y cada hallazgo lleva el estado de lo que se comprobó
+  - Evidence: pending
 
 ## Notes
 

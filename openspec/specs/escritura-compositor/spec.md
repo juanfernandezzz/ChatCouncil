@@ -1,6 +1,6 @@
 # Escritura en el compositor y verificación del pegado
 
-Propósito: pegar pregunta, operación y prompts de rol en el compositor de cada proveedor sin enviar nunca, y verificar que lo escrito quedó igual a lo armado.
+Propósito: pegar pregunta, revisión de pares y prompts de rol en el compositor de cada proveedor sin enviar nunca, y verificar que lo escrito quedó igual a lo armado.
 
 > Extraído de ChatCouncil-Unity (ChatCouncil-main, commit 247f6db) el 2026-11-07. Rutas relativas a ese repo.
 
@@ -24,7 +24,7 @@ Propósito: pegar pregunta, operación y prompts de rol en el compositor de cada
 - Qué hace: en un textarea inserta el texto entero; en un contenteditable escribe por líneas o en tramos de 1.000 caracteres, con `execCommand`; si hay una píldora de skill no editable, escribe a continuación sin borrarla.
 - Condición y resultado observable: un texto de 92.000 caracteres queda entero en el compositor de Claude.
 - Fuente: pagina/src/pagina.ts:124-145
-- Prueba: manual — 1. Con la ruta «como texto», pegar una operación larga en Claude con un perfil de prueba. 2. Comprobar el mensaje de éxito y el largo del compositor.
+- Prueba: manual — 1. Con la ruta «como texto», pegar una revisión de pares larga en Claude con un perfil de prueba. 2. Comprobar el mensaje de éxito y el largo del compositor.
 - Plataforma: ambas
 
 ### ESC-004 · Espera a que el texto asiente y verifica
@@ -35,7 +35,7 @@ Propósito: pegar pregunta, operación y prompts de rol en el compositor de cada
 - Plataforma: ambas
 
 ### ESC-005 · Pegar la pregunta en todos a la vez
-- Qué hace: con pregunta escrita, muestra el aviso «Antes de pegar la pregunta» (salvo que se marcó «No volver a avisar en esta sesión»), pega en todos los operadores en paralelo con techo de 60 s cada uno, abre la ronda y registra un intento por proveedor.
+- Qué hace: con pregunta escrita, muestra el aviso «Antes de pegar la pregunta» (salvo que se marcó «No volver a avisar en esta sesión»), pega en todos los investigadores en paralelo con techo de 60 s cada uno, abre la ronda y registra un intento por proveedor.
 - Condición y resultado observable: mensaje «Pegada en los {ok} paneles. Revísala y envíala en cada uno.» o «Pegada en {ok} de {n}. Los que fallaron dicen qué hacer en su cabecera.»; sin pregunta, «Escribe la pregunta antes de pegarla.».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:28 ; unity/Assets/Interfaz/PantallaRonda.cs:637-690
 - Prueba: manual — 1. Abrir la app con un perfil de prueba. 2. Escribir una pregunta y tocar «Pegar la pregunta aquí». 3. Tocar «Pegar en los 7». 4. Comprobar el mensaje y el texto en cada compositor.
@@ -48,28 +48,28 @@ Propósito: pegar pregunta, operación y prompts de rol en el compositor de cada
 - Prueba: manual — 1. Pegar y enviar la pregunta en un panel. 2. Repegar en ese panel. 3. Comprobar el mensaje de chat ya enviado.
 - Plataforma: ambas
 
-### ESC-007 · Conversación nueva comprobada vacía antes de operación y roles
+### ESC-007 · Conversación nueva comprobada vacía antes de revisión de pares y roles
 - Qué hace: si el chat no está vacío, navega a la URL del proveedor y exige tres lecturas seguidas con chat sin mensajes y compositor vacío, cada 300 ms, con límite de 60 s.
 - Condición y resultado observable: si no queda vacía, no pega y el panel dice «la conversación nueva no quedó vacía: no se pega, porque el modelo leería su propia respuesta. Abre una conversación nueva a mano y vuelve a pegar».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:56 ; unity/Assets/Interfaz/PantallaRonda.cs:914-947 ; pagina/src/pagina.ts:223-230
-- Prueba: manual — 1. Llegar a la operación con un perfil de prueba. 2. Tocar «Pegar la operación aquí». 3. Comprobar que el panel navega a una conversación nueva antes de escribir.
+- Prueba: manual — 1. Llegar a la revisión de pares con un perfil de prueba. 2. Tocar «Pegar la revisión de pares aquí». 3. Comprobar que el panel navega a una conversación nueva antes de escribir.
 - Plataforma: ambas
 
-### ESC-008 · Aviso de operación una vez por ronda
-- Qué hace: la primera vez en la ronda muestra «Antes de pegar la operación» con la casilla «Pegarla como texto, sin archivo» y el botón «Entendido, pegar»; por defecto va con archivo.
+### ESC-008 · Aviso de revisión de pares una vez por ronda
+- Qué hace: la primera vez en la ronda muestra «Antes de pegar la revisión de pares» con la casilla «Pegarla como texto, sin archivo» y el botón «Entendido, pegar»; por defecto va con archivo.
 - Condición y resultado observable: en la segunda tanda de la misma ronda no vuelve a preguntar.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:829-849
-- Prueba: manual — 1. Pegar la operación en un panel y aceptar. 2. Pegar en otro. 3. Comprobar que no aparece el diálogo.
+- Prueba: manual — 1. Pegar la revisión de pares en un panel y aceptar. 2. Pegar en otro. 3. Comprobar que no aparece el diálogo.
 - Plataforma: ambas
 
-### ESC-009 · Operación de a un panel, al frente
-- Qué hace: pega la operación en un panel por vez, con ese panel visible, y resume al final.
-- Condición y resultado observable: mensajes «Pegando la operación: {i} de {n} ({nombre})…» y «Operación pegada en {ok} de {n}.» más « No se pegó en: …; cada uno dice qué pasó.» y « Comprueba que el archivo quedó adjunto, revísala y envíala.» o « Revísala y envíala.».
+### ESC-009 · Revisión de pares de a un panel, al frente
+- Qué hace: pega la revisión de pares en un panel por vez, con ese panel visible, y resume al final.
+- Condición y resultado observable: mensajes «Pegando la revisión de pares: {i} de {n} ({nombre})…» y «Revisión de pares pegada en {ok} de {n}.» más « No se pegó en: …; cada uno dice qué pasó.» y « Comprueba que el archivo quedó adjunto, revísala y envíala.» o « Revísala y envíala.».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:852-877
-- Prueba: manual — 1. Con un perfil de prueba tocar «Pegar la operación en los paneles». 2. Comprobar que cada panel pasa al frente en su turno y el resumen final.
+- Prueba: manual — 1. Con un perfil de prueba tocar «Pegar la revisión de pares en los paneles». 2. Comprobar que cada panel pasa al frente en su turno y el resumen final.
 - Plataforma: ambas
 
-### ESC-010 · Verificación de la operación escrita
+### ESC-010 · Verificación de la revisión de pares escrita
 - Qué hace: lee de vuelta el compositor; exige las diez cadenas del prompt (CONVERGENCIA, DIVERGENCIA, TENSION, SINGULARIDAD, AUSENCIA, LIMITACION:CORPUS, LIMITACION:AMBIGUEDAD, LIMITACION:TAREA, LIMITACION:OTRA, LA PREGUNTA ORIGINAL FUE:) buscadas sin las marcas, y luego igualdad carácter por carácter con `\r\n` y espacio duro normalizados.
 - Condición y resultado observable: errores «prompt incompleto: faltan …» o «el compositor no es igual al prompt: {x} de {y} líneas, {a} de {b} caracteres».
 - Fuente: motor/Runtime/Cuerpos.cs:172-211 ; unity/Assets/Interfaz/PantallaRonda.cs:953-967
@@ -85,14 +85,14 @@ Propósito: pegar pregunta, operación y prompts de rol en el compositor de cada
 
 ### ESC-012 · Adjunto después del texto
 - Qué hace: con archivo, primero escribe y verifica el texto; luego guarda el archivo (UTF-8 sin BOM) y lo adjunta. Si el adjunto falla, el error dice dónde quedó.
-- Condición y resultado observable: mensaje «el texto quedó pegado pero el archivo no se adjuntó ({error}). Está en {ruta}: adjúntalo a mano o pega la operación como texto».
+- Condición y resultado observable: mensaje «el texto quedó pegado pero el archivo no se adjuntó ({error}). Está en {ruta}: adjúntalo a mano o pega la revisión de pares como texto».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:968-981 ; unity/Assets/Interfaz/PantallaRonda.cs:902-903
-- Prueba: manual — 1. Con un perfil de prueba pegar la operación con archivo. 2. Comprobar que el archivo existe en `operaciones/` de la carpeta de datos y aparece adjunto.
+- Prueba: manual — 1. Con un perfil de prueba pegar la revisión de pares con archivo. 2. Comprobar que el archivo existe en `revisiones-pares/` de la carpeta de datos y aparece adjunto.
 - Plataforma: ambas
 
 ### ESC-013 · Lo pegado queda registrado al verificarse
-- Qué hace: solo una operación verificada se marca pegada en la Puerta.
-- Condición y resultado observable: tras un pegado fallido, el paso sigue en «Pegar la operación en los paneles» para ese operador.
+- Qué hace: solo una revisión de pares verificada se marca pegada en la Puerta.
+- Condición y resultado observable: tras un pegado fallido, el paso sigue en «Pegar la revisión de pares en los paneles» para ese investigador.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:904-906 ; motor/Runtime/Puerta.cs:594
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:142 (UnaRondaEnteraDejaLosMismosHechosQueElTypeScript)
 - Plataforma: ambas

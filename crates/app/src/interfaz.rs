@@ -12,7 +12,7 @@ use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
 use nucleo::dominio::{estado_de_sesion, nombre_proveedor};
-use nucleo::puerta::{self, Lectura, Operacion, Paso, Situacion};
+use nucleo::puerta::{self, Lectura, Paso, RevisionPares, Situacion};
 use nucleo::ronda::{self, RolesElegidos};
 use nucleo::texto::Texto;
 use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::actualizador;
 use crate::hilo::HiloNucleo;
-use crate::ventana::{Anterior, Cuenta, Fila, Marca, Renglon, Ventana};
+use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Marca, Renglon, Ventana};
 
 /// IFZ-016: los crates enlazados y su licencia, de `cargo tree -p app -e normal`.
 const LICENCIAS: &str = include_str!("licencias.txt");
@@ -29,9 +29,9 @@ pub struct Opciones {
     pub datos: PathBuf,
     /// -pruebainterfaz: cada proveedor abre chatgpt.html o popup.html de cc-prueba.test.
     pub prueba: bool,
-    /// -paginasdeprueba: los operadores abren las siete páginas locales.
+    /// -paginasdeprueba: los investigadores abren las siete páginas locales.
     pub paginas_de_prueba: bool,
-    /// -pruebaronda: cada operador abre ronda.html?p={id} con la spec de la prueba (PruebaRonda.cs).
+    /// -pruebaronda: cada investigador abre ronda.html?p={id} con la spec de la prueba (PruebaRonda.cs).
     pub prueba_ronda: bool,
     /// ARR-008: busca version.txt del Release al abrir. Falso en toda prueba y con -datos (ARR-007).
     pub actualizar: bool,
@@ -107,7 +107,7 @@ type Accion = Box<dyn FnOnce(&Rc<Interfaz>, String, bool)>;
 /// piden a la Puerta cada vez (C2).
 pub struct Ronda {
     pub nucleo: HiloNucleo,
-    pub operadores: Vec<String>,
+    pub investigadores: Vec<String>,
     pub funciones: Vec<(String, &'static str)>,
     roles: RolesElegidos,
     paneles: RefCell<HashMap<String, Rc<Panel>>>,
@@ -125,17 +125,17 @@ pub struct Ronda {
     roles_mostrados: RefCell<Vec<String>>,
     /// En la segunda parte (integración en adelante) las páginas de los investigadores se cierran.
     investigadores_cerrados: Cell<bool>,
-    /// En la operación y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz, que los intentó.
-    falla_operacion: RefCell<HashMap<String, String>>,
+    /// En la revisión de pares y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz, que los intentó.
+    falla_revision_pares: RefCell<HashMap<String, String>>,
     falla_rol: RefCell<HashMap<String, String>>,
     pub(crate) falla_al_abrir: RefCell<HashMap<String, String>>,
-    /// ESC-008: la ronda que ya vio el aviso de la operación y la vía que se eligió en él.
-    aviso_operacion: RefCell<Option<String>>,
-    operacion_por_texto: Cell<bool>,
-    /// La ronda que se mostró la última vez: al cambiar se olvidan los fallos y las operaciones de la anterior.
+    /// ESC-008: la ronda que ya vio el aviso de la revisión de pares y la vía que se eligió en él.
+    aviso_revision_pares: RefCell<Option<String>>,
+    revision_pares_por_texto: Cell<bool>,
+    /// La ronda que se mostró la última vez: al cambiar se olvidan los fallos y las revisiones de pares de la anterior.
     ronda_vista: RefCell<Option<String>>,
-    /// Lo pegado en cada operador en esta ronda (PantallaRonda.operaciones).
-    pub operaciones: RefCell<HashMap<String, Operacion>>,
+    /// Lo pegado en cada investigador en esta ronda (PantallaRonda.revisiones_pares).
+    pub revisiones_pares: RefCell<HashMap<String, RevisionPares>>,
     /// ESC-016: lo que quedó escrito en cada compositor, tal como se escribió (no el prompt registrado).
     pegados: RefCell<HashMap<String, Texto>>,
     /// INV-ESC-001: los paneles en que «Enviar a todos» ya pulsó, comprobado o no; un pegado nuevo los quita.
@@ -180,7 +180,7 @@ impl Ronda {
         let mut v = if self.investigadores_cerrados.get() {
             Vec::new()
         } else {
-            self.operadores.clone()
+            self.investigadores.clone()
         };
         for id in self.roles_de_la_ronda() {
             if mostrados.contains(&id) && !v.contains(&id) {
@@ -207,9 +207,9 @@ impl Ronda {
         self.falla_envio.borrow_mut().remove(id);
     }
 
-    /// Los paneles cuyo pegado falló en la operación o en los roles.
+    /// Los paneles cuyo pegado falló en la revisión de pares o en los roles.
     fn con_falla(&self) -> HashSet<String> {
-        let mut v: HashSet<String> = self.falla_operacion.borrow().keys().cloned().collect();
+        let mut v: HashSet<String> = self.falla_revision_pares.borrow().keys().cloned().collect();
         v.extend(self.falla_rol.borrow().keys().cloned());
         v
     }
@@ -233,12 +233,16 @@ impl Ronda {
                 accion: Some(PEGAR_PROMPT_AQUI),
             });
         }
-        if etapa == "operacion" && self.operadores.iter().any(|o| o == id) {
-            return self.falla_operacion.borrow().get(id).map(|f| Situacion {
-                problema: Some(format!("La operación no se pegó: {f}.")),
-                corto: Some("No se pegó la operación: pégala otra vez desde «Más…»."),
-                accion: Some(PEGAR_OPERACION_AQUI),
-            });
+        if etapa == "revision-pares" && self.investigadores.iter().any(|o| o == id) {
+            return self
+                .falla_revision_pares
+                .borrow()
+                .get(id)
+                .map(|f| Situacion {
+                    problema: Some(format!("La revisión de pares no se pegó: {f}.")),
+                    corto: Some("No se pegó la revisión de pares: pégala otra vez desde «Más…»."),
+                    accion: Some(PEGAR_REVISION_PARES_AQUI),
+                });
         }
         None
     }
@@ -254,9 +258,9 @@ impl Ronda {
                 .is_some_and(|e| terminado(e) || *e == "con-problema")
     }
 
-    /// Operadores y roles, sin repetir: las filas de la lista.
+    /// Investigadores y roles, sin repetir: las filas de la lista.
     pub fn ids(&self) -> Vec<String> {
-        let mut v = self.operadores.clone();
+        let mut v = self.investigadores.clone();
         for (id, _) in &self.funciones {
             if !v.contains(id) {
                 v.push(id.clone());
@@ -296,8 +300,10 @@ pub struct Interfaz {
     tamano: Cell<(f64, f64)>,
     /// Los renglones del menú abierto y la acción de cada uno (D6, D7).
     pub menu: Rc<VecModel<Renglon>>,
+    /// PART-037 (C2): las casillas del diálogo de las partes del informe.
+    pub casillas: Rc<VecModel<CasillaDialogo>>,
     acciones_menu: RefCell<Vec<Option<AccionMenu>>>,
-    /// -pruebaronda: los operadores cuya conversación «nueva» llega con un mensaje (ronda.html?sucio=1).
+    /// -pruebaronda: los investigadores cuya conversación «nueva» llega con un mensaje (ronda.html?sucio=1).
     pub sucios: RefCell<HashSet<String>>,
     /// INF-013: en -pruebaronda la carpeta no se abre en el explorador: se anota aquí.
     pub carpeta_abierta: RefCell<Option<PathBuf>>,
@@ -309,10 +315,10 @@ type AccionMenu = Rc<dyn Fn(&Rc<Interfaz>)>;
 type RenglonMenu = (String, String, Option<String>, AccionMenu);
 type AccionFutura = std::pin::Pin<Box<dyn std::future::Future<Output = ()>>>;
 
-/// Las acciones de un panel en la operación y en los roles (PantallaRonda.cs:51-54).
-use puerta::{PEGAR_OPERACION_AQUI, PEGAR_PROMPT_AQUI};
-pub const PEGAR_OPERACION_TEXTO: &str = "Pegar la operación aquí como texto";
-pub const USAR_ANTERIOR: &str = "Usar su operación anterior";
+/// Las acciones de un panel en la revisión de pares y en los roles (PantallaRonda.cs:51-54).
+use puerta::{PEGAR_PROMPT_AQUI, PEGAR_REVISION_PARES_AQUI};
+pub const PEGAR_REVISION_PARES_TEXTO: &str = "Pegar la revisión de pares aquí como texto";
+pub const USAR_ANTERIOR: &str = "Usar su revisión de pares anterior";
 /// ESC-007: tres lecturas seguidas vacías, cada 300 ms, con un límite de 60 s.
 const ESPERA_CHAT_NUEVO: Duration = Duration::from_secs(60);
 pub const NO_QUEDO_VACIA: &str = "la conversación nueva no quedó vacía: no se pega, porque el modelo leería su propia respuesta. Abre una conversación nueva a mano y vuelve a pegar";
@@ -499,18 +505,6 @@ pub fn texto_de_licencias() -> String {
     t
 }
 
-/// ADR-0006: sin -datos, al arrancar se copian las conversaciones de la Unity, solo leyendo su carpeta.
-pub fn importar_de_la_unity(local_app_data: &Path, datos: &Path) -> std::io::Result<usize> {
-    let Some(appdata) = local_app_data.parent() else {
-        return Ok(0);
-    };
-    let origen = appdata
-        .join("LocalLow")
-        .join("ChatCouncil")
-        .join("ChatCouncil-Unity");
-    nucleo::importar::importar(&origen, datos)
-}
-
 impl Interfaz {
     pub fn armar(o: Opciones) -> Result<Rc<Interfaz>, String> {
         let apariencia =
@@ -564,6 +558,7 @@ impl Interfaz {
             vueltas: RefCell::default(),
             navegador: RefCell::default(),
             menu: Rc::new(VecModel::default()),
+            casillas: Rc::new(VecModel::default()),
             acciones_menu: RefCell::default(),
             sucios: RefCell::default(),
             carpeta_abierta: RefCell::default(),
@@ -707,6 +702,8 @@ impl Interfaz {
         al!(on_mover, |x, paso: i32| x.mover(paso));
         al!(on_dialogo_aceptar, |x| x.aceptar_dialogo());
         al!(on_dialogo_cancelar, |x| x.cerrar_capa());
+        al!(on_dialogo_casilla_cambio, |x, i: i32, v: bool| x
+            .casilla_cambio(i, v));
         al!(on_cuenta_area_cambio, |x| x.ubicar_cuenta());
         al!(on_abrir_menu, |x, cual: SharedString| x.abrir_menu(&cual));
         al!(on_menu_item, |x, i: i32| x.menu_item(i));
@@ -1171,8 +1168,8 @@ impl Interfaz {
             .unwrap_or_else(|| self.conocidos.clone());
         let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &refs(&self.solo_panel));
         let pool = ronda::pool_de_investigadores(&c, &roles);
-        // La pregunta va solo a los operadores cargados, nunca a los roles (historia 26).
-        let operadores: Vec<String> = pool
+        // La pregunta va solo a los investigadores cargados, nunca a los roles (historia 26).
+        let investigadores: Vec<String> = pool
             .iter()
             .filter(|id| activos.contains(id))
             .cloned()
@@ -1181,8 +1178,8 @@ impl Interfaz {
         let nucleo = HiloNucleo::con_consejo(self.datos.clone(), activos, roles.clone(), pool);
         let r = Rc::new(Ronda {
             nucleo,
-            visible: RefCell::new(operadores.first().cloned()),
-            operadores,
+            visible: RefCell::new(investigadores.first().cloned()),
+            investigadores,
             funciones,
             roles,
             paneles: RefCell::default(),
@@ -1193,21 +1190,21 @@ impl Interfaz {
             caidas_vistas: RefCell::default(),
             roles_mostrados: RefCell::default(),
             investigadores_cerrados: Cell::new(false),
-            falla_operacion: RefCell::default(),
+            falla_revision_pares: RefCell::default(),
             falla_rol: RefCell::default(),
             falla_al_abrir: RefCell::default(),
             pegados: RefCell::default(),
             pulsados: RefCell::default(),
             falla_envio: RefCell::default(),
-            aviso_operacion: RefCell::default(),
-            operacion_por_texto: Cell::new(false),
+            aviso_revision_pares: RefCell::default(),
+            revision_pares_por_texto: Cell::new(false),
             ronda_vista: RefCell::default(),
-            operaciones: RefCell::default(),
+            revisiones_pares: RefCell::default(),
             etapa: Cell::new("pregunta"),
             vista: RefCell::default(),
         });
         let mut filas: Vec<Fila> = r
-            .operadores
+            .investigadores
             .iter()
             .map(|id| Fila {
                 id: texto(id),
@@ -1230,8 +1227,10 @@ impl Interfaz {
             actual: false,
         }));
         self.filas.set_vec(filas);
-        self.ui
-            .set_titulo_investigadores(texto(&format!("Investigación ({})", r.operadores.len())));
+        self.ui.set_titulo_investigadores(texto(&format!(
+            "Investigación ({})",
+            r.investigadores.len()
+        )));
         self.ui.set_roles_visibles(false);
         *self.ronda.borrow_mut() = Some(r);
         self.refrescar();
@@ -1364,7 +1363,7 @@ impl Interfaz {
                 .iter()
                 .map(|(id, generando, fin)| {
                     let e = p.estado_de_panel(id, *generando, fin.as_deref())?;
-                    // En la operación y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz.
+                    // En la revisión de pares y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz.
                     Ok(if e == "por-pegar" && fallidos.contains(id) {
                         "con-problema"
                     } else {
@@ -1414,8 +1413,8 @@ impl Interfaz {
                     let Some(x) = yo.upgrade() else { return };
                     if *r.ronda_vista.borrow() != ronda_actual {
                         *r.ronda_vista.borrow_mut() = ronda_actual.clone();
-                        r.operaciones.borrow_mut().clear();
-                        r.falla_operacion.borrow_mut().clear();
+                        r.revisiones_pares.borrow_mut().clear();
+                        r.falla_revision_pares.borrow_mut().clear();
                         r.falla_rol.borrow_mut().clear();
                         r.pegados.borrow_mut().clear();
                         r.pulsados.borrow_mut().clear();
@@ -1466,7 +1465,7 @@ impl Interfaz {
         });
     }
 
-    /// Abre una página por operador, apiladas en el área de la página.
+    /// Abre una página por investigador, apiladas en el área de la página.
     /// `sondeo`: al reabrir tras la caída del navegador el sondeo de la ronda ya corre; no se arma otro.
     fn abrir_paneles(&self, sondeo: bool) {
         let Some(r) = self.ronda.borrow().clone() else {
@@ -1609,12 +1608,14 @@ impl Interfaz {
                 Err(e) => x.resultado(&e, true),
                 Ok(paso) => match paso.accion {
                     "pegar-pregunta" => x.clone().pegar_pregunta().await,
-                    "capturar" if paso.etapa == "investigacion" || paso.etapa == "operacion" => {
+                    "capturar"
+                        if paso.etapa == "investigacion" || paso.etapa == "revision-pares" =>
+                    {
                         match x.estados(&r).await {
                             Ok(e) => {
                                 let terminados = e
                                     .into_iter()
-                                    .filter(|(id, e)| r.operadores.contains(id) && terminado(e))
+                                    .filter(|(id, e)| r.investigadores.contains(id) && terminado(e))
                                     .map(|(id, _)| id)
                                     .collect();
                                 x.capturar(terminados).await;
@@ -1626,20 +1627,20 @@ impl Interfaz {
                         x.ocupar(&r, false);
                         x.dialogo_declarar();
                     }
-                    "pegar-operacion" => match x.estados(&r).await {
+                    "pegar-revision-pares" => match x.estados(&r).await {
                         Ok(e) => {
                             let fallidos = r.con_falla();
                             let ids = e
                                 .into_iter()
                                 .filter(|(id, e)| {
-                                    r.operadores.contains(id)
+                                    r.investigadores.contains(id)
                                         && (*e == "por-pegar"
                                             || *e == "con-problema"
                                             || fallidos.contains(id))
                                 })
                                 .map(|(id, _)| id)
                                 .collect();
-                            x.clone().con_aviso_de_operacion(&r, ids, None).await;
+                            x.clone().con_aviso_de_revision_pares(&r, ids, None).await;
                         }
                         Err(e) => x.resultado(&e, true),
                     },
@@ -1730,8 +1731,10 @@ impl Interfaz {
                 } else {
                     x.capturar(ids).await;
                 }
-            } else if accion == PEGAR_OPERACION_AQUI {
-                x.clone().con_aviso_de_operacion(&r, vec![id], None).await;
+            } else if accion == PEGAR_REVISION_PARES_AQUI {
+                x.clone()
+                    .con_aviso_de_revision_pares(&r, vec![id], None)
+                    .await;
             } else if accion == PEGAR_PROMPT_AQUI {
                 x.pegar_rol(&r, r.etapa.get()).await;
             }
@@ -1740,7 +1743,7 @@ impl Interfaz {
         });
     }
 
-    /// ESC-005: pegar en los operadores, después del aviso de capacidades, que se puede omitir en esta sesión.
+    /// ESC-005: pegar en los investigadores, después del aviso de capacidades, que se puede omitir en esta sesión.
     async fn pegar_pregunta(self: Rc<Self>) {
         let Some(r) = self.ronda.borrow().clone() else {
             return;
@@ -1763,7 +1766,7 @@ impl Interfaz {
                 x.refrescar();
             });
         };
-        let n = r.operadores.len();
+        let n = r.investigadores.len();
         self.abrir_dialogo(
             "Antes de pegar la pregunta",
             &format!("En cada panel, activa a mano la búsqueda web o la investigación profunda del proveedor. En investigación profunda el aviso de terminado es una estimación: captura cuando veas el informe completo. La app pega la pregunta en los {n} paneles; la revisas y la envías con «Enviar a todos» o a mano en cada uno."),
@@ -1798,7 +1801,7 @@ impl Interfaz {
         self.refrescar();
         let t = Texto::from(pregunta.as_str());
         let tareas: Vec<_> = r
-            .operadores
+            .investigadores
             .iter()
             .map(|id| {
                 let (x, r, id, t) = (self.clone(), r.clone(), id.clone(), t.clone());
@@ -1809,7 +1812,7 @@ impl Interfaz {
             })
             .collect();
         let mut resultados: Vec<(String, Option<String>)> = Vec::new();
-        for (tarea, id) in tareas.into_iter().zip(&r.operadores) {
+        for (tarea, id) in tareas.into_iter().zip(&r.investigadores) {
             resultados.push(match tarea {
                 Ok(t) => t.await,
                 Err(e) => (id.clone(), Some(e.to_string())),
@@ -1821,13 +1824,14 @@ impl Interfaz {
         let pegado = t.clone();
         let hecho = r
             .nucleo
-            .pedir(move |p| -> std::io::Result<Vec<(String, String)>> {
+            .pedir(move |p| -> std::io::Result<ronda::SinAnotar> {
                 p.abrir_ronda(pregunta.as_str())?;
                 let v: Vec<(&str, bool, Option<&str>)> = registro
                     .iter()
                     .map(|(id, e)| (id.as_str(), e.is_none(), e.as_deref()))
                     .collect();
-                p.registrar_intentos(&v)?;
+                // PART-037 (D1): si los intentos no se anotan, la ronda ya está abierta: se dice y se sigue.
+                let intentos = p.registrar_intentos(&v).err().map(|e| e.to_string());
                 // PART-032: lo que se pegó, por panel, junto a los intentos. PART-036 (A5): si el registro no
                 // anota alguno, la ronda ya está abierta: se devuelve cuáles, no se corta.
                 let pegados: Vec<&str> = registro
@@ -1835,32 +1839,14 @@ impl Interfaz {
                     .filter(|(_, e)| e.is_none())
                     .map(|(id, _)| id.as_str())
                     .collect();
-                Ok(p.registrar_pegados_de_la_pregunta(&pegados, &pegado))
+                Ok((
+                    intentos,
+                    p.registrar_pegados_de_la_pregunta(&pegados, &pegado),
+                ))
             })
             .await
             .and_then(|x| x.map_err(|e| e.to_string()));
-        let (mut dicho, mut problema) = match &hecho {
-            Err(e) => (ronda::ronda_no_abierta(e), true),
-            Ok(_) if ok == n => (
-                format!(
-                    "Pegada en los {ok} paneles. Revísala y envíala con «Enviar a todos» o a mano."
-                ),
-                false,
-            ),
-            Ok(_) => (
-                format!("Pegada en {ok} de {n}. Los que fallaron dicen qué hacer en su cabecera."),
-                true,
-            ),
-        };
-        if let Some(s) = hecho
-            .as_ref()
-            .ok()
-            .and_then(|f| ronda::pegado_sin_anotar(f))
-        {
-            dicho.push(' ');
-            dicho.push_str(&s);
-            problema = true;
-        }
+        let (dicho, problema) = ronda::cierre_del_pegado(&hecho, ok, n);
         self.resultado(&dicho, problema);
         self.refrescar();
     }
@@ -2221,16 +2207,28 @@ impl Interfaz {
                 self.resultado(&t, problema || !avisos_dichos.is_empty());
             }
         }
+        // PART-037 (C2): la primera vez que todos los investigadores quedan capturados sin error, y la ronda
+        // todavía no tiene su elección de partes, se pregunta qué partes conservar en el informe.
+        if ids.iter().any(|i| r.investigadores.contains(i)) {
+            let pendiente = r
+                .nucleo
+                .pedir(|p| p.investigacion_capturada_sin_partes())
+                .await;
+            if let (Ok(Ok(true)), Some(x)) = (pendiente, self.yo().upgrade()) {
+                self.refrescar();
+                x.dialogo_partes(&r, false).await;
+            }
+        }
         self.refrescar();
     }
 
-    /// «Capturar lo que ya está en los paneles»: todos los operadores, aunque no se haya pegado nada.
+    /// «Capturar lo que ya está en los paneles»: todos los investigadores, aunque no se haya pegado nada.
     /// La entrada del menú «Ronda…» llega con PART-016.
     pub async fn capturar_todo(&self) {
         let Some(r) = self.tomar() else {
             return;
         };
-        self.capturar(r.operadores.clone()).await;
+        self.capturar(r.investigadores.clone()).await;
         self.ocupar(&r, false);
         self.refrescar();
     }
@@ -2327,12 +2325,12 @@ impl Interfaz {
         });
     }
 
-    // ---------------------------------------------------------------- operación (ESC-007 a ESC-009)
+    // ---------------------------------------------------------------- revisión de pares (ESC-007 a ESC-009)
 
-    /// ESC-008: el aviso antes de pegar la operación, una vez por ronda; en él se elige la vía de la ronda
+    /// ESC-008: el aviso antes de pegar la revisión de pares, una vez por ronda; en él se elige la vía de la ronda
     /// (archivo, la predeterminada, o texto). `por_texto` fuerza la vía de un solo panel. Quien llama tiene la
     /// acción tomada; si se abre el aviso, la suelta y «Entendido, pegar» la vuelve a tomar.
-    async fn con_aviso_de_operacion(
+    async fn con_aviso_de_revision_pares(
         self: Rc<Self>,
         r: &Rc<Ronda>,
         ids: Vec<String>,
@@ -2342,58 +2340,58 @@ impl Interfaz {
             return;
         }
         let ronda = r.ronda_vista.borrow().clone();
-        if ronda.is_some() && *r.aviso_operacion.borrow() == ronda {
-            let t = por_texto.unwrap_or(r.operacion_por_texto.get());
-            return self.pegar_operaciones(r, ids, t).await;
+        if ronda.is_some() && *r.aviso_revision_pares.borrow() == ronda {
+            let t = por_texto.unwrap_or(r.revision_pares_por_texto.get());
+            return self.pegar_revisiones_pares(r, ids, t).await;
         }
         self.ocupar(r, false);
         let r = r.clone();
         self.abrir_dialogo(
-            "Antes de pegar la operación",
-            "La app abre una conversación nueva en cada panel (si siguiera el hilo anterior, el operador leería su propia respuesta y la evaluación dejaría de ser ciega), comprueba que quede vacía, pega solo el prompt y adjunta el archivo de ese proveedor. Antes de enviar, activa en cada panel el razonamiento si el proveedor lo tiene, sin búsqueda web: la operación compara las respuestas del archivo. Revisa que el archivo quedó adjunto; después envía con «Enviar a todos» o a mano en cada panel.",
+            "Antes de pegar la revisión de pares",
+            "La app abre una conversación nueva en cada panel (si siguiera el hilo anterior, el investigador leería su propia respuesta y la evaluación dejaría de ser ciega), comprueba que quede vacía, pega solo el prompt y adjunta el archivo de ese proveedor. Antes de enviar, activa en cada panel el razonamiento si el proveedor lo tiene, sin búsqueda web: la revisión de pares compara las respuestas del archivo. Revisa que el archivo quedó adjunto; después envía con «Enviar a todos» o a mano en cada panel.",
             false,
             Some("Pegarla como texto, sin archivo"),
             "Entendido, pegar",
             Box::new(move |x, _, marcada| {
-                *r.aviso_operacion.borrow_mut() = ronda;
-                r.operacion_por_texto.set(marcada);
+                *r.aviso_revision_pares.borrow_mut() = ronda;
+                r.revision_pares_por_texto.set(marcada);
                 let t = por_texto.unwrap_or(marcada);
-                x.en_accion(move |x, r| async move { x.pegar_operaciones(&r, ids, t).await });
+                x.en_accion(move |x, r| async move { x.pegar_revisiones_pares(&r, ids, t).await });
             }),
         );
     }
 
     /// De a un panel por vez y con ese panel al frente (la única forma medida con textos largos).
-    async fn pegar_operaciones(&self, r: &Rc<Ronda>, ids: Vec<String>, por_texto: bool) {
+    async fn pegar_revisiones_pares(&self, r: &Rc<Ronda>, ids: Vec<String>, por_texto: bool) {
         let n = ids.len();
         let mut ok = 0;
         for (i, id) in ids.iter().enumerate() {
             self.resultado(
                 &format!(
-                    "Pegando la operación: {} de {n} ({})…",
+                    "Pegando la revisión de pares: {} de {n} ({})…",
                     i + 1,
                     nombre_proveedor(id)
                 ),
                 false,
             );
             self.seleccionar(id);
-            match self.pegar_operacion(r, id, por_texto, false).await {
+            match self.pegar_revision_pares(r, id, por_texto, false).await {
                 None => {
-                    r.falla_operacion.borrow_mut().remove(id);
+                    r.falla_revision_pares.borrow_mut().remove(id);
                     ok += 1;
                 }
                 Some(e) => {
-                    r.falla_operacion.borrow_mut().insert(id.clone(), e);
+                    r.falla_revision_pares.borrow_mut().insert(id.clone(), e);
                 }
             }
             self.refrescar();
         }
         let fallaron: Vec<String> = ids
             .iter()
-            .filter(|id| r.falla_operacion.borrow().contains_key(*id))
+            .filter(|id| r.falla_revision_pares.borrow().contains_key(*id))
             .map(|id| nombre_proveedor(id))
             .collect();
-        let mut t = format!("Operación pegada en {ok} de {n}.");
+        let mut t = format!("Revisión de pares pegada en {ok} de {n}.");
         if !fallaron.is_empty() {
             t.push_str(&format!(
                 " No se pegó en: {}; cada uno dice qué pasó.",
@@ -2410,9 +2408,9 @@ impl Interfaz {
         self.resultado(&t, !fallaron.is_empty());
     }
 
-    /// ESC-007 y ESC-009: la conversación nueva comprobada vacía, la operación por la vía elegida, lo escrito
+    /// ESC-007 y ESC-009: la conversación nueva comprobada vacía, la revisión de pares por la vía elegida, lo escrito
     /// verificado contra lo armado y, con archivo, el adjunto. El error, o None si quedó pegada.
-    async fn pegar_operacion(
+    async fn pegar_revision_pares(
         &self,
         r: &Rc<Ronda>,
         id: &str,
@@ -2427,10 +2425,10 @@ impl Interfaz {
         if !vacia && let Some(e) = self.abrir_chat_nuevo(r, id).await {
             return Some(e);
         }
-        let operador = id.to_string();
+        let investigador = id.to_string();
         let op = match r
             .nucleo
-            .pedir(move |p| p.armar_operacion(&operador, !por_texto))
+            .pedir(move |p| p.armar_revision_pares(&investigador, !por_texto))
             .await
             .and_then(|x| x.map_err(|e| e.to_string()))
         {
@@ -2441,7 +2439,7 @@ impl Interfaz {
             .nombre_archivo
             .as_ref()
             .filter(|_| !por_texto)
-            .map(|n| self.datos.join("operaciones").join(n));
+            .map(|n| self.datos.join("revisiones-pares").join(n));
         let cuerpo = op.cuerpo_archivo.as_ref().filter(|_| !por_texto);
         if let Some(e) = self
             .escribir_y_adjuntar(
@@ -2451,7 +2449,7 @@ impl Interfaz {
                 true,
                 cuerpo,
                 ruta.as_deref(),
-                " o pega la operación como texto",
+                " o pega la revisión de pares como texto",
                 repetir,
             )
             .await
@@ -2459,17 +2457,21 @@ impl Interfaz {
             return Some(e);
         }
         let pegada = op.clone();
-        if let Err(e) = r.nucleo.pedir(move |p| p.operacion_pegada(&pegada)).await {
+        if let Err(e) = r
+            .nucleo
+            .pedir(move |p| p.revision_pares_pegada(&pegada))
+            .await
+        {
             return Some(e);
         }
-        // PART-026 (4.3): las marcas quedan junto al archivo para el control de lectura del operador
-        // (lo usa medicion_e9; la captura en vivo aún no lo tiene). Un fallo aquí no es de la operación,
+        // PART-026 (4.3): las marcas quedan junto al archivo para el control de lectura del investigador
+        // (lo usa medicion_e9; la captura en vivo aún no lo tiene). Un fallo aquí no es de la revisión de pares,
         // que ya quedó pegada y registrada: reintentar pegaría dos veces. Sin .marcas la lectura sigue
         // siendo «sin-marcas-registradas», que es lo honesto.
         if let Some(ruta) = ruta.as_deref() {
-            let _ = nucleo::operacion::guardar_marcas(ruta, &op.marcas);
+            let _ = nucleo::revision_pares::guardar_marcas(ruta, &op.marcas);
         }
-        r.operaciones.borrow_mut().insert(id.into(), op);
+        r.revisiones_pares.borrow_mut().insert(id.into(), op);
         None
     }
 
@@ -2506,7 +2508,7 @@ impl Interfaz {
         }
     }
 
-    /// ESC-009 y ESC-012: el texto en el compositor, verificado contra lo armado (la operación con sus diez
+    /// ESC-009 y ESC-012: el texto en el compositor, verificado contra lo armado (la revisión de pares con sus diez
     /// cadenas; los roles, por igualdad); con cuerpo, el archivo escrito en `ruta` y adjunto después.
     #[allow(clippy::too_many_arguments)]
     async fn escribir_y_adjuntar(
@@ -2514,7 +2516,7 @@ impl Interfaz {
         r: &Rc<Ronda>,
         id: &str,
         texto_: &Texto,
-        es_operacion: bool,
+        es_revision_pares: bool,
         cuerpo: Option<&Texto>,
         ruta: Option<&Path>,
         otra_via: &str,
@@ -2525,7 +2527,7 @@ impl Interfaz {
         };
         let spec = self.spec_de(id);
         if let Err(e) = p
-            .escribir(&spec, texto_, paneles::ESPERA_ESCRIBIR_OPERACION)
+            .escribir(&spec, texto_, paneles::ESPERA_ESCRIBIR_REVISION_PARES)
             .await
         {
             return Some(e);
@@ -2534,10 +2536,10 @@ impl Interfaz {
             Ok(t) => t.unwrap_or_default(),
             Err(e) => return Some(e),
         };
-        let error = if es_operacion {
-            nucleo::operacion::verificar_escritura(texto_, &leido)
+        let error = if es_revision_pares {
+            nucleo::revision_pares::verificar_escritura(texto_, &leido)
         } else {
-            nucleo::operacion::verificar_igualdad(texto_, &leido)
+            nucleo::revision_pares::verificar_igualdad(texto_, &leido)
         };
         if error.is_some() {
             return error;
@@ -2590,11 +2592,11 @@ impl Interfaz {
             .map(|e| format!("el texto quedó pegado pero no se pudo registrar: {e}"))
     }
 
-    /// OPE-016: el operador que lee exactamente lo mismo reutiliza su operación anterior.
-    async fn usar_operacion_anterior(&self, r: &Rc<Ronda>, id: String) {
+    /// OPE-016: el investigador que lee exactamente lo mismo reutiliza su revisión de pares anterior.
+    async fn usar_revision_pares_anterior(&self, r: &Rc<Ronda>, id: String) {
         let res = r
             .nucleo
-            .pedir(move |p| p.reutilizar_operacion(&id))
+            .pedir(move |p| p.reutilizar_revision_pares(&id))
             .await
             .and_then(|x| x.map_err(|e| e.to_string()));
         match res {
@@ -2684,11 +2686,14 @@ impl Interfaz {
     fn sacar_roles(&self, r: &Ronda) {
         r.roles_mostrados.borrow_mut().clear();
         let mut visible = r.visible.borrow_mut();
-        if visible.as_ref().is_some_and(|v| !r.operadores.contains(v)) {
+        if visible
+            .as_ref()
+            .is_some_and(|v| !r.investigadores.contains(v))
+        {
             *visible = if r.investigadores_cerrados.get() {
                 None
             } else {
-                r.operadores.first().cloned()
+                r.investigadores.first().cloned()
             };
         }
         drop(visible);
@@ -2701,9 +2706,12 @@ impl Interfaz {
         if a_roles {
             r.paneles
                 .borrow_mut()
-                .retain(|id, _| !r.operadores.contains(id));
+                .retain(|id, _| !r.investigadores.contains(id));
             let mut visible = r.visible.borrow_mut();
-            if visible.as_ref().is_some_and(|v| r.operadores.contains(v)) {
+            if visible
+                .as_ref()
+                .is_some_and(|v| r.investigadores.contains(v))
+            {
                 *visible = None;
             }
             drop(visible);
@@ -2712,7 +2720,7 @@ impl Interfaz {
             let roles = r.roles_de_la_ronda();
             r.paneles.borrow_mut().retain(|id, _| !roles.contains(id));
             r.roles_mostrados.borrow_mut().clear();
-            *r.visible.borrow_mut() = r.operadores.first().cloned();
+            *r.visible.borrow_mut() = r.investigadores.first().cloned();
             self.abrir_paneles(false);
         }
         self.ubicar_ronda();
@@ -2981,7 +2989,11 @@ impl Interfaz {
     /// INF-013 y D41: comprueba las URLs de los verificadores y arma la carpeta del informe en el hilo del
     /// núcleo, fuera del de la interfaz; al terminar abre la carpeta. Tras un error no se reintenta solo
     /// (ADR-0010 p.6): se vuelve a pedir el estado.
-    async fn armar_informe(&self, r: &Rc<Ronda>) {
+    pub(crate) async fn armar_informe(self: &Rc<Self>, r: &Rc<Ronda>) {
+        // PART-037 (C2): sin elección de partes, primero se pregunta; «Guardar» sigue con el informe.
+        if let Ok(Ok(None)) = r.nucleo.pedir(|p| p.partes_informe()).await {
+            return self.dialogo_partes(r, true).await;
+        }
         self.resultado("Comprobando las URLs y armando el informe…", false);
         self.refrescar();
         let res = r
@@ -3230,7 +3242,7 @@ impl Interfaz {
             let id = id.clone();
             x.en_accion(move |x, r| async move { x.capturar(r.al_capturar(&id)).await });
         });
-        if !r.operadores.contains(&v) {
+        if !r.investigadores.contains(&v) {
             let su_etapa = r.roles.de_la_etapa(etapa).contains(&v.as_str());
             return vec![
                 (
@@ -3255,15 +3267,15 @@ impl Interfaz {
                 ),
             ];
         }
-        if etapa == "operacion" {
-            let pegable = (accion != Some(PEGAR_OPERACION_AQUI))
+        if etapa == "revision-pares" {
+            let pegable = (accion != Some(PEGAR_REVISION_PARES_AQUI))
                 .then(|| "Solo cuando el panel está por pegar o el pegado falló.".to_string());
             let pegar = |por_texto: bool, id: String| -> AccionMenu {
                 Rc::new(move |x: &Rc<Interfaz>| {
                     let id = id.clone();
                     x.en_accion(move |x, r| async move {
                         x.clone()
-                            .con_aviso_de_operacion(&r, vec![id], Some(por_texto))
+                            .con_aviso_de_revision_pares(&r, vec![id], Some(por_texto))
                             .await
                     });
                 })
@@ -3272,13 +3284,13 @@ impl Interfaz {
             return vec![
                 (
                     grupo.clone(),
-                    PEGAR_OPERACION_AQUI.into(),
+                    PEGAR_REVISION_PARES_AQUI.into(),
                     pegable.clone(),
                     pegar(false, v.clone()),
                 ),
                 (
                     grupo.clone(),
-                    PEGAR_OPERACION_TEXTO.into(),
+                    PEGAR_REVISION_PARES_TEXTO.into(),
                     pegable.clone(),
                     pegar(true, v.clone()),
                 ),
@@ -3288,9 +3300,9 @@ impl Interfaz {
                     pegable.map(|_| "Solo cuando el panel todavía no operó en esta ronda.".into()),
                     Rc::new(move |x: &Rc<Interfaz>| {
                         let id = id.clone();
-                        x.en_accion(
-                            move |x, r| async move { x.usar_operacion_anterior(&r, id).await },
-                        );
+                        x.en_accion(move |x, r| async move {
+                            x.usar_revision_pares_anterior(&r, id).await
+                        });
                     }),
                 ),
                 (grupo, self.con_fase(r), sin_pagina, capturar),
@@ -3323,7 +3335,7 @@ impl Interfaz {
     /// Los paneles que la etapa actual pega.
     fn paneles_de_la_etapa(r: &Ronda) -> Vec<String> {
         match r.etapa.get() {
-            "investigacion" | "operacion" => r.operadores.clone(),
+            "investigacion" | "revision-pares" => r.investigadores.clone(),
             e @ ("integracion" | "verificacion" | "redaccion") => r
                 .roles
                 .de_la_etapa(e)
@@ -3439,7 +3451,7 @@ impl Interfaz {
             r.pegados.borrow_mut().remove(id);
             r.pulsados.borrow_mut().remove(id);
             r.falla_envio.borrow_mut().remove(id);
-            r.falla_operacion.borrow_mut().remove(id);
+            r.falla_revision_pares.borrow_mut().remove(id);
             r.falla_rol.borrow_mut().remove(id);
         }
         let olvidar = ids.clone();
@@ -3455,7 +3467,7 @@ impl Interfaz {
             return self.resultado(&format!("No se pudo preparar el nuevo pegado: {e}"), true);
         }
         let mut fallos: Vec<(String, String)> = Vec::new();
-        if etapa == "investigacion" || etapa == "operacion" {
+        if etapa == "investigacion" || etapa == "revision-pares" {
             let pregunta = if etapa == "investigacion" {
                 match r
                     .nucleo
@@ -3491,10 +3503,12 @@ impl Interfaz {
                         },
                         None => {
                             let e = self
-                                .pegar_operacion(r, id, r.operacion_por_texto.get(), true)
+                                .pegar_revision_pares(r, id, r.revision_pares_por_texto.get(), true)
                                 .await;
                             if let Some(e) = &e {
-                                r.falla_operacion.borrow_mut().insert(id.clone(), e.clone());
+                                r.falla_revision_pares
+                                    .borrow_mut()
+                                    .insert(id.clone(), e.clone());
                             }
                             e
                         }
@@ -3587,7 +3601,7 @@ impl Interfaz {
     fn renglones_de_correccion(&self, r: &Rc<Ronda>) -> Vec<RenglonMenu> {
         let etapa = r.etapa.get();
         let tras_investigacion = etapa != "pregunta" && etapa != "investigacion";
-        let tras_operacion = tras_investigacion && etapa != "operacion";
+        let tras_revision_pares = tras_investigacion && etapa != "revision-pares";
         let visible = r.visible.borrow().clone();
         let grupo = "Corregir".to_string();
         let repetir = match &visible {
@@ -3604,7 +3618,7 @@ impl Interfaz {
                 (!tras_investigacion)
                     .then(|| "Solo cuando la investigación ya se cerró.".to_string()),
                 Rc::new(|x: &Rc<Interfaz>| {
-                    x.dialogo_ronda_copiada("Corregir la investigación", "Se abre una ronda nueva con la misma pregunta y las respuestas copiadas; la ronda actual queda intacta. Antes de pegar la operación, usa «Capturar este panel (Investigación)» en los paneles que quieras corregir: gana la última captura.")
+                    x.dialogo_ronda_copiada("Corregir la investigación", "Se abre una ronda nueva con la misma pregunta y las respuestas copiadas; la ronda actual queda intacta. Antes de pegar la revisión de pares, usa «Capturar este panel (Investigación)» en los paneles que quieras corregir: gana la última captura.")
                 }),
             ),
             (
@@ -3618,10 +3632,11 @@ impl Interfaz {
             ),
             (
                 grupo,
-                "Corregir la operación…".into(),
-                (!tras_operacion).then(|| "Solo cuando la operación ya se cerró.".to_string()),
+                "Corregir la revisión de pares…".into(),
+                (!tras_revision_pares)
+                    .then(|| "Solo cuando la revisión de pares ya se cerró.".to_string()),
                 Rc::new(|x: &Rc<Interfaz>| {
-                    x.dialogo_ronda_copiada("Corregir la operación", "Se abre una ronda nueva con la misma pregunta y las respuestas copiadas; la ronda actual queda intacta. Pega la operación solo en los paneles que quieras corregir; en los demás, «Usar su operación anterior».")
+                    x.dialogo_ronda_copiada("Corregir la revisión de pares", "Se abre una ronda nueva con la misma pregunta y las respuestas copiadas; la ronda actual queda intacta. Pega la revisión de pares solo en los paneles que quieras corregir; en los demás, «Usar su revisión de pares anterior».")
                 }),
             ),
         ]
@@ -3657,7 +3672,7 @@ impl Interfaz {
             if ocultar {
                 (
                     grupo.clone(),
-                    "Ocultar los paneles de los roles".into(),
+                    "Ocultar los paneles de los operadores".into(),
                     None,
                     Rc::new(|x: &Rc<Interfaz>| {
                         if let Some(r) = x.ronda.borrow().clone() {
@@ -3669,7 +3684,7 @@ impl Interfaz {
             } else {
                 (
                     grupo.clone(),
-                    "Mostrar los paneles de los roles".into(),
+                    "Mostrar los paneles de los operadores".into(),
                     None,
                     Rc::new(|x: &Rc<Interfaz>| {
                         if let Some(r) = x.ronda.borrow().clone() {
@@ -3685,7 +3700,7 @@ impl Interfaz {
                     "Ya hay una ronda abierta: usa «Capturar los que terminaron».".to_string()
                 }),
                 Rc::new(|x: &Rc<Interfaz>| {
-                    x.en_accion(|x, r| async move { x.capturar(r.operadores.clone()).await })
+                    x.en_accion(|x, r| async move { x.capturar(r.investigadores.clone()).await })
                 }),
             ),
             (
@@ -3701,7 +3716,27 @@ impl Interfaz {
                 "Ronda nueva con las respuestas copiadas".into(),
                 sin_ronda.then(|| "No hay una ronda abierta.".to_string()),
                 Rc::new(|x: &Rc<Interfaz>| {
-                    x.dialogo_ronda_copiada("Ronda nueva con las respuestas copiadas", "Se abre una ronda nueva con la misma pregunta y la última respuesta de cada operador, copiadas. La ronda actual queda intacta. Después puedes recapturar lo que quieras corregir, y los operadores que leen exactamente lo mismo pueden usar su operación anterior.")
+                    x.dialogo_ronda_copiada("Ronda nueva con las respuestas copiadas", "Se abre una ronda nueva con la misma pregunta y la última respuesta de cada investigador, copiadas. La ronda actual queda intacta. Después puedes recapturar lo que quieras corregir, y los investigadores que leen exactamente lo mismo pueden usar su revisión de pares anterior.")
+                }),
+            ),
+            (
+                grupo.clone(),
+                "Partes del informe…".into(),
+                if sin_ronda {
+                    Some("No hay una ronda abierta.".to_string())
+                } else if vista.accion_paso == "abrir-carpeta" {
+                    Some("El informe de esta ronda ya se armó.".to_string())
+                } else {
+                    None
+                },
+                Rc::new(|x: &Rc<Interfaz>| {
+                    let x = x.clone();
+                    let _ = slint::spawn_local(async move {
+                        let r = x.ronda.borrow().clone();
+                        if let Some(r) = r {
+                            x.dialogo_partes(&r, false).await;
+                        }
+                    });
                 }),
             ),
             (
@@ -3746,6 +3781,9 @@ impl Interfaz {
         ui.set_dialogo_campo(SharedString::new());
         ui.set_dialogo_casilla_texto(texto(casilla.unwrap_or("")));
         ui.set_dialogo_casilla(false);
+        self.casillas.set_vec(Vec::new());
+        ui.set_dialogo_casillas(modelo(&self.casillas));
+        ui.set_dialogo_guarda_al_cerrar(false);
         ui.set_dialogo_aceptar_texto(texto(aceptar));
         ui.set_dialogo_cancelar_texto("Cancelar".into());
         ui.set_dialogo_foco_en_cancelar(false);
@@ -3775,6 +3813,67 @@ impl Interfaz {
         self.ui.set_dialogo_foco_en_cancelar(true);
     }
 
+    /// PART-037 (C2): el diálogo de las partes del informe. Cerrarlo, con Esc o tocando el fondo, también guarda lo
+    /// marcado; si no se cambia nada, queda solo el informe final. `armar`: seguir armando el informe al guardar.
+    async fn dialogo_partes(self: &Rc<Self>, r: &Rc<Ronda>, armar: bool) {
+        if self.ui.get_capa_abierta() {
+            return;
+        }
+        let previas = match r.nucleo.pedir(|p| p.partes_informe()).await {
+            Ok(Ok(v)) => v.unwrap_or_default(),
+            Ok(Err(e)) => return self.resultado(&e.to_string(), true),
+            Err(e) => return self.resultado(&e, true),
+        };
+        let marcada = |k: &str| previas.iter().any(|p| p == k);
+        self.abrir_dialogo(
+            "¿Qué partes deseas conservar en tu informe final?",
+            "El registro guarda todo; esto solo decide qué va en la carpeta del informe. Puedes cambiarlo en «Ronda…» → «Partes del informe…» hasta armar el informe. Si cierras esta ventana, queda solo el informe final.",
+            false,
+            None,
+            "Guardar",
+            Box::new(move |x, _, _| {
+                let claves: Vec<&'static str> = (0..PARTES_DEL_INFORME.len())
+                    .filter(|i| x.casillas.row_data(*i).is_some_and(|c| c.marcada))
+                    .map(|i| PARTES_DEL_INFORME[i].0)
+                    .collect();
+                x.en_accion(move |x, r| async move {
+                    let guardado = r
+                        .nucleo
+                        .pedir(move |p| p.registrar_partes_informe(&claves))
+                        .await
+                        .and_then(|v| v.map_err(|e| e.to_string()));
+                    match guardado {
+                        Err(e) => x.resultado(&format!("No se pudieron guardar las partes del informe: {e}"), true),
+                        Ok(()) if armar => x.armar_informe(&r).await,
+                        Ok(()) => {}
+                    }
+                });
+            }),
+        );
+        let mut filas: Vec<CasillaDialogo> = PARTES_DEL_INFORME
+            .iter()
+            .map(|(k, t)| CasillaDialogo {
+                texto: texto(t),
+                marcada: marcada(k),
+                fija: false,
+            })
+            .collect();
+        filas.push(CasillaDialogo {
+            texto: "Informe final (siempre va)".into(),
+            marcada: true,
+            fija: true,
+        });
+        self.casillas.set_vec(filas);
+        self.ui.set_dialogo_guarda_al_cerrar(true);
+    }
+
+    pub fn casilla_cambio(&self, i: i32, v: bool) {
+        if let Some(mut c) = self.casillas.row_data(i as usize) {
+            c.marcada = v;
+            self.casillas.set_row_data(i as usize, c);
+        }
+    }
+
     /// «Cancelar», el fondo o el cierre tras aceptar: un diálogo cerrado no deja su acción para el siguiente.
     pub fn cerrar_capa(&self) {
         *self.al_aceptar.borrow_mut() = None;
@@ -3792,6 +3891,20 @@ impl Interfaz {
         }
     }
 }
+
+/// PART-037 (C2): las casillas del diálogo de las partes, con su clave en el hecho «partes-informe».
+const PARTES_DEL_INFORME: [(&str, &str); 4] = [
+    (
+        "investigacion",
+        "Investigación inicial (las respuestas de los investigadores)",
+    ),
+    (
+        "revision-pares",
+        "Revisión de pares (la revisión de cada investigador)",
+    ),
+    ("integracion", "Integración y tabla de hallazgos"),
+    ("verificaciones", "Verificaciones"),
+];
 
 /// CAP-014: una vuelta cada 1500 ms mientras la Ronda está a la vista (PantallaRonda.Sondear). El estado solo
 /// avisa: nunca captura (INV-CAP-002).
@@ -3912,8 +4025,8 @@ pub(crate) fn confirmacion_de_envio(etapa: &str) -> Option<(&'static str, &'stat
             "Antes de enviar la pregunta",
             "En cada panel debe estar activada la búsqueda web o la investigación profunda del proveedor.",
         ),
-        "operacion" => (
-            "Antes de enviar la operación",
+        "revision-pares" => (
+            "Antes de enviar la revisión de pares",
             "En cada panel debe estar activado el razonamiento si el proveedor lo tiene, sin búsqueda web. Si va con archivo, debe verse adjunto.",
         ),
         "integracion" => (
@@ -3975,13 +4088,16 @@ fn mostrar_ronda(
     ui.set_etapa_pregunta(paso.etapa == "pregunta");
     ui.set_enviar_visible(confirmacion_de_envio(paso.etapa).is_some());
     ui.set_barra_titulo(texto(&ronda::titulo_de_etapa(paso.etapa)));
-    let de_operadores: Vec<&str> = r.operadores.iter().map(|id| estado_de(id)).collect();
-    let enviados = de_operadores
+    let de_investigadores: Vec<&str> = r.investigadores.iter().map(|id| estado_de(id)).collect();
+    let enviados = de_investigadores
         .iter()
         .filter(|e| **e == "respondiendo" || terminado(e) || **e == "capturado")
         .count();
-    let terminados = de_operadores.iter().filter(|e| terminado(e)).count();
-    let capturados = de_operadores.iter().filter(|e| **e == "capturado").count();
+    let terminados = de_investigadores.iter().filter(|e| terminado(e)).count();
+    let capturados = de_investigadores
+        .iter()
+        .filter(|e| **e == "capturado")
+        .count();
     let del_paso = r.roles.de_la_etapa(paso.etapa);
     let paneles = r.paneles.borrow();
     let rol_listo = !del_paso.is_empty()
@@ -3996,7 +4112,7 @@ fn mostrar_ronda(
     ui.set_paso_habilitado(habilitado);
     ui.set_ocupado(r.ocupado.get());
     ui.set_frase(texto(paso.recordatorio));
-    let n = r.operadores.len();
+    let n = r.investigadores.len();
     let investigacion = paso.etapa == "investigacion";
     ui.set_contadores(texto(&if investigacion {
         format!(
@@ -4145,38 +4261,6 @@ mod pruebas {
             ("Capturados 0 de 1. Con problema: Grok.".to_string(), true)
         );
         assert!(!texto_de_captura(&filas[..1], "").1);
-    }
-
-    fn temporal(nombre: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("cc-{nombre}-{}", crate::nuevo_id()));
-        std::fs::create_dir_all(&d).unwrap();
-        d
-    }
-
-    #[test]
-    fn sin_menos_datos_se_importan_solo_las_conversaciones_de_la_unity() {
-        // ADR-0006 y B5: el origen se lee y nunca se toca; navegador/ no se abre.
-        let raiz = temporal("importar");
-        let local = raiz.join("AppData").join("Local");
-        let unity = raiz
-            .join("AppData")
-            .join("LocalLow")
-            .join("ChatCouncil")
-            .join("ChatCouncil-Unity");
-        std::fs::create_dir_all(unity.join("conversaciones")).unwrap();
-        std::fs::create_dir_all(unity.join("navegador")).unwrap();
-        std::fs::write(unity.join("conversaciones").join("a.jsonl"), "{}\n").unwrap();
-        std::fs::write(unity.join("navegador").join("Cookies"), "x").unwrap();
-        let datos = local.join("ChatCouncil");
-        assert_eq!(importar_de_la_unity(&local, &datos).unwrap(), 1);
-        assert_eq!(
-            std::fs::read_to_string(datos.join("conversaciones").join("a.jsonl")).unwrap(),
-            "{}\n"
-        );
-        assert!(!datos.join("navegador").exists());
-        assert!(unity.join("conversaciones").join("a.jsonl").exists());
-        assert_eq!(importar_de_la_unity(&local, &datos).unwrap(), 0);
-        std::fs::remove_dir_all(&raiz).unwrap();
     }
 
     #[test]

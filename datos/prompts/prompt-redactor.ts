@@ -2,7 +2,7 @@
  * prompt-redactor.ts — el REDACTOR (2026-10-02, decisión de Juan): escribe la
  * respuesta a la pregunta original con el material de la ronda.
  * ------------------------------------------------------------------------
- * MÓDULO SELLADO, mismo motivo que `prompt-operacion.ts`: cero imports. El
+ * MÓDULO SELLADO, mismo motivo que `prompt-revision-pares.ts`: cero imports. El
  * texto de la plantilla es LITERAL — aprobado por Juan — y sólo se sustituye
  * `{{PREGUNTA}}`, con `split/join` (nunca `replace`: la pregunta es texto de
  * usuario, no un patrón).
@@ -97,7 +97,7 @@ export function armarArchivoRedactor(m: MaterialRedactor): string {
       ? ["===== VERIFICACION =====", "(sin verificacion capturada en esta ronda)"]
       : m.verificaciones.flatMap((v) => [`===== VERIFICACION ${v.etiqueta} =====`, v.texto])),
     "===== HALLAZGOS =====",
-    "H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|OPERADOR",
+    "H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|INVESTIGADOR",
     m.tabla,
     "===== RESPUESTAS =====",
     m.respuestas.map((r) => `=== ${r.etiqueta} ===\n${r.texto}`).join("\n\n"),

@@ -2,13 +2,13 @@
  * prompt-integrador.ts — T7, Fase 3: el prompt del INTEGRADOR (deepseek).
  * ------------------------------------------------------------------------
  * MÓDULO SELLADO, mismo motivo que `build-analyst-prompt.ts` y
- * `prompt-operacion.ts`: cero imports. El texto de abajo es LITERAL —
+ * `prompt-revision-pares.ts`: cero imports. El texto de abajo es LITERAL —
  * decidido con Juan, no redactado ni corregido por esta pieza — sustituye
  * únicamente `{{PREGUNTA}}` y `{{HALLAZGOS}}` en el punto exacto donde
  * aparecen.
  *
  * Se usa `split(marcador).join(valor)` en vez de `String.replace`, mismo
- * motivo que en `prompt-operacion.ts`: `replace` con un string de
+ * motivo que en `prompt-revision-pares.ts`: `replace` con un string de
  * reemplazo interpreta secuencias como `$&`/`$\`` si aparecieran en la
  * pregunta o en una descripción de hallazgo, y esos son texto de
  * usuario/modelo, no un patrón.
@@ -22,8 +22,8 @@ export interface HallazgoParaIntegrador {
   eje: string | null;
   etiquetas: readonly string[];
   descripcion: string;
-  /** "O4" — operador (anonimizado) que registró este hallazgo. */
-  operador: string;
+  /** "I4" — investigador (anonimizado) que registró este hallazgo. */
+  investigador: string;
 }
 
 const PLANTILLA = `Vas a leer una tabla de hallazgos y escribir un informe.
@@ -50,9 +50,9 @@ ARCHIVO: no pude leer el archivo adjunto
 
 No sigas sin esa primera linea. Despues de ella, ignora las marcas por completo y no las menciones de nuevo.
 
-Cada linea tiene seis campos: el identificador del hallazgo, su categoria, su eje, las respuestas que lo sostienen, su descripcion, y el operador que lo registro.
+Cada linea tiene seis campos: el identificador del hallazgo, su categoria, su eje, las respuestas que lo sostienen, su descripcion, y el investigador que lo registro.
 
-Las lineas de categoria LIMITACION no describen las respuestas: registran algo que un operador no pudo determinar. No las uses como prueba de que a las respuestas les falta algo.
+Las lineas de categoria LIMITACION no describen las respuestas: registran algo que un investigador no pudo determinar. No las uses como prueba de que a las respuestas les falta algo.
 
 QUE TIENES QUE HACER
 
@@ -106,11 +106,11 @@ No busques informacion. No uses lo que sabes del tema por fuera de la tabla. Tra
 
 No decidas quien tiene razon. Tu informe describe como se relacionan los registros, no cual es correcto.
 
-No trates de averiguar que sistema produjo cada respuesta. Los identificadores P1 a P7 y O1 a O7 son arbitrarios y cambian en cada ronda.`;
+No trates de averiguar que sistema produjo cada respuesta. Los identificadores P1 a P7 y I1 a I7 son arbitrarios y cambian en cada ronda.`;
 
 function filaDe(h: HallazgoParaIntegrador): string {
   const etiquetas = h.etiquetas.length === 0 ? "—" : h.etiquetas.join(",");
-  return [h.id, h.categoria, h.eje ?? "", etiquetas, h.descripcion, h.operador].join("|");
+  return [h.id, h.categoria, h.eje ?? "", etiquetas, h.descripcion, h.investigador].join("|");
 }
 
 export function tablaDe(hallazgos: readonly HallazgoParaIntegrador[]): string {
@@ -124,7 +124,7 @@ export function tablaDe(hallazgos: readonly HallazgoParaIntegrador[]): string {
  * (ver cabecera del archivo).
  */
 export function armarPromptIntegrador(pregunta: string, hallazgos: readonly HallazgoParaIntegrador[]): string {
-  // UNA SOLA pasada, mismo motivo que en `prompt-operacion.ts`.
+  // UNA SOLA pasada, mismo motivo que en `prompt-revision-pares.ts`.
   const tabla = tablaDe(hallazgos);
   return PLANTILLA.split("{{PREGUNTA}}")
     .map((parte) => parte.split("{{HALLAZGOS}}").join(tabla))

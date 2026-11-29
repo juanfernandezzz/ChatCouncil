@@ -84,15 +84,15 @@ Propósito: guardar cada hecho de la investigación en un archivo JSONL por conv
 - Plataforma: ambas
 
 ### REG-012 · Etapa derivada de los hechos
-- Qué hace: la etapa de la ronda se calcula desde los hechos, contando operadores distintos; no se guarda como campo.
+- Qué hace: la etapa de la ronda se calcula desde los hechos, contando investigadores distintos; no se guarda como campo.
 - Condición y resultado observable: el mismo registro siempre da la misma etapa.
 - Fuente: motor/Runtime/Dominio.cs:63-72
 - Prueba: vector — motor/Tests/DominioPruebas.cs:41 (LaEtapaSaleDeLosHechosYCuentaOperadoresDistintos) ; motor/Tests/Referencias.g.cs:662 (Etapas)
 - Plataforma: ambas
 
-### REG-013 · Salidas vigentes: la última de cada operador
-- Qué hace: de varias salidas del mismo operador vale la última.
-- Condición y resultado observable: tras recapturar un operador, la salida vigente es la nueva y la anterior sigue en el archivo.
+### REG-013 · Salidas vigentes: la última de cada investigador
+- Qué hace: de varias salidas del mismo investigador vale la última.
+- Condición y resultado observable: tras recapturar un investigador, la salida vigente es la nueva y la anterior sigue en el archivo.
 - Fuente: motor/Runtime/Dominio.cs:125-140
 - Prueba: vector — motor/Tests/RondaPruebas.cs:66 (LasSalidasVigentesSonLaUltimaDeCadaOperador) ; motor/Tests/Referencias.g.cs:341 (Vigentes)
 - Plataforma: ambas

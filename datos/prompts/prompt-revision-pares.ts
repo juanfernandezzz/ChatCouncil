@@ -1,5 +1,5 @@
 /**
- * prompt-operacion.ts — T6, Fase 3: el prompt que arma el OPERADOR.
+ * prompt-revision-pares.ts — T6, Fase 3: el prompt que arma el INVESTIGADOR.
  * ------------------------------------------------------------------------
  * MÓDULO SELLADO, mismo motivo que `build-analyst-prompt.ts`: cero imports.
  * El texto de abajo es LITERAL — decidido con Juan, no redactado ni
@@ -14,7 +14,7 @@
  */
 
 export interface RespuestaEtiquetada {
-  /** Código estable de esa respuesta en esta ronda de operación (p.ej. "P3"). */
+  /** Código estable de esa respuesta en esta ronda de revisión de pares (p.ej. "P3"). */
   etiqueta: string;
   texto: string;
 }
@@ -177,11 +177,11 @@ No sabes que sistema produjo cada respuesta, y no necesitas saberlo. Los identif
 /**
  * Las dos piezas de la vía de archivo: `prompt` (se pega) y `cuerpoArchivo`
  * (las respuestas con sus separadores `=== P# ===`, lo mismo que
- * `armarPromptOperacion` embebe en `{{CUERPO}}`). Las marcas de integridad las
+ * `armarPromptRevisionPares` embebe en `{{CUERPO}}`). Las marcas de integridad las
  * intercala quien llama sobre `cuerpoArchivo`, igual que hoy las intercala
  * sobre el prompt completo: este módulo no tiene imports.
  */
-export function armarPromptOperacionConArchivo(
+export function armarPromptRevisionParesConArchivo(
   pregunta: string,
   respuestas: readonly RespuestaEtiquetada[],
 ): { prompt: string; cuerpoArchivo: string } {
@@ -192,11 +192,11 @@ export function armarPromptOperacionConArchivo(
 }
 
 /**
- * Arma el prompt de operación sustituyendo `{{PREGUNTA}}` y `{{CUERPO}}` en
+ * Arma el prompt de revisión de pares sustituyendo `{{PREGUNTA}}` y `{{CUERPO}}` en
  * la plantilla literal de arriba. `pregunta` y `respuestas` son datos, nunca
  * se interpretan como patrón de reemplazo (ver cabecera del archivo).
  */
-export function armarPromptOperacion(pregunta: string, respuestas: readonly RespuestaEtiquetada[]): string {
+export function armarPromptRevisionPares(pregunta: string, respuestas: readonly RespuestaEtiquetada[]): string {
   // UNA SOLA pasada (2026-10-06, la lección del `{{CONTENIDO}}` del PDF): con
   // dos split/join en cadena, una pregunta que trajera "{{CUERPO}}" recibía el
   // cuerpo entero adentro. Lo insertado nunca se vuelve a recorrer.

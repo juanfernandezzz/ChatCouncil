@@ -22,6 +22,8 @@ slint::slint! {
     export struct Anterior { id: string, pregunta: string, detalle: string, carpeta: string }
 // D6, D7: un renglón del menú. El grupo va solo en el primero de cada grupo; el motivo, si está deshabilitado.
 export struct Renglon { grupo: string, texto: string, motivo: string }
+// PART-037 (C2): una casilla del diálogo de las partes del informe; la fija va marcada y no se cambia.
+export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
 
     // A1 (D28): con un menú, un diálogo o el cajón abiertos, el fondo queda inerte (Slint 1.18 no saca nodos
     // del árbol de accesibilidad). Si el foco cae en el fondo (Tab), escapes sube y el modal lo recupera.
@@ -51,6 +53,9 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         in property <string> text;
         in property <bool> primario;
         in property <bool> habilitado: true;
+        // Un botón que despliega o pliega algo: el lector oye el estado.
+        in property <bool> expandible;
+        in property <bool> expandido;
         // El nombre para el lector cuando el texto es un signo (‹ ›).
         in property <string> etiqueta;
         // Los botones del menú, el diálogo y el cajón; los demás quedan inertes con un modal abierto.
@@ -72,6 +77,8 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
             enabled: root.habilitado;
             accessible-label: root.etiqueta != "" ? root.etiqueta : root.text;
             accessible-enabled: root.habilitado && !root.inerte;
+            accessible-expandable: root.expandible;
+            accessible-expanded: root.expandido;
             clicked => { if (!root.inerte) { root.clicked(); } }
         }
         Anillo { foco: b.has-focus; }
@@ -81,6 +88,8 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         in property <string> text;
         in-out property <bool> checked;
         in property <bool> en-modal;
+        in property <bool> fija;
+        callback cambio(bool);
         property <bool> inerte: Modal.abierto && !root.en-modal;
         property <bool> enfocado: c.has-focus;
         changed enfocado => { if (self.enfocado && self.inerte) { Modal.escapes += 1; } }
@@ -91,8 +100,9 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
             width: parent.width;
             height: parent.height;
             text: root.text;
-            enabled: !root.inerte;
+            enabled: !root.inerte && !root.fija;
             checked <=> root.checked;
+            toggled => { root.cambio(self.checked); }
         }
         Anillo { foco: c.has-focus; }
     }
@@ -411,10 +421,18 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         in property <bool> dialogo-con-campo;
         in-out property <string> dialogo-campo;
         in property <string> dialogo-casilla-texto;
+        // Varias casillas, con su estado en el núcleo de la interfaz; cerrar el diálogo equivale a guardar.
+        in property <[CasillaDialogo]> dialogo-casillas;
+        in property <bool> dialogo-guarda-al-cerrar;
+        callback dialogo-casilla-cambio(int, bool);
         in-out property <bool> dialogo-casilla;
         in property <string> dialogo-aceptar-texto;
         callback dialogo-aceptar();
         callback dialogo-cancelar();
+        // Esc y el fondo: cancelan, salvo en el diálogo de las partes del informe, donde guardan lo marcado.
+        function cerrar-dialogo() {
+            if (root.dialogo-guarda-al-cerrar) { root.dialogo-aceptar(); } else { root.dialogo-cancelar(); }
+        }
         callback paso();
         // D6, D7: los menús. El origen es el botón que lo abrió, en coordenadas de la ventana.
         in property <[Renglon]> menu-items;
@@ -511,6 +529,8 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         callback buscar-actualizaciones();
         callback version-encontrada(string);
         in-out property <string> busqueda-estado;
+        // Los créditos de terceros de Ayuda empiezan plegados.
+        in-out property <bool> creditos-abiertos: false;
 
         // D27, A3: el menor entre 600 y el alto que deja al panel su alto mínimo (200: ALTO_MINIMO_PANEL).
         public pure function maximo-del-asa() -> length {
@@ -636,7 +656,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                             spacing: 8px;
                             HorizontalLayout {
                                 spacing: 4px;
-                                for nombre[i] in ["1 Pregunta", "2 Investigación", "3 Operación", "4 Integración", "5 Verificación", "6 Redacción", "7 Informe"] : VerticalLayout {
+                                for nombre[i] in ["1 Pregunta", "2 Investigación", "3 Revisión de pares", "4 Integración", "5 Verificación", "6 Redacción", "7 Informe"] : VerticalLayout {
                                     spacing: 2px;
                                     // IFZ-021: el lector dice si la etapa es la actual o ya se hizo.
                                     Text { text: nombre; font-weight: i == root.etapa-actual ? 600 : 400; color: Palette.foreground; accessible-label: nombre + (i == root.etapa-actual ? ", etapa actual" : i < root.etapa-actual ? ", hecha" : ""); }
@@ -815,7 +835,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                                     Parrafo { text: "Marca los proveedores que se cargan al abrir la app."; }
                                     for m in root.marcas : Marcar { text: m.nombre; checked <=> m.marcado; }
                                     Text { text: "Roles"; font-weight: 600; color: Palette.foreground; }
-                                    Secundario { text: "Los proveedores sin rol investigan y operan."; }
+                                    Secundario { text: "Los proveedores con un rol son los operadores; los que no tienen rol son los investigadores."; }
                                     integrador := Elegir { etiqueta: root.etiquetas-rol[0]; opciones: root.nombres-rol; indice <=> root.idx-integrador; }
                                     Elegir { etiqueta: root.etiquetas-rol[1]; opciones: root.nombres; indice <=> root.idx-verificador1; }
                                     Elegir { etiqueta: root.etiquetas-rol[2]; opciones: root.nombres; indice <=> root.idx-verificador2; }
@@ -923,19 +943,20 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                                 alignment: start;
                                 TituloBloque { text: "Ayuda"; font-size: 1.4rem; }
                                 TituloBloque { text: "Cómo funciona una ronda"; }
-                                Parrafo { text: "Haces una pregunta a varios proveedores de IA a la vez, cada uno en su página y con tu cuenta. Después cada proveedor revisa a ciegas lo que respondieron los demás y anota en qué coinciden y en qué no. Un integrador junta esos hallazgos en un informe, dos verificadores revisan por separado las fuentes en la web y un redactor escribe la respuesta final."; }
+                                Parrafo { text: "Haces una pregunta a varios proveedores de IA a la vez, cada uno en su página y con tu cuenta: son los investigadores. Después cada investigador revisa a ciegas lo que respondieron los demás y anota en qué coinciden y en qué no. Luego trabajan los operadores: un integrador junta esos hallazgos en una integración, dos verificadores hacen una última revisión de las fuentes y un redactor escribe la respuesta final."; }
                                 Parrafo { text: "La app pega, envía cuando tú lo confirmas, captura y arma el informe. Antes de enviar te dice qué activar en cada proveedor; también puedes enviar a mano en cada página."; }
                                 TituloBloque { text: "Las siete etapas"; }
                                 Parrafo { text: "1. Pregunta: escribes la pregunta y la app la pega en cada página."; }
                                 Parrafo { text: "2. Investigación: en cada página activas la búsqueda web o la investigación profunda; después envías con «Enviar a todos» o a mano. Cuando terminan, la app captura las respuestas."; }
-                                Parrafo { text: "3. Operación: la app abre una conversación nueva en cada página y le pega las respuestas de los demás, sin decir de quién son. Envías con «Enviar a todos» o a mano, y la app captura lo que cada uno encontró."; }
-                                Parrafo { text: "4. Integración: el integrador recibe la tabla de hallazgos y escribe el informe."; }
-                                Parrafo { text: "5. Verificación: dos verificadores revisan por separado en la web las fuentes de lo que conviene rescatar; el informe muestra las dos verificaciones para compararlas."; }
+                                Parrafo { text: "3. Revisión de pares: la app abre una conversación nueva en cada página y le pega las respuestas de los demás, sin decir de quién son. Envías con «Enviar a todos» o a mano, y la app captura lo que cada uno encontró."; }
+                                Parrafo { text: "4. Integración: el integrador recibe la tabla de hallazgos que arma la app y escribe la integración: en qué convergen las respuestas, en qué divergen y qué queda sin resolver."; }
+                                Parrafo { text: "5. Verificación: dos verificadores hacen, por separado, una última revisión de las fuentes de lo que conviene rescatar, para encontrar errores en los argumentos antes de la respuesta final; el informe muestra las dos verificaciones para compararlas."; }
                                 Parrafo { text: "6. Redacción: el redactor recibe todo el material en un archivo adjunto y escribe la respuesta final."; }
-                                Parrafo { text: "7. Informe: la app comprueba las direcciones web que citaron los verificadores y arma una carpeta con el informe en Markdown y PDF y las respuestas de cada proveedor."; }
+                                Parrafo { text: "7. Informe: la app comprueba las direcciones web que citaron los verificadores y arma una carpeta con el informe en Markdown y PDF y las respuestas de cada investigador."; }
                                 TituloBloque { text: "Palabras de la app"; }
-                                Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini y los demás). Los que no tienen un rol investigan y después evalúan las respuestas de los otros."; }
-                                Parrafo { text: "Roles: integrador, dos verificadores y redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
+                                Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini, Muse y los demás). En una ronda, cada proveedor es investigador u operador."; }
+                                Parrafo { text: "Investigadores: los proveedores sin rol. Responden la pregunta y después, en la Revisión de pares, revisan a ciegas las respuestas de los otros."; }
+                                Parrafo { text: "Operadores: los proveedores con un rol: el integrador, los dos verificadores y el redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
                                 TituloBloque { text: "Atajos de teclado"; }
                                 Parrafo { text: "F1 y F2: el panel anterior y el siguiente. Ctrl+Mayús+Tab y Ctrl+Tab hacen lo mismo."; }
                                 Parrafo { text: "F3: el paso siguiente (el botón principal)."; }
@@ -947,10 +968,22 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                                 Parrafo { text: "Al abrirse, la app busca una versión nueva y te la ofrece arriba. También puedes buscarla ahora con este botón."; }
                                 HorizontalLayout { alignment: start; Boton { text: "Buscar actualizaciones"; clicked => { root.buscar-actualizaciones(); } } }
                                 if root.busqueda-estado != "" : Secundario { text: root.busqueda-estado; }
-                                Text { text: "Licencias de terceros"; font-weight: 600; color: Palette.foreground; }
                                 // La licencia libre de Slint pide mostrar este aviso (Royalty-free 2.0).
                                 HorizontalLayout { alignment: start; AboutSlint { } }
-                                Secundario { text: root.licencias; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Boton {
+                                        text: root.creditos-abiertos ? "Ocultar los créditos" : "Mostrar los créditos";
+                                        expandible: true;
+                                        expandido: root.creditos-abiertos;
+                                        clicked => { root.creditos-abiertos = !root.creditos-abiertos; }
+                                    }
+                                }
+                                if root.creditos-abiertos : VerticalLayout {
+                                    spacing: 10px;
+                                    Text { text: "Licencias de terceros"; font-weight: 600; color: Palette.foreground; }
+                                    Secundario { text: root.licencias; }
+                                }
                             }
                         }
                     }
@@ -1039,7 +1072,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                 init => { self.enfocar(); }
                 property <int> escapes: Modal.escapes;
                 changed escapes => { self.enfocar(); }
-                TouchArea { clicked => { root.dialogo-cancelar(); } }
+                TouchArea { clicked => { root.cerrar-dialogo(); } }
                 Rectangle {
                     width: min(560px, parent.width - 32px);
                     height: min(self.preferred-height, parent.height - 32px);
@@ -1051,7 +1084,7 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                     // ESC-015: Esc equivale a «Cancelar» (en «Enviar a todos», a «No, todavía no»).
                     FocusScope {
                       key-pressed(e) => {
-                        if (e.text == Key.Escape) { root.dialogo-cancelar(); return accept; }
+                        if (e.text == Key.Escape) { root.cerrar-dialogo(); return accept; }
                         reject
                       }
                       VerticalLayout {
@@ -1072,11 +1105,18 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                             Anillo { foco: dialogo-campo-edit.has-focus; }
                         }
                         if root.dialogo-casilla-texto != "" : Marcar { text: root.dialogo-casilla-texto; en-modal: true; checked <=> root.dialogo-casilla; }
+                        for c[i] in root.dialogo-casillas : Marcar {
+                            text: c.texto;
+                            en-modal: true;
+                            fija: c.fija;
+                            checked: c.marcada;
+                            cambio(v) => { root.dialogo-casilla-cambio(i, v); }
+                        }
                         HorizontalLayout {
                             spacing: 8px;
                             alignment: start;
                             dialogo-aceptar-boton := Boton { text: root.dialogo-aceptar-texto; primario: true; en-modal: true; clicked => { root.dialogo-aceptar(); } }
-                            dialogo-cancelar-boton := Boton { text: root.dialogo-cancelar-texto; en-modal: true; clicked => { root.dialogo-cancelar(); } }
+                            dialogo-cancelar-boton := Boton { text: root.dialogo-cancelar-texto; visible: !root.dialogo-guarda-al-cerrar; en-modal: true; clicked => { root.dialogo-cancelar(); } }
                         }
                       }
                     }

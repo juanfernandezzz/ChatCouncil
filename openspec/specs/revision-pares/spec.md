@@ -1,14 +1,14 @@
-# Operación: cuerpos, marcas, anonimización, barajado y control de fugas
+# Revisión de pares: cuerpos, marcas, anonimización, barajado y control de fugas
 
-Propósito: armar para cada operador del pool un cuerpo ciego con las respuestas de los otros seis, reproducible por la semilla de la ronda, con marcas de integridad y sin nada que delate al proveedor.
+Propósito: armar para cada investigador del pool un cuerpo ciego con las respuestas de los otros seis, reproducible por la semilla de la ronda, con marcas de integridad y sin nada que delate al proveedor.
 
 > Extraído de ChatCouncil-Unity (ChatCouncil-main, commit 247f6db) el 2026-11-07. Rutas relativas a ese repo.
 
 ## Requisitos
 
-### OPE-001 · Requisitos para armar la operación
-- Qué hace: exige ronda activa, pregunta efectiva y una respuesta capturada de cada operador del pool. Errores literales: «no hay una ronda activa: captura las respuestas del pool antes de pegar la operación», «la ronda {id} no tiene pregunta registrada: declárala antes de pegar la operación», «faltan respuestas capturadas en esta ronda: {ids}. Usa "Capturar" antes de pegar la operación».
-- Condición y resultado observable: con un operador sin respuesta, la operación se niega y no escribe sello.
+### OPE-001 · Requisitos para armar la revisión de pares
+- Qué hace: exige ronda activa, pregunta efectiva y una respuesta capturada de cada investigador del pool. Errores literales: «no hay una ronda activa: captura las respuestas del pool antes de pegar la revisión de pares», «la ronda {id} no tiene pregunta registrada: declárala antes de pegar la revisión de pares», «faltan respuestas capturadas en esta ronda: {ids}. Usa "Capturar" antes de pegar la revisión de pares».
+- Condición y resultado observable: con un investigador sin respuesta, la revisión de pares se niega y no escribe sello.
 - Fuente: motor/Runtime/Puerta.cs:453-466
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:510 (SinLasRespuestasDelPoolLaOperacionSeNiega)
 - Plataforma: ambas
@@ -43,13 +43,13 @@ Propósito: armar para cada operador del pool un cuerpo ciego con las respuestas
 
 ### OPE-006 · Códigos estables P1..Pn
 - Qué hace: cada proveedor del pool recibe un código P1..Pn según el orden del pool; se guarda en el sello y nunca se recalcula para esa ronda.
-- Condición y resultado observable: el operador lee los cuerpos con separadores «=== P# ===».
+- Condición y resultado observable: el investigador lee los cuerpos con separadores «=== P# ===».
 - Fuente: motor/Runtime/Anonimizacion.cs:183-193 ; motor/Runtime/Prompts.cs:88-89
 - Prueba: vector — motor/Tests/AnonimizacionPruebas.cs:100 (LosCodigosEstablesSiguenElOrdenDelPool) ; motor/Tests/Referencias.g.cs:139 (Codigos)
 - Plataforma: ambas
 
 ### OPE-007 · Exclusión de autoevaluación
-- Qué hace: el cuerpo de cada operador incluye las respuestas de todos los del pool menos la suya; una comprobación cruzada por cantidad de marcas (tolerancia ±3) tira si el cuerpo incluye la propia.
+- Qué hace: el cuerpo de cada investigador incluye las respuestas de todos los del pool menos la suya; una comprobación cruzada por cantidad de marcas (tolerancia ±3) tira si el cuerpo incluye la propia.
 - Condición y resultado observable: el cuerpo de chatgpt no contiene la respuesta de chatgpt; si la contuviera, se lanza «cuerpo de {id}: {n} marcas, esperadas ~{m} (±3) …».
 - Fuente: motor/Runtime/Cuerpos.cs:50 ; motor/Runtime/Cuerpos.cs:256-268 ; motor/Runtime/Cuerpos.cs:300 ; motor/Runtime/Cuerpos.cs:310
 - Prueba: vector — motor/Tests/CuerpoOperadorPruebas.cs:162 (CadaCuerpoExcluyeLaRespuestaDeSuOperador) ; motor/Tests/CuerpoOperadorPruebas.cs:150 (LaComprobacionCruzadaTiraSiElCuerpoIncluyeLaRespuestaPropia)
@@ -84,15 +84,15 @@ Propósito: armar para cada operador del pool un cuerpo ciego con las respuestas
 - Plataforma: ambas
 
 ### OPE-012 · Sello idempotente
-- Qué hace: la primera operación escribe el sello (etiqueta, código estable, proveedor, respuesta); las siguientes lo comparan con el recién calculado y, si discrepan, se niegan sin escribir: «el sello ya persistido para la ronda {id} no coincide con el que se acaba de calcular ({motivo}) — posible cambio en las respuestas, la semilla o el orden del pool entre consolidaciones. No se escribió nada.».
-- Condición y resultado observable: con el sello escrito, cambiar una respuesta hace que la operación se niegue.
+- Qué hace: la primera revisión de pares escribe el sello (etiqueta, código estable, proveedor, respuesta); las siguientes lo comparan con el recién calculado y, si discrepan, se niegan sin escribir: «el sello ya persistido para la ronda {id} no coincide con el que se acaba de calcular ({motivo}) — posible cambio en las respuestas, la semilla o el orden del pool entre consolidaciones. No se escribió nada.».
+- Condición y resultado observable: con el sello escrito, cambiar una respuesta hace que la revisión de pares se niegue.
 - Fuente: motor/Runtime/Puerta.cs:496-538
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:248 (ConElSelloYaEscritoUnaRespuestaDistintaHaceQueLaOperacionSeNiegue)
 - Plataforma: ambas
 
-### OPE-013 · Operación por archivo o pegada
-- Qué hace: solo para operadores del pool. Con archivo: prompt sin cuerpo y archivo `operacion-{P#}-{AAAA-MM-DD-HHMM}.txt` (hora local) con el cuerpo, sus marcas y FIN, y prompt completo registrado como «{prompt}\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n{archivo}». Pegada: marcas sobre el texto entero y FIN sin salto final.
-- Condición y resultado observable: un id fuera del pool se niega con «"{nombre}" no es un operador del pool: no tiene cuerpo que operar».
+### OPE-013 · Revisión de pares por archivo o pegada
+- Qué hace: solo para investigadores del pool. Con archivo: prompt sin cuerpo y archivo `revision-pares-{P#}-{AAAA-MM-DD-HHMM}.txt` (hora local) con el cuerpo, sus marcas y FIN, y prompt completo registrado como «{prompt}\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n{archivo}». Pegada: marcas sobre el texto entero y FIN sin salto final.
+- Condición y resultado observable: un id fuera del pool se niega con «"{nombre}" no es un investigador del pool: no tiene cuerpo que operar».
 - Fuente: motor/Runtime/Puerta.cs:540-580 ; motor/Runtime/Prompts.cs:91-99
 - Prueba: vector — motor/Tests/PromptsPruebas.cs:25 (LosPromptsSonLosMismosQueArmaElTypeScript) ; motor/Tests/Referencias.g.cs:497 (CorridaOperacionLineas)
 - Plataforma: ambas
@@ -104,16 +104,16 @@ Propósito: armar para cada operador del pool un cuerpo ciego con las respuestas
 - Prueba: vector — motor/Tests/PromptsPruebas.cs:42 (UnMarcadorDentroDeLaPreguntaQuedaLiteral)
 - Plataforma: ambas
 
-### OPE-015 · Hallazgos del operador
-- Qué hace: al capturar una operación se guarda la salida cruda y se derivan hallazgos por línea: CONVERGENCIA, DIVERGENCIA, TENSION, SINGULARIDAD, AUSENCIA (4 campos con eje) y LIMITACION:CORPUS/AMBIGUEDAD/TAREA/OTRA (3 campos), separados por «|»; etiquetas «—», «-», vacío o «NINGUNA» = ninguna; espacio duro pasa a espacio; las líneas que no encajan se cuentan como descartadas; una etiqueta que no estaba en el cuerpo de ese operador marca `EtiquetaInvalida`.
-- Condición y resultado observable: «CONVERGENCIA|costo|P1,P3|…» de un operador que no recibió P3 queda con etiqueta inválida.
+### OPE-015 · Hallazgos del investigador
+- Qué hace: al capturar una revisión de pares se guarda la salida cruda y se derivan hallazgos por línea: CONVERGENCIA, DIVERGENCIA, TENSION, SINGULARIDAD, AUSENCIA (4 campos con eje) y LIMITACION:CORPUS/AMBIGUEDAD/TAREA/OTRA (3 campos), separados por «|»; etiquetas «—», «-», vacío o «NINGUNA» = ninguna; espacio duro pasa a espacio; las líneas que no encajan se cuentan como descartadas; una etiqueta que no estaba en el cuerpo de ese investigador marca `EtiquetaInvalida`.
+- Condición y resultado observable: «CONVERGENCIA|costo|P1,P3|…» de un investigador que no recibió P3 queda con etiqueta inválida.
 - Fuente: motor/Runtime/Parseos.cs:86-151 ; motor/Runtime/Puerta.cs:416-434 ; motor/Runtime/Dominio.cs:160-173
 - Prueba: vector — motor/Tests/ParseosPruebas.cs:69 (LosHallazgosSonLosMismosQueEnTypeScript) ; motor/Tests/ParseosPruebas.cs:82 (TensionSeLeeYUnaEtiquetaInexistenteQuedaMarcada) ; motor/Tests/RondaPruebas.cs:75 (LasEtiquetasValidasSonLasDelPoolMenosLaPropia)
 - Plataforma: ambas
 
-### OPE-016 · Reutilizar la operación anterior
-- Qué hace: en una ronda con respuestas copiadas, reutiliza la operación de un operador si todo lo que lee son copias sin cambios de una sola ronda origen; los hallazgos se vuelven a derivar contra el sello de esta ronda.
-- Condición y resultado observable: mensaje «{nombre}: se reutilizó su operación de la ronda {id} ({n} hallazgos). No hace falta pegarle la operación de nuevo.»; si algo cambió, «No se puede reutilizar: {nombre} lee respuestas que cambiaron en esta ronda (…). Tiene que operar de nuevo.»; sin sello, «Esta ronda todavía no tiene sello: pega primero la operación en algún panel («Pegar la operación aquí»).».
+### OPE-016 · Reutilizar la revisión de pares anterior
+- Qué hace: en una ronda con respuestas copiadas, reutiliza la revisión de pares de un investigador si todo lo que lee son copias sin cambios de una sola ronda origen; los hallazgos se vuelven a derivar contra el sello de esta ronda.
+- Condición y resultado observable: mensaje «{nombre}: se reutilizó su revisión de pares de la ronda {id} ({n} hallazgos). No hace falta pegarle la revisión de pares de nuevo.»; si algo cambió, «No se puede reutilizar: {nombre} lee respuestas que cambiaron en esta ronda (…). Tiene que operar de nuevo.»; sin sello, «Esta ronda todavía no tiene sello: pega primero la revisión de pares en algún panel («Pegar la revisión de pares aquí»).».
 - Fuente: motor/Runtime/Puerta.cs:774-802
 - Prueba: vector — motor/Tests/Referencias.g.cs:585 (MensajeReusoKimi) ; motor/Tests/Referencias.g.cs:587 (MensajeReusoChatgpt)
 - Plataforma: ambas
@@ -130,12 +130,12 @@ Propósito: armar para cada operador del pool un cuerpo ciego con las respuestas
 - Fuente: motor/Runtime/Cuerpos.cs:144-147 ; motor/Runtime/Cuerpos.cs:311-313
 - Prueba: vector — motor/Tests/CuerpoOperadorPruebas.cs:27 (ElCuerpoLimpioPasaYElQueDelataAlProveedorTira)
 
-### INV-OPE-003 · Un operador nunca se evalúa a sí mismo
-- Qué nunca pasa: el cuerpo de un operador contiene su propia respuesta.
+### INV-OPE-003 · Un investigador nunca se evalúa a sí mismo
+- Qué nunca pasa: el cuerpo de un investigador contiene su propia respuesta.
 - Fuente: motor/Runtime/Cuerpos.cs:300
 - Prueba: vector — motor/Tests/CuerpoOperadorPruebas.cs:162 (CadaCuerpoExcluyeLaRespuestaDeSuOperador)
 
 ### INV-OPE-004 · Sin semilla no se simula un barajado
 - Qué nunca pasa: se arma un cuerpo con una semilla inventada.
 - Fuente: motor/Runtime/Puerta.cs:474-476
-- Prueba: nueva — una ronda sin semilla en el registro hace que `ArmarOperacion` lance y no escriba sello.
+- Prueba: nueva — una ronda sin semilla en el registro hace que `ArmarRevisionPares` lance y no escriba sello.

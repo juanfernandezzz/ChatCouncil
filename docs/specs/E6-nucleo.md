@@ -7,7 +7,7 @@ El núcleo de ChatCouncil en Rust, sin interfaz: todo lo que ADR-0003 asigna al 
 Juan pidió portar ChatCouncil a Rust «en toda la medida máxima posible», con el rendimiento primero y las mismas funciones. Un núcleo sin interfaz se prueba contra los vectores de referencia de la Unity y se mide solo.
 
 ## Alcance
-- Capacidades de openspec cubiertas en E6: datos, registro, operacion, captura (solo los parseos), integrador, verificadores, redactor, ronda, informe-final, ajustes y diagnosticos, en sus requisitos de plataforma windows o ambas.
+- Capacidades de openspec cubiertas en E6: datos, registro, revision_pares, captura (solo los parseos), integrador, verificadores, redactor, ronda, informe-final, ajustes y diagnosticos, en sus requisitos de plataforma windows o ambas.
 - Fuera de E6: paneles-sesiones, escritura-compositor, interfaz, arranque-actualizacion y pruebas-internas (van en E7 y E8).
 
 ## Criterio de hecho de E6

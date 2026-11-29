@@ -84,24 +84,24 @@ Propósito: las pruebas que trae la app compilada (autoprueba del panel, prueba 
 - Plataforma: ambas
 
 ### PRU-012 · Prueba de la ronda por línea de comandos
-- Qué hace: con `-pruebaronda RUTA` y `-datos CARPETA`, abre una página local por operador (`ronda.html?p={id}`, con `&sucio=1` para las que cargan con mensajes) con una sola spec cuyo fin se observa cuando desaparece `#detener`; lo que hace la persona (enviar) y el proveedor (responder) lo simula un script en la página; comprueba los hechos del registro y escribe «Prueba de la Ronda (T20), {fecha}, {plataforma}, {versión}», una línea OK o FALLA por comprobación y «Resultado: {pasadas}/{total}»; sale con 0 si todas pasan.
+- Qué hace: con `-pruebaronda RUTA` y `-datos CARPETA`, abre una página local por investigador (`ronda.html?p={id}`, con `&sucio=1` para las que cargan con mensajes) con una sola spec cuyo fin se observa cuando desaparece `#detener`; lo que hace la persona (enviar) y el proveedor (responder) lo simula un script en la página; comprueba los hechos del registro y escribe «Prueba de la Ronda (T20), {fecha}, {plataforma}, {versión}», una línea OK o FALLA por comprobación y «Resultado: {pasadas}/{total}»; sale con 0 si todas pasan.
 - Condición y resultado observable: la salida termina en «Resultado: N/N».
 - Fuente: unity/Assets/Interfaz/PruebaRonda.cs:13-69 ; unity/Assets/Interfaz/PruebaRonda.cs:116-131 ; unity/Assets/Interfaz/Aplicacion.cs:120-126 ; unity/Assets/Interfaz/Aplicacion.cs:167
 - Prueba: manual — 1. Correr `ChatCouncil.exe -datos C:\prueba -pruebaronda salida.txt`. 2. Esperar a que se cierre. 3. Comprobar el código de salida y la última línea.
 - Plataforma: windows
 
 ### PRU-013 · Prueba de la ronda: Pregunta e Investigación
-- Qué hace: comprueba que los paneles se abren solo para el pool; que una pregunta vacía da «Escribe la pregunta antes de pegarla.» sin abrir ronda; el aviso «Antes de pegar la pregunta» con la página apartada; que un borrador en Grok no se pisa; «Pegada en 6 de 7. Los que fallaron dicen qué hacer en su cabecera.»; en el selector, «No se pegó: pégala otra vez desde «Más…».»; el pegado en un solo panel; los indicadores «Respondiendo» y «Parece terminado»; los contadores «Enviados 6 de 7 · Parecen terminados 5 · Capturados 0»; la captura con texto idéntico; la respuesta corta marcada; la continuidad «indeterminada» y luego «confirmada»; y el paso a «Operación · 3 de 7».
+- Qué hace: comprueba que los paneles se abren solo para el pool; que una pregunta vacía da «Escribe la pregunta antes de pegarla.» sin abrir ronda; el aviso «Antes de pegar la pregunta» con la página apartada; que un borrador en Grok no se pisa; «Pegada en 6 de 7. Los que fallaron dicen qué hacer en su cabecera.»; en el selector, «No se pegó: pégala otra vez desde «Más…».»; el pegado en un solo panel; los indicadores «Respondiendo» y «Parece terminado»; los contadores «Enviados 6 de 7 · Parecen terminados 5 · Capturados 0»; la captura con texto idéntico; la respuesta corta marcada; la continuidad «indeterminada» y luego «confirmada»; y el paso a «Revisión de pares · 3 de 7».
 - Condición y resultado observable: línea «OK fin de la investigación».
 - Fuente: unity/Assets/Interfaz/PruebaRonda.cs:137-241
 - Prueba: manual — 1. Correr la prueba de la ronda. 2. Comprobar las líneas hasta «fin de la investigación».
 - Plataforma: windows
 
-### PRU-014 · Prueba de la ronda: Operación
-- Qué hace: comprueba que «Corregir la investigación…» se ofrece y «Corregir la operación…» todavía no; el aviso «Antes de pegar la operación» con la casilla «Pegarla como texto, sin archivo»; «Operación pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala.»; una conversación nueva vacía con texto y archivo idénticos; el sello con 7 etiquetas; que una conversación que no queda vacía no se pega; pegar como texto sin repetir el aviso; capturar 7 salidas con hallazgos; la ronda nueva con las respuestas copiadas; que el aviso vuelve en la ronda nueva; y «Usar su operación anterior».
-- Condición y resultado observable: líneas «OK capturar la operación» y «OK usar la operación anterior».
+### PRU-014 · Prueba de la ronda: Revisión de pares
+- Qué hace: comprueba que «Corregir la investigación…» se ofrece y «Corregir la revisión de pares…» todavía no; el aviso «Antes de pegar la revisión de pares» con la casilla «Pegarla como texto, sin archivo»; «Revisión de pares pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala.»; una conversación nueva vacía con texto y archivo idénticos; el sello con 7 etiquetas; que una conversación que no queda vacía no se pega; pegar como texto sin repetir el aviso; capturar 7 salidas con hallazgos; la ronda nueva con las respuestas copiadas; que el aviso vuelve en la ronda nueva; y «Usar su revisión de pares anterior».
+- Condición y resultado observable: líneas «OK capturar la revisión de pares» y «OK usar la revisión de pares anterior».
 - Fuente: unity/Assets/Interfaz/PruebaRonda.cs:603-739
-- Prueba: manual — 1. Correr la prueba de la ronda. 2. Comprobar las líneas de la operación.
+- Prueba: manual — 1. Correr la prueba de la ronda. 2. Comprobar las líneas de la revisión de pares.
 - Plataforma: windows
 
 ### PRU-015 · Prueba de la ronda: roles e informe
@@ -112,7 +112,7 @@ Propósito: las pruebas que trae la app compilada (autoprueba del panel, prueba 
 - Plataforma: windows
 
 ### PRU-016 · Prueba de la ronda: diálogo, abandonar y declarar
-- Qué hace: comprueba que un «Aceptar» después de cancelar no abandona; que abandonar vuelve a «Pegar la pregunta en los paneles» sin agregar líneas al registro; que capturar sin pegar abre la ronda con el marcador y lleva a «Declarar la pregunta de esta ronda»; y que declarar escribe la pregunta y pasa a «Operación · 3 de 7».
+- Qué hace: comprueba que un «Aceptar» después de cancelar no abandona; que abandonar vuelve a «Pegar la pregunta en los paneles» sin agregar líneas al registro; que capturar sin pegar abre la ronda con el marcador y lleva a «Declarar la pregunta de esta ronda»; y que declarar escribe la pregunta y pasa a «Revisión de pares · 3 de 7».
 - Condición y resultado observable: líneas «OK diálogo cancelado», «OK abandonar la ronda», «OK declarar la pregunta».
 - Fuente: unity/Assets/Interfaz/PruebaRonda.cs:245-280
 - Prueba: manual — 1. Correr la prueba de la ronda. 2. Comprobar esas tres líneas.

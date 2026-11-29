@@ -69,7 +69,7 @@ const PROCEDENCIA: &[Campo] = &[
     c("panel", Texto),
 ];
 const COPIA_RESPUESTA: &[Campo] = &[c("rondaId", Texto), c("respuestaId", Texto)];
-const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaOperadorId", Texto)];
+const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaInvestigadorId", Texto)];
 const ETIQUETA_VERIFICADOR: &[Campo] = &[c("etiqueta", Texto), c("verificadorId", Texto)];
 
 /// Los tipos; todos empiezan con esquema e id (tipo se escribe antes, desde el nombre).
@@ -151,12 +151,12 @@ const TIPOS: &[(&str, &[Campo])] = &[
         ],
     ),
     (
-        "salida-operador",
+        "salida-investigador",
         &[
             c("esquema", Esquema),
             c("id", Texto),
             c("rondaId", Texto),
-            c("operadorId", Texto),
+            c("investigadorId", Texto),
             c("promptCompleto", Texto),
             c("salidaCruda", Texto),
             c("recibidaEn", Texto),
@@ -169,7 +169,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
         &[
             c("esquema", Esquema),
             c("id", Texto),
-            c("salidaOperadorId", Texto),
+            c("salidaInvestigadorId", Texto),
             c("categoria", Texto),
             c("eje", Texto),
             c("etiquetas", ListaTexto),
@@ -183,7 +183,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("esquema", Esquema),
             c("id", Texto),
             c("rondaId", Texto),
-            c("operadorId", Texto),
+            c("investigadorId", Texto),
             c("promptCompleto", Texto),
             c("informeCrudo", Texto),
             c("titulo", Texto),
@@ -298,6 +298,17 @@ const TIPOS: &[(&str, &[Campo])] = &[
             omitible("bytesArchivo", EnteroNulo),
             omitible("sha256Archivo", Texto),
             c("pegadoEn", Texto),
+        ],
+    ),
+    // PART-037 (C1): las partes del informe que la persona quiso conservar; vale el último de la ronda.
+    (
+        "partes-informe",
+        &[
+            c("esquema", Esquema),
+            c("id", Texto),
+            c("rondaId", Texto),
+            c("partes", ListaTexto),
+            c("elegidasEn", Texto),
         ],
     ),
     // PART-033 (D52.3, B2): lo que la captura vio y la persona debe saber: más de un mensaje suyo en la
@@ -571,11 +582,14 @@ pub fn leer(contenido: &str) -> RegistroLeido {
     r
 }
 
-/// conversaciones/<id>.jsonl dentro de la carpeta de datos.
+/// Sufijo del archivo del registro vigente (D59): la app no lee ni escribe los `<id>.jsonl` de antes.
+pub const SUFIJO_REGISTRO: &str = ".v2.jsonl";
+
+/// conversaciones/<id>.v2.jsonl dentro de la carpeta de datos.
 pub fn ruta_archivo(carpeta: &Path, conversacion_id: &str) -> PathBuf {
     carpeta
         .join("conversaciones")
-        .join(format!("{conversacion_id}.jsonl"))
+        .join(format!("{conversacion_id}{SUFIJO_REGISTRO}"))
 }
 
 /// El registro de una conversación; vacío si el archivo no existe. Los bytes se decodifican tal cual:

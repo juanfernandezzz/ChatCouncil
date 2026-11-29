@@ -170,7 +170,7 @@ mod pruebas {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         assert_eq!(archivos.len(), 1);
-        assert!(archivos[0].ends_with(".jsonl"));
+        assert!(archivos[0].ends_with(".v2.jsonl"));
         drop(nucleo);
         std::fs::remove_dir_all(&datos).unwrap();
     }

@@ -851,3 +851,17 @@ Artifacts:
 
 ### Corrección PART-036 (B3)
 La línea de evidencia de PART-036 dice «integrador 55 bytes» como si fuera un archivo con contenido. Es solo el encabezado: la ronda 0e319605… tiene 0 salidas vigentes y 0 hallazgos, así que B3 queda parada por falta de datos (ver DESVIACIONES.md). B2 no se ejecutó (misma nota); la línea de evidencia decía «B2 no alcanzable por la interfaz» sin ese detalle.
+
+### PART-037
+
+Parte A (renombre investigador/revisión de pares, registro .v2.jsonl sin leer el anterior, textos), B (créditos plegables), C (partes del informe, subcarpeta Revisiones de pares, ventana al capturar y al armar) y D1. Rojos antes del verde: A11 «left: ["nuevo.v2","viejo"], right: ["nuevo"]»; B3 no compilaba (set_creditos_abiertos inexistente); D1 error[E0425] cierre_del_pegado. C5 sin rojo guardado (ver DESVIACIONES.md). Verde: cargo fmt --check, clippy --workspace --all-targets -D warnings, cargo test --workspace (nucleo 222, app 14, 25, 11, 15), autoprueba exit 0, pruebainterfaz fases 1 a 3 exit 0, pruebaronda 119/119. Revisión rust-reviewer y ponytail-review: aplicado lo menor, el resto en DESVIACIONES.md.
+
+Artifacts:
+- cargo test --workspace; autoprueba; pruebainterfaz; pruebaronda
+
+### PART-037
+
+A, B, C y D1 hechas; gates en verde; ver PLAN_EVIDENCE.md
+
+Artifacts:
+- cargo test --workspace; pruebaronda 119/119

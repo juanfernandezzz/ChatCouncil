@@ -6,7 +6,7 @@ use crate::json::{self, Valor};
 use crate::texto::Texto;
 
 /// RON-001: los diez, en el orden de la configuración y del pool.
-pub use crate::operacion::CONOCIDOS;
+pub use crate::revision_pares::CONOCIDOS;
 
 /// El archivo aparte en la carpeta de datos, nunca el registro.
 pub const ARCHIVO_SELECCION: &str = "seleccion-proveedores.json";
@@ -34,6 +34,41 @@ pub fn ronda_no_abierta(e: &str) -> String {
     format!(
         "La pregunta quedó pegada en los paneles, pero no se pudo abrir la ronda: {e}. No la envíes todavía: vuelve a pegarla cuando esto se resuelva."
     )
+}
+/// Lo que devuelve el cierre del núcleo: los intentos sin anotar (si fallaron) y los pegados sin anotar.
+pub type SinAnotar = (Option<String>, Vec<(String, String)>);
+pub type CierreDelPegado = Result<SinAnotar, String>;
+
+/// PART-037 (D1): el texto con que cierra «Pegar la pregunta». Si abrir la ronda falló, la ronda no se abrió; si
+/// solo los intentos no se anotaron, la ronda sí está abierta y se sigue con lo demás.
+pub fn cierre_del_pegado(hecho: &CierreDelPegado, ok: usize, n: usize) -> (String, bool) {
+    let (mut dicho, mut problema) = match hecho {
+        Err(e) => return (ronda_no_abierta(e), true),
+        Ok(_) if ok == n => (
+            format!(
+                "Pegada en los {ok} paneles. Revísala y envíala con «Enviar a todos» o a mano."
+            ),
+            false,
+        ),
+        Ok(_) => (
+            format!("Pegada en {ok} de {n}. Los que fallaron dicen qué hacer en su cabecera."),
+            true,
+        ),
+    };
+    if let Ok((intentos, fallos)) = hecho {
+        if let Some(s) = pegado_sin_anotar(fallos) {
+            dicho.push(' ');
+            dicho.push_str(&s);
+            problema = true;
+        }
+        if let Some(e) = intentos {
+            dicho.push_str(&format!(
+                " La ronda se abrió, pero los intentos de pegado no quedaron anotados en el registro: {e}."
+            ));
+            problema = true;
+        }
+    }
+    (dicho, problema)
 }
 /// PART-036 (A5): la ronda sí se abrió y el pegado sí se hizo, pero el registro no anotó el pegado de esos paneles.
 pub fn pegado_sin_anotar(fallos: &[(String, String)]) -> Option<String> {
@@ -81,7 +116,7 @@ impl RolesElegidos {
         [&self.verificador1, &self.verificador2]
     }
 
-    /// RON-008: los que trabajan en esa etapa de rol; ninguno en las de los operadores.
+    /// RON-008: los que trabajan en esa etapa de rol; ninguno en las de los investigadores.
     pub fn de_la_etapa(&self, etapa: &str) -> Vec<&str> {
         match etapa {
             "integracion" => vec![&self.integrador],
@@ -285,8 +320,8 @@ pub fn recordatorio(etapa: &str) -> &'static str {
         "investigacion" => {
             "En cada panel, activa la búsqueda web o la investigación profunda del proveedor, revisa y envía. Antes de capturar, abre el panel de fuentes."
         }
-        "operacion" => {
-            "En cada panel, activa el razonamiento, sin búsqueda web. Revisa la operación y envíala. Si va con archivo, comprueba que quedó adjunto."
+        "revision-pares" => {
+            "En cada panel, activa el razonamiento, sin búsqueda web. Revisa la revisión de pares y envíala. Si va con archivo, comprueba que quedó adjunto."
         }
         "integracion" => {
             "En el panel del integrador, activa el razonamiento, sin búsqueda web. Revisa el prompt y envíalo."
@@ -323,7 +358,7 @@ pub fn declarar(
 pub const ETAPAS: [&str; 7] = [
     "pregunta",
     "investigacion",
-    "operacion",
+    "revision-pares",
     "integracion",
     "verificacion",
     "redaccion",
@@ -332,7 +367,7 @@ pub const ETAPAS: [&str; 7] = [
 pub const NOMBRES_ETAPA: [&str; 7] = [
     "Pregunta",
     "Investigación",
-    "Operación",
+    "Revisión de pares",
     "Integración",
     "Verificación",
     "Redacción",
@@ -419,6 +454,23 @@ mod pruebas {
             ])
             .unwrap(),
             "Lo que se pegó en Gemini, Claude y Kimi no quedó anotado en el registro: disco lleno. La ronda sí se abrió y el pegado sí se hizo."
+        );
+    }
+
+    // PART-037 (D1): si los intentos no quedan anotados con la ronda ya abierta, no se dice «ronda no abierta».
+    #[test]
+    fn cierre_del_pegado_con_intentos_sin_anotar_no_dice_ronda_no_abierta() {
+        let hecho: CierreDelPegado = Ok((Some("disco lleno".into()), vec![]));
+        let (dicho, problema) = cierre_del_pegado(&hecho, 7, 7);
+        assert!(problema);
+        assert!(!dicho.contains("no se pudo abrir la ronda"), "{dicho}");
+        assert!(dicho.ends_with(
+            "La ronda se abrió, pero los intentos de pegado no quedaron anotados en el registro: disco lleno."
+        ), "{dicho}");
+        let sin_ronda: CierreDelPegado = Err("x".into());
+        assert_eq!(
+            cierre_del_pegado(&sin_ronda, 7, 7),
+            (ronda_no_abierta("x"), true)
         );
     }
 
@@ -669,7 +721,7 @@ mod pruebas {
         let etapas = [
             ("pregunta", vec![]),
             ("investigacion", vec![]),
-            ("operacion", vec![]),
+            ("revision-pares", vec![]),
             ("integracion", vec!["glm"]),
             ("verificacion", vec!["qwen", "deepseek"]),
             ("redaccion", vec!["glm"]),

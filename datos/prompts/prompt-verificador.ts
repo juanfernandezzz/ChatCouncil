@@ -2,7 +2,7 @@
  * prompt-verificador.ts — 7-1-1 (2026-09-29): el prompt del VERIFICADOR de
  * fuentes.
  * ------------------------------------------------------------------------
- * MÓDULO SELLADO, mismo motivo que `prompt-operacion.ts` y
+ * MÓDULO SELLADO, mismo motivo que `prompt-revision-pares.ts` y
  * `prompt-integrador.ts`: cero imports. El texto de abajo es LITERAL —
  * decidido con Juan, no redactado ni corregido por esta pieza — sustituye
  * únicamente `{{PREGUNTA}}`, `{{RESCATE}}` y `{{HALLAZGOS}}`.
@@ -90,7 +90,7 @@ export function armarPromptVerificador(
   rescate: string,
   hallazgos: readonly HallazgoParaVerificador[],
 ): string {
-  // UNA SOLA pasada, mismo motivo que en `prompt-operacion.ts`: el rescate lo
+  // UNA SOLA pasada, mismo motivo que en `prompt-revision-pares.ts`: el rescate lo
   // escribe un modelo y podría traer "{{HALLAZGOS}}".
   const lineas = lineasDe(hallazgos);
   return PLANTILLA.split("{{PREGUNTA}}")

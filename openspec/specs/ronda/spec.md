@@ -28,8 +28,8 @@ Propósito: decidir qué proveedores investigan y cuáles cumplen los roles, y g
 - Prueba: vector — motor/Tests/RondaPruebas.cs:166 (ElPoolSonTodosMenosLosRoles) ; motor/Tests/RondaPruebas.cs:178 (ConLosRolesPorDefectoElPoolSigueEnSiete) ; motor/Tests/Referencias.g.cs:404 (Pooles)
 - Plataforma: ambas
 
-### RON-004 · La pregunta va solo a los operadores cargados
-- Qué hace: los operadores de la ronda son el pool filtrado por los proveedores marcados; la pregunta nunca va a los roles (historia 26).
+### RON-004 · La pregunta va solo a los investigadores cargados
+- Qué hace: los investigadores de la ronda son el pool filtrado por los proveedores marcados; la pregunta nunca va a los roles (historia 26).
 - Condición y resultado observable: al pegar la pregunta, los paneles de integrador, verificadores y redactor no la reciben.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:186-188
 - Prueba: manual — 1. Abrir la app con roles por defecto. 2. Escribir una pregunta y tocar «Pegar la pregunta aquí». 3. Abrir el panel de deepseek, glm y qwen y comprobar que su compositor está vacío.
@@ -57,22 +57,22 @@ Propósito: decidir qué proveedores investigan y cuáles cumplen los roles, y g
 - Plataforma: ambas
 
 ### RON-008 · Proveedores de cada etapa de rol
-- Qué hace: en integración trabaja el integrador; en verificación, los dos verificadores; en redacción e informe, el redactor; en las etapas de operadores, ningún rol.
+- Qué hace: en integración trabaja el integrador; en verificación, los dos verificadores; en redacción e informe, el redactor; en las etapas de investigadores, ningún rol.
 - Condición y resultado observable: al entrar en verificación se muestran los paneles de glm y qwen.
 - Fuente: motor/Runtime/Roles.cs:22-29
 - Prueba: nueva — `DeLaEtapa` para cada una de las siete etapas con roles por defecto.
 - Plataforma: ambas
 
 ### RON-009 · Siete etapas
-- Qué hace: la ronda pasa por pregunta, investigación, operación, integración, verificación, redacción e informe; la etapa sale de los hechos.
+- Qué hace: la ronda pasa por pregunta, investigación, revisión de pares, integración, verificación, redacción e informe; la etapa sale de los hechos.
 - Condición y resultado observable: la barra muestra «{Etapa} · {i} de 7».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:30-31 ; unity/Assets/Interfaz/PantallaRonda.cs:437 ; motor/Runtime/Dominio.cs:63-72
 - Prueba: vector — motor/Tests/DominioPruebas.cs:41 (LaEtapaSaleDeLosHechosYCuentaOperadoresDistintos)
 - Plataforma: ambas
 
 ### RON-010 · Un único paso siguiente
-- Qué hace: el paso siguiente sale del registro y de lo pegado en la sesión, nunca de la interfaz. Textos: «Pegar la pregunta en los paneles», «Capturar los que terminaron», «Declarar la pregunta de esta ronda», «Pegar la operación en los paneles», «Pegar el prompt del integrador», «Capturar el informe del integrador», «Pegar el prompt del verificador», «Capturar la verificación», «Pegar el prompt y el archivo del redactor», «Capturar la respuesta del redactor», «Armar el informe», «Abrir carpeta».
-- Condición y resultado observable: con todas las respuestas del pool capturadas sin error y una pregunta válida, el paso es «Pegar la operación en los paneles»; si falta la pregunta válida, «Declarar la pregunta de esta ronda».
+- Qué hace: el paso siguiente sale del registro y de lo pegado en la sesión, nunca de la interfaz. Textos: «Pegar la pregunta en los paneles», «Capturar los que terminaron», «Declarar la pregunta de esta ronda», «Pegar la revisión de pares en los paneles», «Pegar el prompt del integrador», «Capturar el informe del integrador», «Pegar el prompt del verificador», «Capturar la verificación», «Pegar el prompt y el archivo del redactor», «Capturar la respuesta del redactor», «Armar el informe», «Abrir carpeta».
+- Condición y resultado observable: con todas las respuestas del pool capturadas sin error y una pregunta válida, el paso es «Pegar la revisión de pares en los paneles»; si falta la pregunta válida, «Declarar la pregunta de esta ronda».
 - Fuente: motor/Runtime/Puerta.cs:1251-1286
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:142 (UnaRondaEnteraDejaLosMismosHechosQueElTypeScript)
 - Plataforma: ambas
@@ -114,7 +114,7 @@ Propósito: decidir qué proveedores investigan y cuáles cumplen los roles, y g
 
 ### RON-016 · Diálogo para declarar la pregunta
 - Qué hace: desde el paso «Declarar la pregunta de esta ronda» o desde el menú Ronda, abre el diálogo «Declarar la pregunta de esta ronda» con el texto «Las respuestas se capturaron sin pegar la pregunta con la app. Escribe la pregunta que hiciste: queda en el registro junto a la ronda, sin reescribirla.», un campo y el botón «Declarar». Con el campo vacío o en blanco no escribe y dice «La pregunta declarada no puede quedar vacía.» como problema; si no, declara y dice «Pregunta declarada.».
-- Condición y resultado observable: tras capturar sin pegar y declarar «Pregunta escrita a mano en cada página», el registro tiene PreguntaDeclarada con ese texto y la barra pasa a «Operación · 3 de 7».
+- Condición y resultado observable: tras capturar sin pegar y declarar «Pregunta escrita a mano en cada página», el registro tiene PreguntaDeclarada con ese texto y la barra pasa a «Revisión de pares · 3 de 7».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:600-602 ; unity/Assets/Interfaz/PantallaRonda.cs:793-808 ; unity/Assets/Interfaz/PantallaRonda.cs:1386-1387
 - Prueba: vector — unity/Assets/Interfaz/PruebaRonda.cs:262-280 («declarar la pregunta»)
 - Plataforma: ambas

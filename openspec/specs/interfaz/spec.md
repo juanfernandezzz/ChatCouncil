@@ -7,7 +7,7 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 ## Requisitos
 
 ### IFZ-001 · Siete etapas y título de la barra
-- Qué hace: la guía muestra las siete etapas «1 Pregunta» a «7 Informe»; la barra titula con el nombre de la etapa actual y su posición: nombres «Pregunta», «Investigación», «Operación», «Integración», «Verificación», «Redacción», «Informe».
+- Qué hace: la guía muestra las siete etapas «1 Pregunta» a «7 Informe»; la barra titula con el nombre de la etapa actual y su posición: nombres «Pregunta», «Investigación», «Revisión de pares», «Integración», «Verificación», «Redacción», «Informe».
 - Condición y resultado observable: en investigación, la barra dice «Investigación · 2 de 7».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:30-31 ; unity/Assets/Interfaz/PantallaRonda.cs:437 ; unity/Assets/Interfaz/Resources/Interfaz/Ronda.uxml:28-34
 - Prueba: manual — 1. Con un perfil de prueba, pegar una pregunta. 2. Comprobar que la barra dice «Investigación · 2 de 7».
@@ -42,7 +42,7 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Plataforma: ambas
 
 ### IFZ-006 · El paso imposible queda deshabilitado
-- Qué hace: el botón principal de capturar en investigación u operación dice «{Texto} ({terminados})» y solo se habilita con al menos un panel terminado; capturar un rol se habilita solo si el rol está listo; las demás acciones quedan habilitadas (D7).
+- Qué hace: el botón principal de capturar en investigación u revisión de pares dice «{Texto} ({terminados})» y solo se habilita con al menos un panel terminado; capturar un rol se habilita solo si el rol está listo; las demás acciones quedan habilitadas (D7).
 - Condición y resultado observable: en investigación sin paneles terminados, el botón de capturar se ve deshabilitado con «(0)».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:507-516
 - Prueba: manual — 1. Pegar la pregunta y enviar en un panel de prueba. 2. Antes de que termine, comprobar el botón deshabilitado. 3. Al terminar, comprobar «(1)» y habilitado.
@@ -126,14 +126,14 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Plataforma: ambas
 
 ### IFZ-018 · Ítems del menú del panel
-- Qué hace: según el panel visible ofrece, bajo «Este panel: {proveedor}», en un rol «Pegar el prompt aquí» y «Capturar este panel ({Etapa})»; en operación «Pegar la operación aquí», «Pegar la operación aquí como texto», «Usar su operación anterior» y capturar; en los demás, «Pegar la pregunta aquí» y capturar; con motivos como «Solo en su etapa: fuera de ella, usa «Recapturar» del menú Ronda.» y «El panel no tiene su página abierta.».
+- Qué hace: según el panel visible ofrece, bajo «Este panel: {proveedor}», en un rol «Pegar el prompt aquí» y «Capturar este panel ({Etapa})»; en revisión de pares «Pegar la revisión de pares aquí», «Pegar la revisión de pares aquí como texto», «Usar su revisión de pares anterior» y capturar; en los demás, «Pegar la pregunta aquí» y capturar; con motivos como «Solo en su etapa: fuera de ella, usa «Recapturar» del menú Ronda.» y «El panel no tiene su página abierta.».
 - Condición y resultado observable: en un rol fuera de su etapa, «Capturar este panel» está deshabilitado con ese motivo.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:45-54 ; unity/Assets/Interfaz/PantallaRonda.cs:1325-1366
 - Prueba: manual — 1. En investigación, mostrar el panel del integrador. 2. Abrir el menú del panel. 3. Comprobar el ítem deshabilitado y su motivo.
 - Plataforma: ambas
 
 ### IFZ-019 · Ítems del menú Ronda y mantenimiento
-- Qué hace: el grupo «Ronda» ofrece «Recapturar el informe del integrador», «Recapturar la verificación», «Mostrar los paneles de los roles» u «Ocultar los paneles de los roles», «Capturar lo que ya está en los paneles», «Declarar la pregunta de esta ronda», «Ronda nueva con las respuestas copiadas» y «Abandonar la ronda», cada uno con su motivo si no aplica; el de mantenimiento, «Recargar la página», «Diagnóstico de selectores», «Cerrar la sesión de este panel…» y «Agregar una cuenta de Google»; el de paneles, «{proveedor} · {palabra}» por panel en la vista.
+- Qué hace: el grupo «Ronda» ofrece «Recapturar el informe del integrador», «Recapturar la verificación», «Mostrar los paneles de los operadores» u «Ocultar los paneles de los operadores», «Capturar lo que ya está en los paneles», «Declarar la pregunta de esta ronda», «Ronda nueva con las respuestas copiadas» y «Abandonar la ronda», cada uno con su motivo si no aplica; el de mantenimiento, «Recargar la página», «Diagnóstico de selectores», «Cerrar la sesión de este panel…» y «Agregar una cuenta de Google»; el de paneles, «{proveedor} · {palabra}» por panel en la vista.
 - Condición y resultado observable: sin ronda abierta, «Abandonar la ronda» está deshabilitado con «No hay una ronda abierta.».
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:1368-1396 ; unity/Assets/Interfaz/PantallaRonda.cs:1220-1232
 - Prueba: manual — 1. Abrir la app sin ronda en un perfil de prueba. 2. Abrir el menú Ronda. 3. Comprobar los ítems deshabilitados y sus motivos.
@@ -148,7 +148,7 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 
 ### IFZ-021 · Lo que dice el lector de cada control
 - Qué hace: el nombre de un botón es su texto; el de una fila de panel, sus textos unidos con «, » (proveedor y estado); un texto de la etapa actual agrega «, etapa actual» y uno de una etapa hecha, «, hecha»; una casilla, su texto; un campo, su etiqueta y su contenido como valor. El estado es deshabilitado si el control no está habilitado y seleccionado si la casilla está marcada; solo se asigna lo que cambió, y asignarlo avisa al lector.
-- Condición y resultado observable: en Operación, el lector dice «3 Operación, etapa actual» y la fila de Kimi empieza con «Kimi, ».
+- Condición y resultado observable: en Revisión de pares, el lector dice «3 Revisión de pares, etapa actual» y la fila de Kimi empieza con «Kimi, ».
 - Fuente: unity/Assets/Interfaz/Lector.cs:55-64 ; unity/Assets/Interfaz/Lector.cs:87-101
 - Prueba: vector — unity/Assets/Interfaz/PruebaRonda.cs:541-547
 - Plataforma: ambas

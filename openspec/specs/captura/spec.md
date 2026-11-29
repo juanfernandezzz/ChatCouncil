@@ -42,14 +42,14 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Plataforma: ambas
 
 ### CAP-006 · Clasificación por etapa
-- Qué hace: según la etapa del registro, cada lectura va como respuesta, salida de operador, informe del integrador, salida de verificador o respuesta del redactor.
+- Qué hace: según la etapa del registro, cada lectura va como respuesta, salida de investigador, informe del integrador, salida de verificador o respuesta del redactor.
 - Condición y resultado observable: capturar al integrador en integración escribe un InformeIntegrador, no una Respuesta.
 - Fuente: motor/Runtime/Dominio.cs:180-206 ; motor/Runtime/Puerta.cs:345-347
 - Prueba: vector — motor/Tests/RondaPruebas.cs:85 (LasLecturasSeClasificanPorEtapa) ; motor/Tests/Referencias.g.cs:356 (Clasificaciones)
 - Plataforma: ambas
 
 ### CAP-007 · Antes del sello, capturar recaptura la investigación
-- Qué hace: en operación sin sello escrito, capturar un investigador recaptura su respuesta (vale la última).
+- Qué hace: en revisión de pares sin sello escrito, capturar un investigador recaptura su respuesta (vale la última).
 - Condición y resultado observable: tras recapturar, la respuesta vigente es la nueva.
 - Fuente: motor/Runtime/Puerta.cs:348-354
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:122 (AntesDeArmarLaOperacionCapturarRecapturaLaInvestigacion)
@@ -63,7 +63,7 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Plataforma: ambas
 
 ### CAP-009 · Un fallo nunca se adivina
-- Qué hace: una salida de operador que no se puede parsear, o un rol cuyo panel no estaba abierto, queda como ErrorCaptura; por ejemplo «el panel del {rol} ({id}) no estaba abierto al capturar».
+- Qué hace: una salida de investigador que no se puede parsear, o un rol cuyo panel no estaba abierto, queda como ErrorCaptura; por ejemplo «el panel del {rol} ({id}) no estaba abierto al capturar».
 - Condición y resultado observable: el registro tiene el ErrorCaptura y el panel aparece «Con problema».
 - Fuente: motor/Runtime/Puerta.cs:364-384
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:74 (UnaCapturaConErrorNoCierraLaInvestigacion)

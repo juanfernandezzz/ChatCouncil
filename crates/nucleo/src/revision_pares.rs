@@ -1451,6 +1451,16 @@ mod pruebas {
     }
 
     #[test]
+    fn revision_pares_una_direccion_de_fuente_en_un_hallazgo_pasa_y_una_de_chat_no() {
+        // PART-038, E3: el hallazgo con estado trae la dirección pública de la fuente que el investigador abrió.
+        let fuente =
+            t("CONVERGENCIA|HECHOS|P1,P3|VERIFICADO|misma fecha (https://example.org/comunicado)");
+        assert_eq!(fugas_de_proveedor_en_urls(&fuente), Vec::<Texto>::new());
+        let chat = t("CONVERGENCIA|HECHOS|P1|VERIFICADO|lo dice https://chatgpt.com/c/abc123");
+        assert_eq!(fugas_de_proveedor_en_urls(&chat).len(), 1);
+    }
+
+    #[test]
     fn revision_pares_una_fuente_de_docs_o_blog_de_un_proveedor_no_es_fuga() {
         for url in [
             "https://learn.chatgpt.com/guides/best-practices,",

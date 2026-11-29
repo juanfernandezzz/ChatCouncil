@@ -31,6 +31,16 @@ const POOL: [&str; 7] = [
     "perplexity",
 ];
 const A_MANO: &str = "Pregunta escrita a mano en cada página";
+// PART-038 (E8): el estado que cada investigador del POOL escribe en su hallazgo.
+const ESTADOS_DE_PRUEBA: [&str; 7] = [
+    "VERIFICADO",
+    "REFUTADO",
+    "NO_VERIFICABLE",
+    "NO_REVISADO",
+    "VERIFICADO",
+    "REFUTADO",
+    "NO_VERIFICABLE",
+];
 
 /// PART-037 (C2): las casillas del diálogo de las partes, como las ve la persona: (texto, marcada, fija).
 fn casillas_del_dialogo(ui: &crate::ventana::Ventana) -> Vec<(String, bool, bool)> {
@@ -1483,9 +1493,11 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         .take(3)
         .collect();
     let mut lecturas = Vec::new();
-    for id in POOL {
+    for (n, id) in POOL.iter().copied().enumerate() {
+        // PART-038 (E8): salidas de cinco campos, con un estado distinto según el investigador.
         let hallazgo = format!(
-            "CONVERGENCIA|ALCANCE|P1,P2|Las respuestas coinciden en el punto central ({id})."
+            "CONVERGENCIA|ALCANCE|P1,P2|{}|Las respuestas coinciden en el punto central ({id}); fuente https://example.org/{id}.",
+            ESTADOS_DE_PRUEBA[n]
         );
         let marcas = revision_pares_de(i, id)
             .map(|o| o.marcas)
@@ -1583,6 +1595,29 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
             salidas.len(),
             ui.get_barra_titulo()
         ),
+    );
+
+    // PART-038 (E8): cada hallazgo quedó con el estado que escribió su investigador.
+    let por_investigador: Vec<(String, String)> = salidas
+        .iter()
+        .filter_map(|s| {
+            let id = texto_de(s, "id")?;
+            let inv = texto_de(s, "investigadorId")?;
+            let h = de_tipo(&h, "hallazgo")
+                .into_iter()
+                .find(|x| texto_de(x, "salidaInvestigadorId").as_deref() == Some(id.as_str()))?;
+            Some((inv, texto_de(h, "estado")?))
+        })
+        .collect();
+    let estados_bien = POOL.iter().enumerate().all(|(n, id)| {
+        por_investigador
+            .iter()
+            .any(|(inv, e)| inv == id && e == ESTADOS_DE_PRUEBA[n])
+    });
+    a.anotar(
+        estados_bien && por_investigador.len() == 7,
+        "el estado de cada hallazgo queda en el registro",
+        &format!("{por_investigador:?}"),
     );
 
     roles(a, i, salida, &ronda).await?;
@@ -2205,6 +2240,17 @@ async fn roles(
             md.chars().count(),
             pdf.len()
         ),
+    );
+    // PART-038 (E8): cada hallazgo del informe trae su línea «Estado:».
+    let entradas = md
+        .lines()
+        .filter(|l| l.starts_with("**H") && l.contains("** — "))
+        .count();
+    let con_estado = md.lines().filter(|l| l.starts_with("Estado: ")).count();
+    a.anotar(
+        entradas > 0 && con_estado == entradas,
+        "el informe trae «Estado:» en cada hallazgo",
+        &format!("{entradas} hallazgos, {con_estado} líneas «Estado:»"),
     );
     // PART-037 (C4): con todo elegido, la subcarpeta de las revisiones de pares trae la salida de cada investigador.
     let revisiones_dir = carpeta.join(nucleo::informe::SUBCARPETA_REVISIONES);

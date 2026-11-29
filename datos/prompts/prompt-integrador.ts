@@ -21,6 +21,8 @@ export interface HallazgoParaIntegrador {
   /** null en las líneas LIMITACION — mismo campo que en T6. */
   eje: string | null;
   etiquetas: readonly string[];
+  /** VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO. */
+  estado: string;
   descripcion: string;
   /** "I4" — investigador (anonimizado) que registró este hallazgo. */
   investigador: string;
@@ -50,9 +52,11 @@ ARCHIVO: no pude leer el archivo adjunto
 
 No sigas sin esa primera linea. Despues de ella, ignora las marcas por completo y no las menciones de nuevo.
 
-Cada linea tiene seis campos: el identificador del hallazgo, su categoria, su eje, las respuestas que lo sostienen, su descripcion, y el investigador que lo registro.
+Cada linea tiene siete campos: el identificador del hallazgo, su categoria, su eje, las respuestas que lo sostienen, el estado de lo que el investigador comprobo, su descripcion, y el investigador que lo registro.
 
 Las lineas de categoria LIMITACION no describen las respuestas: registran algo que un investigador no pudo determinar. No las uses como prueba de que a las respuestas les falta algo.
+
+El estado dice lo que el investigador comprobo en la web: VERIFICADO (una fuente que abrio lo sostiene), REFUTADO (una fuente que abrio lo contradice), NO_VERIFICABLE (no encontro una fuente o no abrio) o NO_REVISADO (no lo comprobo). Un hallazgo REFUTADO no es un hecho en el que puedas apoyarte, y uno NO_VERIFICABLE o NO_REVISADO no esta comprobado.
 
 QUE TIENES QUE HACER
 
@@ -110,7 +114,7 @@ No trates de averiguar que sistema produjo cada respuesta. Los identificadores P
 
 function filaDe(h: HallazgoParaIntegrador): string {
   const etiquetas = h.etiquetas.length === 0 ? "—" : h.etiquetas.join(",");
-  return [h.id, h.categoria, h.eje ?? "", etiquetas, h.descripcion, h.investigador].join("|");
+  return [h.id, h.categoria, h.eje ?? "", etiquetas, h.estado, h.descripcion, h.investigador].join("|");
 }
 
 export function tablaDe(hallazgos: readonly HallazgoParaIntegrador[]): string {

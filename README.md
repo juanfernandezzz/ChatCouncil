@@ -7,7 +7,7 @@ ChatCouncil es un consejo de modelos de IA para investigar. Trabaja en las pági
 Cada ronda sigue el esquema 7-1-2-1:
 
 1. Siete investigadores responden la misma pregunta, cada uno en su página.
-2. Cada uno compara las respuestas de los otros seis, sin saber de quién son.
+2. Cada uno revisa las respuestas de los otros seis como un par revisor, sin saber de quién son: comprueba en la web lo que afirman y registra lo que encuentra.
 3. Un integrador escribe la integración de esos hallazgos: en qué convergen, en qué divergen y qué queda sin resolver.
 4. Dos verificadores hacen una última revisión de las fuentes, para encontrar errores antes de la respuesta final.
 5. Un redactor escribe la respuesta final.

@@ -1,16 +1,11 @@
-# handoff.md · lote PART-036 (rama part-036, un solo PR)
+# HANDOFF PARA EL PRÓXIMO LOTE
 
-## Estado
-- La captura corre las sondas en paralelo con techo de 2 s (TECHO_SONDA, crates/app/src/interfaz.rs); cuenta mensajes de la persona (unión, closest del primer compuesto, anidados descartados); el aviso es por panel y nombra al proveedor.
-- registrar_pegado ya no corta la ronda (Puerta::registrar_pegados_de_la_pregunta, ronda::pegado_sin_anotar); el informe usa las specs en uso (Puerta::usar_specs); la marca «abriendo» se suelta con la guarda Abriendo (Drop).
-- B3 PARADA por falta de datos: la ronda 0e319605… no tiene salidas de operadores ni hallazgos (bench/resultados/cc2-archivos.json: salidasVigentesDeOperadores 0, hallazgosEnLaTabla 0). El integrador es solo encabezado (55 bytes, 2 líneas, sha256 0375030e…401b); el redactor no se arma por falta de informe-integrador (informe_vigente, puerta.rs). Copia sin cambios (294b4909… antes y después). GLM sin limiteArchivoBytes. Prueba #[ignore] crates/nucleo/src/medicion_cc2.rs (CC2_REGISTRO, CC2_RONDA, CC2_SALIDA).
-- B1 hecha (capturas en C:\\cc-target\\tmp, fuera del repo). B2 NO se ejecutó: un rol no aparece listado sin página en la etapa Investigación (mostrar_rol y seleccionar, interfaz.rs); detalle en DESVIACIONES.md.
+Hechos comprobados al cierre de PART-038 (la actualización de la app real y las capturas van en el informe de cierre).
 
-## Abierto para Juan
-- ponytail-review: registrar_intentos con la ronda ya abierta dice «no se pudo abrir la ronda» (interfaz.rs, cierre de pedir); pegado_sin_anotar muestra un solo error; el divisor de selectores de la sonda no maneja escapes; medicion_cc2 usa SPECS_JSON embebido para el límite.
-- Medición de A2: medianas 353.9 ms antes y 314.3 ms después, ruido alto, CPU 25–56 % antes de medir (sobre 10 %): orientativa; toda comparación con la Unity va a E8.
-
-- No aplicado de la revisión: registrar_intentos que falla tras abrir_ronda dice «no se pudo abrir la ronda» (A5 cubre solo el pegado).
-
-## Cómo retomar
-Lee AGENTS.md, corre plannable run-next y revisa el informe de cierre de PART-036.
+- PART-037 mergeado: PR #18, merge 786210d. Comprobación: gh pr checks 18 (rust y migracion en verde), git log --oneline -2 en main.
+- Registro nuevo: conversaciones/<id>.v2.jsonl; el .jsonl anterior no se lee ni se toca. Comprobación: crates/nucleo/src/puerta.rs, prueba el_registro_de_antes_no_se_lee_ni_se_toca.
+- Estado del hallazgo: VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO; cuarto campo exacto, si no, NO_REVISADO. Comprobación: cargo test -p nucleo parseos_.
+- Archivo del integrador de siete campos y del redactor con ESTADO. Comprobación: cargo test -p nucleo prompts_.
+- Medición CC-2: bench/resultados/cc2-archivos.json (integrador 77.747 bytes, redactor 245.827 bytes, 339 hallazgos, sha256 de la copia sin cambios).
+- pruebaronda 121/121, autoprueba y pruebainterfaz fases 1 a 3 con exit 0 en part-038. Comprobación: ChatCouncil.exe -pruebaronda salida -datos DIR.
+- Abierto, fuera de alcance (DESVIACIONES.md): pista del paso en crates/nucleo/src/ronda.rs:324 dice «sin búsqueda web»; Esc en el diálogo de partes guarda y arma; «Guardar» sin guardar si hay otra acción en curso.

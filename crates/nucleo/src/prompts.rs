@@ -17,6 +17,8 @@ pub struct HallazgoParaIntegrador {
     pub categoria: Texto,
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
+    /// PART-038, E3: VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO.
+    pub estado: Texto,
     pub descripcion: Texto,
     pub investigador: String,
 }
@@ -28,6 +30,7 @@ pub struct HallazgoParaTabla {
     pub categoria: Texto,
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
+    pub estado: Texto,
     pub descripcion: Texto,
     pub investigador_id_original: String,
 }
@@ -41,6 +44,7 @@ pub struct FilaTabla {
     pub categoria: Texto,
     pub eje: Option<Texto>,
     pub etiquetas: Vec<Texto>,
+    pub estado: Texto,
     pub descripcion: Texto,
     /// PART-022, R14: los IDs de las filas del mismo investigador que eran iguales en todo salvo el ID.
     pub repetidos: Vec<String>,
@@ -110,7 +114,7 @@ fn armar(fuente: &'static str, pares: &[(&str, &Texto)]) -> Texto {
     Texto::desde_utf16(&revision_pares::sustituir(&plantilla, &pares))
 }
 
-/// Lo que recibe el integrador como {{HALLAZGOS}}: H##|CATEGORIA|EJE|P#,P#|DESCRIPCION|O##.
+/// Lo que recibe el integrador como {{HALLAZGOS}}: H##|CATEGORIA|EJE|P#,P#|ESTADO|DESCRIPCION|O##.
 pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
     let (vacio, guion) = (Texto::default(), Texto::from("—"));
     let filas: Vec<Texto> = hallazgos
@@ -132,6 +136,7 @@ pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
                     &h.categoria,
                     eje,
                     &etiquetas,
+                    &h.estado,
                     &h.descripcion,
                     &investigador,
                 ],
@@ -204,6 +209,7 @@ pub fn armar_tabla_hallazgos(
         &'a Option<Texto>,
         &'a Vec<Texto>,
         &'a Texto,
+        &'a Texto,
     );
     let mut lugar: HashMap<Clave, usize> = HashMap::new();
     for h in hallazgos {
@@ -212,6 +218,7 @@ pub fn armar_tabla_hallazgos(
             &h.categoria,
             &h.eje,
             &h.etiquetas,
+            &h.estado,
             &h.descripcion,
         );
         match lugar.get(&clave) {
@@ -242,6 +249,7 @@ pub fn armar_tabla_hallazgos(
                 categoria: h.categoria.clone(),
                 eje: h.eje.clone(),
                 etiquetas: h.etiquetas.clone(),
+                estado: h.estado.clone(),
                 descripcion: h.descripcion.clone(),
                 repetidos,
             })
@@ -254,6 +262,7 @@ pub fn armar_tabla_hallazgos(
             categoria: f.categoria.clone(),
             eje: f.eje.clone(),
             etiquetas: f.etiquetas.clone(),
+            estado: f.estado.clone(),
             descripcion: f.descripcion.clone(),
             investigador: f.codigo_investigador.clone(),
         })
@@ -275,7 +284,7 @@ pub fn armar_archivo_redactor(m: &MaterialRedactor) -> Texto {
     }
     partes.extend([
         "===== HALLAZGOS =====".into(),
-        "H##|CATEGORIA|EJE|RESPUESTAS|DESCRIPCION|INVESTIGADOR".into(),
+        "H##|CATEGORIA|EJE|RESPUESTAS|ESTADO|DESCRIPCION|INVESTIGADOR".into(),
         m.tabla.clone(),
         "===== RESPUESTAS =====".into(),
         Texto::desde_utf16(&revision_pares::cuerpo_de(&m.respuestas)),
@@ -652,6 +661,7 @@ mod pruebas {
                 categoria: texto_de(campo(h, "categoria")).clone(),
                 eje: opcional(campo(h, "eje")),
                 etiquetas: textos(campo(h, "etiquetas")),
+                estado: texto_de(campo(h, "estado")).clone(),
                 descripcion: texto_de(campo(h, "descripcion")).clone(),
                 investigador: str_de(campo(h, "investigador")).into(),
             })
@@ -678,6 +688,7 @@ mod pruebas {
             categoria: "DIVERGENCIA".into(),
             eje: Some("HECHOS".into()),
             etiquetas: vec!["P1".into()],
+            estado: "NO_REVISADO".into(),
             descripcion: d.into(),
             investigador_id_original: op.into(),
         };
@@ -757,6 +768,7 @@ mod pruebas {
                 categoria: texto_de(campo(h, "categoria")).clone(),
                 eje: opcional(campo(h, "eje")),
                 etiquetas: textos(campo(h, "etiquetas")),
+                estado: texto_de(campo(h, "estado")).clone(),
                 descripcion: texto_de(campo(h, "descripcion")).clone(),
                 investigador_id_original: str_de(campo(h, "investigadorIdOriginal")).into(),
             })
@@ -804,6 +816,7 @@ mod pruebas {
                                 ("categoria", vt(&f.categoria)),
                                 ("eje", eje(&f.eje)),
                                 ("etiquetas", etiquetas(&f.etiquetas)),
+                                ("estado", vt(&f.estado)),
                                 ("descripcion", vt(&f.descripcion)),
                             ])
                         })
@@ -822,6 +835,7 @@ mod pruebas {
                                 ("categoria", vt(&h.categoria)),
                                 ("eje", eje(&h.eje)),
                                 ("etiquetas", etiquetas(&h.etiquetas)),
+                                ("estado", vt(&h.estado)),
                                 ("descripcion", vt(&h.descripcion)),
                                 ("investigador", vs(&h.investigador)),
                             ])

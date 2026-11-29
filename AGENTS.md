@@ -43,7 +43,7 @@ La lista viva de gates vive en el CI (`.github/workflows/`). Un gate se mantiene
 ## Git
 
 - `git add` por ruta; commits que explican por qué; push cuando está verificado.
-- Cambios grandes: rama y PR. Juan hace el merge.
+- Cambios grandes: rama y PR. El merge lo haces tú con gh, con el CI en verde (D50.2). handoff.md va dentro del PR; lo que pase después del merge (Release, versión instalada, sha del registro) va solo en el informe, sin commit a main (D60).
 - Hooks: si GateGuard pide datos, los das y sigues. Si un hook bloquea (git-guardrails u otro), paras y reportas.
 - Relevo con el chat: al cerrar un lote escribes handoff.md, lo pones al final del informe y dejas el informe en el portapapeles (D19).
 

@@ -760,5 +760,110 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         "al salir de Ayuda y volver, los créditos están plegados",
         &format!("creditos-abiertos: {}", ui.get_creditos_abiertos()),
     );
+
+    // PART-039 (E, D61): en la vista ancha la página empieza a la altura de la lista, sin fila de cabecera encima.
+    ui.window().set_size(slint::LogicalSize::new(1280.0, 800.0));
+    ui.invoke_ir(SharedString::from("ronda"));
+    hasta(30, || i.panel_visible().is_some()).await;
+    esperar(400).await;
+    let (pagina_y, lista_y) = (ui.get_pagina_y(), ui.get_lista_y());
+    a.anotar(
+        i.panel_visible().is_some() && (pagina_y - lista_y).abs() <= 1.0,
+        "la página empieza a la altura de la lista",
+        &format!(
+            "página en y {pagina_y}, lista en y {lista_y}, diferencia {} px",
+            pagina_y - lista_y
+        ),
+    );
+
+    // «Más…» y la acción del panel están en la fila de la guía; F4 y F5 llegan a «Más…» (enfocar("cabecera")).
+    let id_visible = i
+        .filas
+        .iter()
+        .find(|f| f.actual)
+        .map(|f| f.id.to_string())
+        .unwrap_or_default();
+    // (El foco de F4 y F5 sobre «Más…» lo comprueba la prueba de la Ronda con teclas de verdad.)
+    let titulo_fila = ui.get_cabecera_titulo().to_string();
+    let mas = nombres(w).await;
+    a.anotar(
+        !titulo_fila.is_empty()
+            && tiene(&mas, &format!("Más acciones del panel {titulo_fila}"))
+            && tiene(&mas, "Ronda"),
+        "«Más…» lleva el nombre del panel y está junto a «Ronda…» en la fila de la guía",
+        &format!("título «{titulo_fila}»"),
+    );
+
+    // El problema del panel se ve en la columna de la frase y desaparece cuando se vacía.
+    let titulo = ui.get_cabecera_titulo().to_string();
+    let con_problema = format!("{titulo}: no se pudo pegar");
+    // El sondeo de la Ronda reescribe el problema cada 1,5 s: se reintenta hasta que una lectura lo alcance.
+    let mut con = Vec::new();
+    for _ in 0..8 {
+        ui.set_cabecera_problema(SharedString::from("no se pudo pegar"));
+        esperar(30).await;
+        con = nombres(w).await;
+        if tiene(&con, &con_problema) {
+            break;
+        }
+    }
+    ui.set_cabecera_problema(SharedString::new());
+    esperar(100).await;
+    let sin = nombres(w).await;
+    a.anotar(
+        !titulo.is_empty() && tiene(&con, &con_problema) && !tiene(&sin, &con_problema),
+        "el problema del panel se ve en la columna de la frase y se va al vaciarse",
+        &format!(
+            "título «{titulo}»; con problema: {}; vacío: {}",
+            tiene(&con, &con_problema),
+            tiene(&sin, &con_problema)
+        ),
+    );
+
+    // El zoom distinto de 100 % va en el estado de la fila del panel; en 100 % no.
+    let estado_fila = |i: &Interfaz| {
+        i.filas
+            .iter()
+            .find(|f| f.actual)
+            .map(|f| f.estado.to_string())
+            .unwrap_or_default()
+    };
+    let poner_zoom = |z: i64| {
+        if let Some(r) = i.ronda.borrow().as_ref() {
+            r.pagina.borrow_mut().insert(
+                id_visible.clone(),
+                paneles::EstadoPagina {
+                    generando: None,
+                    fin: None,
+                    zoom: Some(z),
+                },
+            );
+        }
+        i.refrescar();
+    };
+    // El sondeo de la Ronda reescribe el estado de la página cada 1,5 s: se reintenta hasta que una lectura lo vea.
+    let mut con_zoom = String::new();
+    for _ in 0..10 {
+        poner_zoom(110);
+        esperar(300).await;
+        con_zoom = estado_fila(i);
+        if con_zoom.ends_with(" · Zoom 110 %") {
+            break;
+        }
+    }
+    let mut sin_zoom = String::new();
+    for _ in 0..10 {
+        poner_zoom(100);
+        esperar(300).await;
+        sin_zoom = estado_fila(i);
+        if !sin_zoom.contains("Zoom") {
+            break;
+        }
+    }
+    a.anotar(
+        con_zoom.ends_with(" · Zoom 110 %") && !sin_zoom.contains("Zoom"),
+        "el zoom distinto de 100 % se ve en el estado de la fila del panel",
+        &format!("con 110: «{con_zoom}»; con 100: «{sin_zoom}»"),
+    );
     Ok(())
 }

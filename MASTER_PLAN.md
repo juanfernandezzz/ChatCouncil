@@ -194,3 +194,8 @@
   - Outcome: La etapa 3 es una revisión de pares con búsqueda web, y cada hallazgo lleva el estado de lo que se comprobó
   - Evidence: recorded
 
+- [x] Part 39: Read `plans/PART39_PLAN.ai.md`
+  - Scenario: SCN-039
+  - Outcome: La etapa 3 pide búsqueda web en todos sus textos, la línea de limitación dice cinco campos, el estado de cada hallazgo se lee aunque venga escrito de otra forma, y la página del panel usa todo el alto
+  - Evidence: recorded
+

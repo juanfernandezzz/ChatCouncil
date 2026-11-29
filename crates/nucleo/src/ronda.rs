@@ -321,7 +321,7 @@ pub fn recordatorio(etapa: &str) -> &'static str {
             "En cada panel, activa la búsqueda web o la investigación profunda del proveedor, revisa y envía. Antes de capturar, abre el panel de fuentes."
         }
         "revision-pares" => {
-            "En cada panel, activa el razonamiento, sin búsqueda web. Revisa la revisión de pares y envíala. Si va con archivo, comprueba que quedó adjunto."
+            "En cada panel, activa la búsqueda web y el razonamiento: la revisión de pares comprueba lo que afirman las respuestas. Revisa el prompt y envíalo. Si va con archivo, comprueba que quedó adjunto."
         }
         "integracion" => {
             "En el panel del integrador, activa el razonamiento, sin búsqueda web. Revisa el prompt y envíalo."
@@ -735,6 +735,12 @@ mod pruebas {
             recordatorio("verificacion"),
             "En el panel de cada verificador, activa la búsqueda web y el razonamiento, no la investigación profunda (devuelve un informe, no las líneas que pide el prompt); revisa y envía."
         );
+        // PART-039 (A): la revisión de pares lleva búsqueda web (D60.2).
+        assert_eq!(
+            recordatorio("revision-pares"),
+            "En cada panel, activa la búsqueda web y el razonamiento: la revisión de pares comprueba lo que afirman las respuestas. Revisa el prompt y envíalo. Si va con archivo, comprueba que quedó adjunto."
+        );
+        assert!(!recordatorio("revision-pares").contains("sin búsqueda web"));
     }
 
     /// PART-031 (E1 B): un proveedor que es solo panel (Muse) puede ser integrador o redactor, nunca verificador ni

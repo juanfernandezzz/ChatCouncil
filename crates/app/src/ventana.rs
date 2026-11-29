@@ -354,6 +354,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         init => { self.ancho-visto = self.width; }
         changed width => { self.ancho-visto = self.width; }
         out property <bool> ancha: root.ancho-visto >= 840px;
+        // PART-039 (E): dónde empieza la página y dónde la lista; la prueba de la interfaz las compara.
+        out property <length> pagina-y: pagina.absolute-position.y;
+        out property <length> lista-y: lista.absolute-position.y;
         out property <bool> compacta: root.ancho-visto < 600px;
         out property <bool> riel-visible: !root.primer-arranque && !root.compacta;
         // A4 (D28): al cambiar de clase, lo enfocado puede dejar de existir y F1 a F5 no llegarían (como en D49).
@@ -676,8 +679,17 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                 VerticalLayout {
                                     Parrafo { text: root.frase; }
                                     Secundario { text: root.contadores; }
+                                    if root.cabecera-problema != "" : Parrafo { text: root.cabecera-titulo + ": " + root.cabecera-problema; color: Tono.problema; }
                                     // IFZ-007: el resultado se anuncia sin mover el foco (WCAG 4.1.3).
                                     Parrafo { text: root.resultado; color: root.resultado-problema ? Tono.problema : Palette.foreground; accessible-role: text; accessible-label: self.text; accessible-live-region: polite; }
+                                }
+                                VerticalLayout {
+                                    alignment: start;
+                                    HorizontalLayout {
+                                        spacing: 8px;
+                                        if root.accion-texto != "" : Boton { text: root.accion-texto; habilitado: !root.ocupado; clicked => { root.accion-panel(); } }
+                                        mas-panel := Boton { text: "Más…"; etiqueta: "Más acciones del panel " + root.cabecera-titulo; clicked => { root.menu-desde(self.absolute-position, self.height, "panel"); } }
+                                    }
                                 }
                                 VerticalLayout { alignment: start; ronda-menu := Boton { text: "Ronda…"; clicked => { root.menu-desde(self.absolute-position, self.height, "ronda"); } } }
                             }
@@ -712,20 +724,6 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                             }
                             VerticalLayout {
                                 spacing: 4px;
-                                HorizontalLayout {
-                                    visible: root.ancha;
-                                    height: root.ancha ? max(48px, self.preferred-height) : 0px;
-                                    spacing: 8px;
-                                    VerticalLayout { alignment: center; Icono { estado: root.icono-visible; } }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        horizontal-stretch: 1;
-                                        Text { text: root.cabecera-titulo; font-weight: 600; wrap: word-wrap; color: Palette.foreground; }
-                                        if root.cabecera-problema != "" : Text { text: root.cabecera-problema; wrap: word-wrap; color: Tono.problema; }
-                                    }
-                                    if root.accion-texto != "" : Boton { text: root.accion-texto; habilitado: !root.ocupado; clicked => { root.accion-panel(); } }
-                                    mas-panel := Boton { text: "Más…"; clicked => { root.menu-desde(self.absolute-position, self.height, "panel"); } }
-                                }
                                 // La página del proveedor (vista nativa) va encima de este rectángulo.
                                 pagina := Rectangle {
                                     border-width: 1px;

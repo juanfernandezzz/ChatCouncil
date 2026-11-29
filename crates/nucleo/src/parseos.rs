@@ -262,6 +262,34 @@ pub struct Hallazgos {
     pub ultima_cortada: bool,
 }
 
+/// PART-039 (C): blanco, `*` o ``` en el borde de un campo; no cuentan para leer el estado.
+fn marca_de_borde(c: &u16) -> bool {
+    b(*c) || *c == ESTRELLA || *c == b'`' as u16
+}
+
+/// PART-039 (C, D60.3): el estado de un campo si, sin marcas de borde, en mayúsculas y con espacio o guion como
+/// guion bajo, es exactamente uno de ESTADOS; devuelve la forma canónica.
+fn estado_de(campo: &U) -> Option<&'static str> {
+    let ini = campo.iter().position(|c| !marca_de_borde(c))?;
+    let fin = campo.iter().rposition(|c| !marca_de_borde(c))?;
+    let norm: Vec<u16> = mayusculas(&campo[ini..=fin])
+        .into_iter()
+        .map(|c| {
+            if b(c) || c == b'-' as u16 {
+                b'_' as u16
+            } else {
+                c
+            }
+        })
+        .collect();
+    ESTADOS.iter().copied().find(|e| es(&norm, e))
+}
+
+/// PART-039 (C): una descripción vacía, o que es solo un estado, es una línea cortada.
+fn vacia_o_estado(descripcion: &U) -> bool {
+    descripcion.iter().all(marca_de_borde) || estado_de(descripcion).is_some()
+}
+
 fn etiquetas(campo: &U) -> Vec<&U> {
     let t = trim(campo);
     if t.is_empty() || es(t, "—") || es(t, "-") || es(&mayusculas(t), "NINGUNA") {
@@ -308,10 +336,11 @@ pub fn parsear_hallazgos<S: AsRef<str>>(salida: &Texto, validas: &[S]) -> Hallaz
         let linea = trim(&limpia);
         let con_eje = prefijo(linea, &CATEGORIAS4);
         let categoria = con_eje.or_else(|| prefijo(linea, &CATEGORIAS_LIMITACION));
-        // PART-038, E2: con eje, cinco campos si el cuarto es exactamente un estado; si no, cuatro y NO_REVISADO.
+        // PART-038, E2: con eje, cinco campos si el cuarto es un estado (PART-039: en cualquier forma); si no,
+        // cuatro y NO_REVISADO.
         let con_estado = con_eje.and_then(|_| campos(linea, 5)).and_then(|c| {
-            let e = ESTADOS.iter().find(|e| es(trim(c[3]), e))?;
-            Some((c, *e))
+            let e = estado_de(c[3])?;
+            Some((c, e))
         });
         let Some((categoria, c)) = categoria.and_then(|cat| {
             let c = match &con_estado {
@@ -322,7 +351,8 @@ pub fn parsear_hallazgos<S: AsRef<str>>(salida: &Texto, validas: &[S]) -> Hallaz
                 }
                 None => campos(linea, if con_eje.is_some() { 4 } else { 3 })?,
             };
-            Some((cat, c))
+            // PART-039 (C): con eje, la descripción vacía o solo un estado deja la línea cortada.
+            (con_eje.is_none() || !vacia_o_estado(c[c.len() - 1])).then_some((cat, c))
         }) else {
             r.lineas_descartadas += 1;
             r.ultima_cortada = categoria.is_some();
@@ -1987,9 +2017,10 @@ mod pruebas {
 
     #[test]
     fn parseos_un_cuarto_campo_que_no_es_estado_es_parte_de_la_descripcion() {
+        // PART-039 (D60.3): VERIFICADA no es un estado; «verificado» en minúsculas ahora sí lo es.
         let r = parsear_hallazgos(
             &t(
-                "CONVERGENCIA|HECHOS|P1|VERIFICADA|la descripcion sigue\nCONVERGENCIA|HECHOS|P1|verificado|minuscula no vale",
+                "CONVERGENCIA|HECHOS|P1|VERIFICADA|la descripcion sigue\nCONVERGENCIA|HECHOS|P1|verificado|minuscula ahora vale",
             ),
             &P1_A_P6,
         );
@@ -1998,11 +2029,44 @@ mod pruebas {
             r.hallazgos[0].descripcion,
             t("VERIFICADA|la descripcion sigue")
         );
-        assert_eq!(r.hallazgos[1].estado, "NO_REVISADO");
-        assert_eq!(
-            r.hallazgos[1].descripcion,
-            t("verificado|minuscula no vale")
-        );
+        assert_eq!(r.hallazgos[1].estado, "VERIFICADO");
+        assert_eq!(r.hallazgos[1].descripcion, t("minuscula ahora vale"));
+    }
+
+    /// PART-039 (C): el estado se lee en cualquier forma y se guarda canónico.
+    #[test]
+    fn parseos_el_estado_se_lee_en_negrita_minusculas_con_espacio_guion_o_comillas_de_codigo() {
+        let casos = [
+            ("CONVERGENCIA|HECHOS|P1|**VERIFICADO**|desc", "VERIFICADO"),
+            ("DIVERGENCIA|HECHOS|P1,P2|Refutado|desc", "REFUTADO"),
+            (
+                "SINGULARIDAD|FUENTES|P4|NO VERIFICABLE|desc",
+                "NO_VERIFICABLE",
+            ),
+            ("AUSENCIA|HECHOS|—|no-revisado|desc", "NO_REVISADO"),
+            ("CONVERGENCIA|HECHOS|P1|`NO_REVISADO`|desc", "NO_REVISADO"),
+        ];
+        for (linea, estado) in casos {
+            let r = parsear_hallazgos(&t(linea), &P1_A_P6);
+            assert_eq!(r.hallazgos.len(), 1, "{linea}");
+            assert_eq!(r.hallazgos[0].estado, estado, "{linea}");
+            assert_eq!(r.hallazgos[0].descripcion, t("desc"), "{linea}");
+            assert_eq!(r.lineas_descartadas, 0, "{linea}");
+        }
+    }
+
+    /// PART-039 (C): con eje, una descripción vacía o que es solo un estado es una línea cortada.
+    #[test]
+    fn parseos_una_linea_con_eje_sin_descripcion_despues_del_estado_se_descarta_como_cortada() {
+        for linea in [
+            "CONVERGENCIA|HECHOS|P1|VERIFICADO",
+            "CONVERGENCIA|HECHOS|P1|VERIFICADO|",
+        ] {
+            let r = parsear_hallazgos(&t(linea), &P1_A_P6);
+            assert!(r.hallazgos.is_empty(), "{linea}");
+            assert_eq!(r.lineas_descartadas, 1, "{linea}");
+            assert!(r.ultima_cortada, "{linea}");
+        }
     }
 
     // PART-022, R30: un eje fuera de los tres se marca igual que una etiqueta inválida.

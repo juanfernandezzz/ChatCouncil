@@ -1805,6 +1805,23 @@ mod pruebas {
         }
     }
 
+    /// PART-039 (B): las líneas LIMITACION llevan tres campos en vez de cinco (categoría, etiquetas y
+    /// descripción; sin eje ni estado), en las dos plantillas (D60.2).
+    #[test]
+    fn revision_pares_la_limitacion_dice_tres_campos_en_vez_de_cinco_en_las_dos_plantillas() {
+        let respuestas = respuestas_etiquetadas();
+        let pregunta = Texto::from("¿Qué dice la evidencia sobre X?");
+        let sin_archivo = armar_prompt_revision_pares(&pregunta, &respuestas)
+            .para_mostrar()
+            .into_owned();
+        let (con_archivo, _) = armar_prompt_revision_pares_con_archivo(&pregunta, &respuestas);
+        let con_archivo = con_archivo.para_mostrar().into_owned();
+        for t in [&sin_archivo, &con_archivo] {
+            assert!(t.contains("tres campos en vez de cinco y no llevan eje ni estado"));
+            assert!(!t.contains("en vez de cuatro"));
+        }
+    }
+
     #[test]
     #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
     fn revision_pares_los_prompts_de_revision_pares_son_los_de_la_unity() {

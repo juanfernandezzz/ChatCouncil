@@ -714,5 +714,48 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
             ui.get_busqueda_estado()
         ),
     );
+    // PART-037 (B3): en Ayuda los créditos de terceros quedan plegados detrás de un botón, y se pliegan al salir.
+    let w = crate::lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
+    let nombres = |w: isize| {
+        let h = crate::lector::en_hilo(w, |u| Ok(u.nodos()?.into_iter().map(|n| n.nombre).collect::<Vec<_>>()));
+        async move {
+            hasta(60, || h.is_finished()).await;
+            if !h.is_finished() {
+                return Vec::new();
+            }
+            h.join().ok().and_then(Result::ok).unwrap_or_default()
+        }
+    };
+    // La lista de accesibilidad solo trae lo que cabe en la ventana: se alarga para ver Ayuda entera.
+    ui.window().set_size(slint::LogicalSize::new(1280.0, 4000.0));
+    ui.invoke_ir(SharedString::from("ayuda"));
+    esperar(500).await;
+    let plegada = nombres(w).await;
+    let tiene = |v: &[String], t: &str| v.iter().any(|n| n == t);
+    a.anotar(
+        tiene(&plegada, "Acerca de ChatCouncil")
+            && tiene(&plegada, "Buscar actualizaciones")
+            && tiene(&plegada, "Mostrar los créditos")
+            && !tiene(&plegada, "Licencias de terceros"),
+        "Ayuda abre con los créditos plegados",
+        &format!("nodos: {plegada:?}"),
+    );
+    ui.set_creditos_abiertos(true);
+    esperar(300).await;
+    let abierta = nombres(w).await;
+    a.anotar(
+        tiene(&abierta, "Ocultar los créditos") && tiene(&abierta, "Licencias de terceros"),
+        "«Mostrar los créditos» despliega las licencias",
+        &format!("nodos: {abierta:?}"),
+    );
+    ui.invoke_ir(SharedString::from("ajustes"));
+    ui.invoke_ir(SharedString::from("ayuda"));
+    esperar(300).await;
+    let vuelta = nombres(w).await;
+    a.anotar(
+        !ui.get_creditos_abiertos() && !tiene(&vuelta, "Licencias de terceros"),
+        "al salir de Ayuda y volver, los créditos están plegados",
+        &format!("creditos-abiertos: {}", ui.get_creditos_abiertos()),
+    );
     Ok(())
 }

@@ -539,7 +539,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     } else if !limitaciones.is_empty() {
         entradas(&limitaciones)
     } else {
-        "Ningun investigador registro limitaciones.".into()
+        "Ningún investigador registró limitaciones.".into()
     };
     let seccion_participacion: Texto = if input.participacion_investigadores.is_empty() {
         "No hay investigadores registrados para esta ronda.".into()
@@ -610,7 +610,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
         "".into(),
         lectura,
         "".into(),
-        "## Participación de investigadores".into(),
+        "## Participación de los investigadores".into(),
         "".into(),
         seccion_participacion,
         "".into(),

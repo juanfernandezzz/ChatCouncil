@@ -8,9 +8,11 @@ Cada ronda sigue el esquema 7-1-2-1:
 
 1. Siete investigadores responden la misma pregunta, cada uno en su página.
 2. Cada uno compara las respuestas de los otros seis, sin saber de quién son.
-3. Un integrador junta esas comparaciones.
-4. Dos verificadores contrastan lo más importante con fuentes externas.
+3. Un integrador escribe la integración de esos hallazgos: en qué convergen, en qué divergen y qué queda sin resolver.
+4. Dos verificadores hacen una última revisión de las fuentes, para encontrar errores antes de la respuesta final.
 5. Un redactor escribe la respuesta final.
+
+Los siete que responden son los investigadores. Los que tienen un rol (el integrador, los verificadores y el redactor) son los operadores. A todos, la app los llama proveedores.
 
 La app pega en los paneles. Tú envías con «Enviar a todos», confirmas con «Sí» y decides cuándo capturar.
 

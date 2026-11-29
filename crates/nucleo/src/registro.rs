@@ -571,11 +571,14 @@ pub fn leer(contenido: &str) -> RegistroLeido {
     r
 }
 
-/// conversaciones/<id>.jsonl dentro de la carpeta de datos.
+/// Sufijo del archivo del registro vigente (D59): la app no lee ni escribe los `<id>.jsonl` de antes.
+pub const SUFIJO_REGISTRO: &str = ".v2.jsonl";
+
+/// conversaciones/<id>.v2.jsonl dentro de la carpeta de datos.
 pub fn ruta_archivo(carpeta: &Path, conversacion_id: &str) -> PathBuf {
     carpeta
         .join("conversaciones")
-        .join(format!("{conversacion_id}.jsonl"))
+        .join(format!("{conversacion_id}{SUFIJO_REGISTRO}"))
 }
 
 /// El registro de una conversación; vacío si el archivo no existe. Los bytes se decodifican tal cual:

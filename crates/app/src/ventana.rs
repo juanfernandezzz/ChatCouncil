@@ -51,6 +51,9 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         in property <string> text;
         in property <bool> primario;
         in property <bool> habilitado: true;
+        // Un botón que despliega o pliega algo: el lector oye el estado.
+        in property <bool> expandible;
+        in property <bool> expandido;
         // El nombre para el lector cuando el texto es un signo (‹ ›).
         in property <string> etiqueta;
         // Los botones del menú, el diálogo y el cajón; los demás quedan inertes con un modal abierto.
@@ -72,6 +75,8 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
             enabled: root.habilitado;
             accessible-label: root.etiqueta != "" ? root.etiqueta : root.text;
             accessible-enabled: root.habilitado && !root.inerte;
+            accessible-expandable: root.expandible;
+            accessible-expanded: root.expandido;
             clicked => { if (!root.inerte) { root.clicked(); } }
         }
         Anillo { foco: b.has-focus; }
@@ -511,6 +516,8 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
         callback buscar-actualizaciones();
         callback version-encontrada(string);
         in-out property <string> busqueda-estado;
+        // Los créditos de terceros de Ayuda empiezan plegados.
+        in-out property <bool> creditos-abiertos: false;
 
         // D27, A3: el menor entre 600 y el alto que deja al panel su alto mínimo (200: ALTO_MINIMO_PANEL).
         public pure function maximo-del-asa() -> length {
@@ -948,10 +955,22 @@ export struct Renglon { grupo: string, texto: string, motivo: string }
                                 Parrafo { text: "Al abrirse, la app busca una versión nueva y te la ofrece arriba. También puedes buscarla ahora con este botón."; }
                                 HorizontalLayout { alignment: start; Boton { text: "Buscar actualizaciones"; clicked => { root.buscar-actualizaciones(); } } }
                                 if root.busqueda-estado != "" : Secundario { text: root.busqueda-estado; }
-                                Text { text: "Licencias de terceros"; font-weight: 600; color: Palette.foreground; }
                                 // La licencia libre de Slint pide mostrar este aviso (Royalty-free 2.0).
                                 HorizontalLayout { alignment: start; AboutSlint { } }
-                                Secundario { text: root.licencias; }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Boton {
+                                        text: root.creditos-abiertos ? "Ocultar los créditos" : "Mostrar los créditos";
+                                        expandible: true;
+                                        expandido: root.creditos-abiertos;
+                                        clicked => { root.creditos-abiertos = !root.creditos-abiertos; }
+                                    }
+                                }
+                                if root.creditos-abiertos : VerticalLayout {
+                                    spacing: 10px;
+                                    Text { text: "Licencias de terceros"; font-weight: 600; color: Palette.foreground; }
+                                    Secundario { text: root.licencias; }
+                                }
                             }
                         }
                     }

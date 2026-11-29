@@ -82,6 +82,7 @@ pub(crate) fn buscar_con(
 pub(crate) fn al_salir_de_ayuda(ui: &Ventana) {
     BUSQUEDA.fetch_add(1, Ordering::SeqCst);
     ui.set_busqueda_estado("".into());
+    ui.set_creditos_abiertos(false);
 }
 
 /// «Actualizar ahora» de la ventana: el mismo camino que el botón del aviso de arriba (descargar e instalar),

@@ -435,7 +435,7 @@ pub fn desfase_local_del_sistema(_: SystemTime) -> i64 {
     0
 }
 
-/// Los .jsonl de conversaciones/, en orden de nombre (el de NTFS, el que ve la Unity).
+/// Los .v2.jsonl de conversaciones/, en orden de nombre (el de NTFS); los .jsonl de antes no se listan (D59).
 fn archivos_de_conversacion(carpeta: &Path) -> Vec<String> {
     let Ok(dir) = fs::read_dir(carpeta.join("conversaciones")) else {
         return Vec::new();
@@ -446,7 +446,7 @@ fn archivos_de_conversacion(carpeta: &Path) -> Vec<String> {
                 .file_name()
                 .into_string()
                 .ok()?
-                .strip_suffix(".jsonl")
+                .strip_suffix(registro::SUFIJO_REGISTRO)
                 .map(String::from)
         })
         .collect();
@@ -4154,6 +4154,27 @@ mod pruebas {
         assert_eq!(despues.hechos.len(), primera.hechos.len() + 1);
     }
 
+    /// PART-037 (A11, D59): el registro de ahora vive en `<id>.v2.jsonl`; un `<id>.jsonl` de antes ni se lista ni se lee ni se toca.
+    #[test]
+    fn el_registro_de_antes_no_se_lee_ni_se_toca() {
+        let c = Carpeta::nueva("registro-v2");
+        fs::create_dir_all(c.0.join("conversaciones")).unwrap();
+        let viejo = c.0.join("conversaciones").join("viejo.jsonl");
+        let contenido = b"{\"tipo\":\"conversacion\",\"esquema\":1,\"id\":\"viejo\"}\n";
+        fs::write(&viejo, contenido).unwrap();
+        fs::write(c.0.join("conversaciones").join("nuevo.v2.jsonl"), b"").unwrap();
+        assert_eq!(archivos_de_conversacion(&c.0), vec!["nuevo".to_string()]);
+        let mut p = nueva_puerta(&c.0);
+        p.restaurar_ronda_activa();
+        assert_eq!(p.conversacion_actual(), None);
+        assert!(p.rondas_anteriores().is_empty());
+        let nueva = p.abrir_ronda("otra").unwrap();
+        assert!(!nueva.is_empty());
+        let archivo = registro::ruta_archivo(&c.0, p.conversacion_actual().unwrap());
+        assert!(archivo.to_string_lossy().ends_with(".v2.jsonl"), "{archivo:?}");
+        assert_eq!(fs::read(&viejo).unwrap(), contenido, "el archivo de antes no cambia");
+    }
+
     #[test]
     fn la_ronda_activa_se_restaura_del_registro() {
         let c = Carpeta::nueva("restaurar");
@@ -4187,7 +4208,7 @@ mod pruebas {
         conv("prueba", "2026-10-06T10:00:00.000Z", true, &[0]);
         conv("sin-rondas", "2026-10-06T11:00:00.000Z", false, &[]);
         fs::write(
-            c.0.join("conversaciones").join("ilegible.jsonl"),
+            c.0.join("conversaciones").join("ilegible.v2.jsonl"),
             "no es json\n",
         )
         .unwrap();

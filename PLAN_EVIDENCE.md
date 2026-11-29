@@ -872,3 +872,10 @@ Estado de cada hallazgo y etapa 3 como revisión de pares (E1 a E8). Rojo de E2:
 
 Artifacts:
 - cargo test --workspace; autoprueba; pruebainterfaz; pruebaronda
+
+### PART-038
+
+E1 a E8 hechos; gates en verde; ver PLAN_EVIDENCE.md
+
+Artifacts:
+- cargo test --workspace; pruebaronda 121/121

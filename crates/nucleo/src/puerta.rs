@@ -474,7 +474,10 @@ fn para_tabla(hechos: &[Hecho], ronda_id: &Texto) -> Vec<prompts::HallazgoParaTa
                 categoria: h.texto("categoria").cloned().unwrap_or_default(),
                 eje: h.texto("eje").cloned(),
                 etiquetas: textos_de_lista(h.valor("etiquetas")),
-                estado: h.texto("estado").cloned().unwrap_or_default(),
+                estado: h
+                    .texto("estado")
+                    .cloned()
+                    .unwrap_or_else(|| "NO_REVISADO".into()),
                 descripcion: h.texto("descripcion").cloned().unwrap_or_default(),
                 investigador_id_original: cadena(s.investigador_id),
             })

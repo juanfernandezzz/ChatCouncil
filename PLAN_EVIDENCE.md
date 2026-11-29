@@ -865,3 +865,10 @@ A, B, C y D1 hechas; gates en verde; ver PLAN_EVIDENCE.md
 
 Artifacts:
 - cargo test --workspace; pruebaronda 119/119
+
+### PART-038
+
+Estado de cada hallazgo y etapa 3 como revisión de pares (E1 a E8). Rojo de E2: E0609 no field estado on type Hallazgo. Verde: parser de cinco campos (cinco, cuatro, con | en la descripción, cuarto campo no estado); cargo fmt --check, clippy -D warnings, cargo test --workspace (nucleo 229), autoprueba exit 0, pruebainterfaz fases 1 a 3 exit 0, pruebaronda 121/121; grep del registro de la prueba: 0 «operador», 0 «operacion»; informe con «Estado:» en cada hallazgo. Detalle de vectores, hashes y revisión en DESVIACIONES.md.
+
+Artifacts:
+- cargo test --workspace; autoprueba; pruebainterfaz; pruebaronda

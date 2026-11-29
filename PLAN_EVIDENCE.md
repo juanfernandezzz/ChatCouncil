@@ -858,3 +858,10 @@ Parte A (renombre investigador/revisión de pares, registro .v2.jsonl sin leer e
 
 Artifacts:
 - cargo test --workspace; autoprueba; pruebainterfaz; pruebaronda
+
+### PART-037
+
+A, B, C y D1 hechas; gates en verde; ver PLAN_EVIDENCE.md
+
+Artifacts:
+- cargo test --workspace; pruebaronda 119/119

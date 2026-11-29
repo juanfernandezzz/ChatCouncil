@@ -3194,6 +3194,15 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     pulsar(w, &[F5]).await;
     let sale_f5 = i.region.get().unwrap_or("-");
     let app_f5 = lector::foco() == w;
+    // PART-039 (E): F5 desde la página vuelve a «Más…», ahora en la fila de la guía.
+    let foco_f5 = uia(w, |u| Ok(u.enfocado()?.nombre))
+        .await
+        .unwrap_or_default();
+    a.anotar(
+        foco_f5.starts_with("Más acciones del panel "),
+        "F5 llega a «Más…»",
+        &format!("foco en «{foco_f5}»"),
+    );
     a.anotar(
         camino == ["riel", "guia", "lista", "cabecera", "pagina"]
             && dentro

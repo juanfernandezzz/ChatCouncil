@@ -2878,16 +2878,18 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     let foco_en_mas = || async {
         uia(w, |u| {
             let f = u.enfocado()?;
-            Ok(f.tipo == lector::BOTON && f.nombre == "Más…")
+            Ok(f.tipo == lector::BOTON && f.nombre.starts_with("Más acciones del panel "))
         })
         .await
         .unwrap_or(false)
     };
     let mut vuelve = Vec::new();
     for cierre in ["Escape", "Recargar la página"] {
-        let abre = activar_por_uia(w, lector::BOTON, |n| n == "Más…")
-            .await
-            .is_ok()
+        let abre = activar_por_uia(w, lector::BOTON, |n| {
+            n.starts_with("Más acciones del panel ")
+        })
+        .await
+        .is_ok()
             && hasta(5, || ui.get_menu_abierto()).await;
         let cerro = if cierre == "Escape" {
             pulsar(w, &[0x1B]).await
@@ -3157,13 +3159,25 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     i.region.set(None);
     let mut camino = Vec::new();
     let mut anillo = Err("sin F4".to_string());
+    let mut foco_cabecera = String::new();
     for _ in 0..5 {
         pulsar(w, &[F4]).await;
         camino.push(i.region.get().unwrap_or("-"));
         if camino.len() == 1 {
             anillo = pixeles_de_foco(ui);
         }
+        // PART-039 (E): la región «cabecera» es «Más…», ahora en la fila de la guía.
+        if camino.len() == 4 {
+            foco_cabecera = uia(w, |u| Ok(u.enfocado()?.nombre))
+                .await
+                .unwrap_or_default();
+        }
     }
+    a.anotar(
+        foco_cabecera.starts_with("Más acciones del panel "),
+        "F4 llega a «Más…»",
+        &format!("foco en «{foco_cabecera}»"),
+    );
     a.anotar(
         matches!(anillo, Ok(n) if n > 0),
         "el foco visible con el color 3A79E0",
@@ -3180,6 +3194,15 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     pulsar(w, &[F5]).await;
     let sale_f5 = i.region.get().unwrap_or("-");
     let app_f5 = lector::foco() == w;
+    // PART-039 (E): F5 desde la página vuelve a «Más…», ahora en la fila de la guía.
+    let foco_f5 = uia(w, |u| Ok(u.enfocado()?.nombre))
+        .await
+        .unwrap_or_default();
+    a.anotar(
+        foco_f5.starts_with("Más acciones del panel "),
+        "F5 llega a «Más…»",
+        &format!("foco en «{foco_f5}»"),
+    );
     a.anotar(
         camino == ["riel", "guia", "lista", "cabecera", "pagina"]
             && dentro

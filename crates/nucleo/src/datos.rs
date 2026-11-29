@@ -285,7 +285,7 @@ mod pruebas {
         for (fuente, esperado) in [
             (
                 PROMPT_REVISION_PARES,
-                "bae760cd79e4b9e08809503074358ea136de174c57724af7e5b5a44ac1cf02b9",
+                "954772e0257f969fee678478a4787575f88f52d6106926c0961538f815287391",
             ),
             (
                 PROMPT_INTEGRADOR,

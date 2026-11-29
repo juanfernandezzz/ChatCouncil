@@ -879,3 +879,10 @@ E1 a E8 hechos; gates en verde; ver PLAN_EVIDENCE.md
 
 Artifacts:
 - cargo test --workspace; pruebaronda 121/121
+
+### PART-039
+
+A: recordatorio(revision-pares) con busqueda web; rojo: left 'En cada panel, activa el razonamiento, sin busqueda web...' right 'En cada panel, activa la busqueda web y el razonamiento: ...'; verde ronda_cada_etapa 1/1. B: rojo assertion t.contains('tres campos en vez de cinco y no llevan eje ni estado') en revision_pares.rs:1820; verde 1/1; comparacion con script: 2 lineas, ambas iguales al texto literal, 0 'en vez de cuatro'; se actualizo el sha256 de PROMPT_REVISION_PARES en datos.rs (prompts_coinciden_con_dat_002: 954772e0...). C: rojo 3 fallos de 26 (**VERIFICADO** left NO_REVISADO right VERIFICADO; verificado minuscula; VERIFICADO sin descripcion); verde parseos_ 26/26; cargo test -p nucleo 232 ok 7 ignored. D: AGENTS.md. E: rojo pruebainterfaz fase3 'FALLA la pagina empieza a la altura de la lista: pagina en y 294, lista en y 242, diferencia 52 px (16/17)'; verde diferencia 0 px, fase1 16/16, fase2 10/10, fase3 20/20; pruebaronda 122/122; autoprueba 67/67; F4 llega a Mas...; problema y zoom comprobados. Gates: cargo fmt --check, clippy --workspace --all-targets -D warnings, cargo test --workspace en verde. Revision: rust-reviewer (0 bloqueantes, 3 medios de diseno, 2 de pruebas) y ponytail-review; ver DESVIACIONES.md.
+
+Artifacts:
+- cargo test --workspace; autoprueba 67/67; pruebainterfaz 16+10+20; pruebaronda 122/122

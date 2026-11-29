@@ -100,7 +100,7 @@ En los hallazgos de tipo AUSENCIA el campo de etiquetas lleva el simbolo — por
 
 CUANDO NO PUEDAS REGISTRAR UN HALLAZGO
 
-Si hay algo que no puedes determinar, escribelo. No inventes una categoria para salir del paso. Usa una de estas cuatro lineas, que llevan tres campos en vez de cuatro y no llevan eje:
+Si hay algo que no puedes determinar, escribelo. No inventes una categoria para salir del paso. Usa una de estas cuatro lineas, que llevan tres campos en vez de cinco y no llevan eje ni estado:
 
 LIMITACION:CORPUS|P2,P5|no pude leer parte del material
 LIMITACION:AMBIGUEDAD|P2,P5|no puedo determinar si dicen lo mismo
@@ -215,7 +215,7 @@ En los hallazgos de tipo AUSENCIA el campo de etiquetas lleva el simbolo — por
 
 CUANDO NO PUEDAS REGISTRAR UN HALLAZGO
 
-Si hay algo que no puedes determinar, escribelo. No inventes una categoria para salir del paso. Usa una de estas cuatro lineas, que llevan tres campos en vez de cuatro y no llevan eje:
+Si hay algo que no puedes determinar, escribelo. No inventes una categoria para salir del paso. Usa una de estas cuatro lineas, que llevan tres campos en vez de cinco y no llevan eje ni estado:
 
 LIMITACION:CORPUS|P2,P5|no pude leer parte del material
 LIMITACION:AMBIGUEDAD|P2,P5|no puedo determinar si dicen lo mismo

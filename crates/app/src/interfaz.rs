@@ -113,7 +113,7 @@ pub struct Ronda {
     paneles: RefCell<HashMap<String, Rc<Panel>>>,
     pub visible: RefCell<Option<String>>,
     /// CAP-014: lo último que dijo cada página; el sondeo lo renueva y lo que no responde se quita.
-    pagina: RefCell<HashMap<String, EstadoPagina>>,
+    pub(crate) pagina: RefCell<HashMap<String, EstadoPagina>>,
     /// Las navegaciones de cada panel en la última captura: la continuidad de hilo (PantallaRonda.Contexto).
     navegaciones: RefCell<HashMap<String, u64>>,
     /// «No volver a avisar en esta sesión» del aviso de capacidades.
@@ -329,6 +329,14 @@ fn leer(ruta: &Path) -> Option<String> {
 
 fn refs(v: &[String]) -> Vec<&str> {
     v.iter().map(String::as_str).collect()
+}
+
+/// Como los navegadores, el zoom solo se muestra cuando no es el 100 %.
+fn sufijo_zoom(zoom: Option<i64>) -> String {
+    match zoom {
+        Some(z) if z != 100 => format!(" · Zoom {z} %"),
+        _ => String::new(),
+    }
 }
 
 fn texto(s: &str) -> SharedString {
@@ -4151,6 +4159,11 @@ fn mostrar_ronda(
             f.visible = !r.investigadores_cerrados.get();
             f.estado = texto(palabra);
         }
+        // PART-039 (E, D61): el zoom, solo si no es el 100 %, va en el estado de la fila del panel al frente.
+        if visible.as_deref() == Some(f.id.as_str()) {
+            let z = r.pagina.borrow().get(f.id.as_str()).and_then(|e| e.zoom);
+            f.estado = texto(&format!("{}{}", f.estado, sufijo_zoom(z)));
+        }
         f.icono = texto(icono);
         f.actual = visible.as_deref() == Some(f.id.as_str());
         filas.set_row_data(i, f);
@@ -4174,11 +4187,7 @@ fn mostrar_ronda(
         let (icono, palabra) = ronda::icono_y_palabra(estado_de(&v));
         let nombre = nombre_proveedor(&v);
         ui.set_icono_visible(texto(icono));
-        // Como los navegadores, el zoom solo se muestra cuando no es el 100 %.
-        let zoom = match r.pagina.borrow().get(&v).and_then(|e| e.zoom) {
-            Some(z) if z != 100 => format!(" · Zoom {z} %"),
-            _ => String::new(),
-        };
+        let zoom = sufijo_zoom(r.pagina.borrow().get(&v).and_then(|e| e.zoom));
         ui.set_cabecera_titulo(texto(&format!("{nombre} · {palabra}{zoom}")));
         let en_la_vista = r.en_la_vista();
         let i = en_la_vista

@@ -3441,9 +3441,13 @@ impl Puerta {
             }
         } else {
             Situacion {
-                problema: Some(format!(
-                    "La pregunta no se pegó: {intento}. Revisa el compositor y vuelve a pegarla."
-                )),
+                problema: Some(if es_aviso_completo(&intento) {
+                    intento.clone()
+                } else {
+                    format!(
+                        "La pregunta no se pegó: {intento}. Revisa el compositor y vuelve a pegarla."
+                    )
+                }),
                 corto: Some("No se pegó: pégala otra vez desde «Más…»."),
                 accion: Some(PEGAR_AQUI),
             }
@@ -3776,6 +3780,145 @@ pub fn sin_invocaciones_de_skill(t: &str) -> &str {
         resto = cuerpo[fin..].trim_start();
     }
     resto
+}
+
+/// PART-040 (C): lo que JS cuenta como espacio en `\s` (no es `char::is_whitespace`: incluye U+FEFF y deja fuera U+0085).
+fn es_espacio_js(c: char) -> bool {
+    matches!(
+        c,
+        '\t' | '\n' | '\u{0b}' | '\u{0c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'
+            ..='\u{200a}'
+                | '\u{2028}'
+                | '\u{2029}'
+                | '\u{202f}'
+                | '\u{205f}'
+                | '\u{3000}'
+                | '\u{feff}'
+    )
+}
+
+/// `normal()` de pagina.js: cada racha de espacios pasa a uno y se recorta.
+pub fn normal_de_pagina(t: &str) -> String {
+    let mut o = String::with_capacity(t.len());
+    let mut espacio = false;
+    for c in t.chars() {
+        if es_espacio_js(c) {
+            espacio = true;
+        } else {
+            if espacio && !o.is_empty() {
+                o.push(' ');
+            }
+            espacio = false;
+            o.push(c);
+        }
+    }
+    o
+}
+
+fn es_invisible(c: char) -> bool {
+    c.is_control()
+        || (es_espacio_js(c) && c != ' ')
+        || matches!(
+            c,
+            '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}' | '\u{1160}' | '\u{17b4}' | '\u{17b5}' | '\u{180e}'
+                | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{3164}'
+                | '\u{fff9}'..='\u{fffb}'
+        )
+}
+
+/// Los caracteres que no se ven, como U+XXXX; lo demás, tal cual.
+pub fn con_invisibles(t: &str) -> String {
+    t.chars()
+        .map(|c| {
+            if es_invisible(c) {
+                format!("U+{:04X}", c as u32)
+            } else {
+                c.to_string()
+            }
+        })
+        .collect()
+}
+
+/// Dónde cambió la página el texto: la primera posición (desde 1, en caracteres) que difiere tras la normalización
+/// de pagina.js, con hasta `alrededor` caracteres antes y después en cada texto, invisibles como U+XXXX.
+#[derive(Debug, PartialEq)]
+pub struct Diferencia {
+    pub posicion: usize,
+    pub esperado: String,
+    pub quedo: String,
+}
+
+pub fn primera_diferencia(pegado: &str, quedo: &str, alrededor: usize) -> Option<Diferencia> {
+    let a: Vec<char> = normal_de_pagina(pegado).chars().collect();
+    let b: Vec<char> = normal_de_pagina(quedo).chars().collect();
+    let i = a
+        .iter()
+        .zip(&b)
+        .position(|(x, y)| x != y)
+        .or_else(|| (a.len() != b.len()).then(|| a.len().min(b.len())))?;
+    let ventana = |v: &[char]| -> String {
+        let fin = (i + 1 + alrededor).min(v.len());
+        con_invisibles(
+            &v[i.saturating_sub(alrededor)..fin]
+                .iter()
+                .collect::<String>(),
+        )
+    };
+    Some(Diferencia {
+        posicion: i + 1,
+        esperado: ventana(&a),
+        quedo: ventana(&b),
+    })
+}
+
+/// PART-040 (C): el aviso de un pegado cuyo texto la página cambió. `etapa` es «La pregunta», «La revisión de pares»…
+pub fn aviso_texto_cambiado(
+    etapa: &str,
+    escritos: i64,
+    presentes: i64,
+    d: &Diferencia,
+    con_archivo: bool,
+) -> String {
+    let base = format!(
+        "{etapa} no se pegó: la página cambió el texto ({escritos} caracteres pegados, {presentes} en el compositor). Primera diferencia en el carácter {}: se esperaba «{}» y quedó «{}». Usa «Más…» → «Volver a pegar en este panel…»",
+        d.posicion, d.esperado, d.quedo
+    );
+    if con_archivo {
+        format!(
+            "{base}; si vuelve a fallar, «Más…» → «Abrir la carpeta del archivo adjunto» y arrastra el archivo a la página."
+        )
+    } else {
+        format!("{base}.")
+    }
+}
+
+/// PART-040 (D): el aviso cuando el compositor ya tenía texto. Si solo tenía la invocación de una skill, se dice
+/// cómo seguir; si no, se muestra el comienzo.
+pub fn aviso_compositor_ocupado(leido: &str) -> String {
+    let leido = leido.trim();
+    // El sin_invocaciones pide un espacio tras el nombre: el compositor puede traer la invocación sin él.
+    if !leido.is_empty()
+        && sin_invocaciones_de_skill(&format!("{leido} "))
+            .trim()
+            .is_empty()
+    {
+        return format!(
+            "No se pegó: el compositor ya tenía «{leido}». Bórralo, pulsa de nuevo el pegado y después escribe «{leido}» al comienzo del texto pegado."
+        );
+    }
+    let t = normal_de_pagina(leido);
+    let mut inicio: String = t.chars().take(40).collect();
+    if t.chars().count() > 40 {
+        inicio.push('…');
+    }
+    format!(
+        "No se pegó: el compositor ya tenía texto («{inicio}»). Si es un pegado anterior de la app, usa «Más…» → «Volver a pegar en este panel…», que abre una conversación nueva."
+    )
+}
+
+/// Un aviso de pegado que ya dice todo (C y D): no se envuelve en «La pregunta no se pegó: …».
+pub fn es_aviso_completo(t: &str) -> bool {
+    t.starts_with("No se pegó: ") || t.contains(" no se pegó: la página cambió el texto")
 }
 
 /// Solo letras y cifras, en minúsculas: lo que sobrevive a los saltos aplanados y a los textos que cada sitio agrega.
@@ -7427,5 +7570,106 @@ sobre la dosis? Mostrar más"
             aviso_prompts_de_captura([("kimi", Some(&t2))], Some(&q2), "investigacion")
                 .starts_with("Prompt de usuario: coincide")
         );
+    }
+}
+
+#[cfg(test)]
+mod pruebas_p40 {
+    use super::*;
+
+    #[test]
+    fn normal_de_pagina_cuenta_como_espacio_lo_mismo_que_js() {
+        assert_eq!(normal_de_pagina("  a \u{a0}\n b\u{feff}"), "a b");
+        // U+0085 no es \s en JS (sí lo es para char::is_whitespace); U+200B tampoco.
+        assert_eq!(normal_de_pagina("a\u{85}b"), "a\u{85}b");
+        assert_eq!(normal_de_pagina("a\u{200b}b"), "a\u{200b}b");
+    }
+
+    #[test]
+    fn dos_caracteres_insertados_se_ubican_y_se_ven() {
+        let pegado = "Hola mundo, esto es una revisión de pares";
+        let quedo = "Hola mundo, esto es\u{200b} una revisión\u{200b} de pares";
+        let d = primera_diferencia(pegado, quedo, 20).unwrap();
+        assert_eq!(d.posicion, 20);
+        assert_eq!(d.esperado, "Hola mundo, esto es una revisión de pare");
+        assert_eq!(
+            d.quedo,
+            "Hola mundo, esto esU+200B una revisiónU+200B de pa"
+        );
+    }
+
+    #[test]
+    fn sin_diferencia_tras_normalizar_no_hay_primera_diferencia() {
+        assert_eq!(primera_diferencia("a  b\n c", "a b c ", 20), None);
+        assert_eq!(primera_diferencia("", "", 20), None);
+    }
+
+    #[test]
+    fn la_posicion_cuenta_caracteres_y_no_unidades_utf16() {
+        assert_eq!(primera_diferencia("a😀b", "a😀c", 20).unwrap().posicion, 3);
+        // Más largo o más corto: la diferencia está donde termina el menor.
+        assert_eq!(primera_diferencia("abc", "abcd", 20).unwrap().posicion, 4);
+        assert_eq!(primera_diferencia("abcd", "abc", 20).unwrap().posicion, 4);
+    }
+
+    #[test]
+    fn el_aviso_de_texto_cambiado_es_el_literal() {
+        let d = Diferencia {
+            posicion: 20,
+            esperado: "abc".into(),
+            quedo: "abU+200Bc".into(),
+        };
+        assert_eq!(
+            aviso_texto_cambiado("La revisión de pares", 9652, 9654, &d, true),
+            "La revisión de pares no se pegó: la página cambió el texto (9652 caracteres pegados, 9654 en el compositor). Primera diferencia en el carácter 20: se esperaba «abc» y quedó «abU+200Bc». Usa «Más…» → «Volver a pegar en este panel…»; si vuelve a fallar, «Más…» → «Abrir la carpeta del archivo adjunto» y arrastra el archivo a la página."
+        );
+        assert_eq!(
+            aviso_texto_cambiado("La pregunta", 10, 12, &d, false),
+            "La pregunta no se pegó: la página cambió el texto (10 caracteres pegados, 12 en el compositor). Primera diferencia en el carácter 20: se esperaba «abc» y quedó «abU+200Bc». Usa «Más…» → «Volver a pegar en este panel…»."
+        );
+    }
+
+    #[test]
+    fn el_compositor_con_solo_la_invocacion_de_una_skill_dice_como_seguir() {
+        for leido in [
+            "/research-protocol",
+            "@research-protocol",
+            " @research-protocol \n",
+        ] {
+            let t = leido.trim();
+            assert_eq!(
+                aviso_compositor_ocupado(leido),
+                format!(
+                    "No se pegó: el compositor ya tenía «{t}». Bórralo, pulsa de nuevo el pegado y después escribe «{t}» al comienzo del texto pegado."
+                )
+            );
+        }
+    }
+
+    #[test]
+    fn el_compositor_con_otro_texto_muestra_el_comienzo() {
+        assert_eq!(
+            aviso_compositor_ocupado("un borrador"),
+            "No se pegó: el compositor ya tenía texto («un borrador»). Si es un pegado anterior de la app, usa «Más…» → «Volver a pegar en este panel…», que abre una conversación nueva."
+        );
+        let largo = "x".repeat(41);
+        let a = aviso_compositor_ocupado(&largo);
+        assert!(a.contains(&format!("(«{}…»)", "x".repeat(40))), "{a}");
+        // /ruta/archivo sin espacio tras el nombre no es una invocación (ESC-018): es otro texto.
+        assert!(aviso_compositor_ocupado("/ruta/archivo.txt hola").contains("ya tenía texto"));
+    }
+
+    #[test]
+    fn los_avisos_completos_no_se_envuelven() {
+        assert!(es_aviso_completo(&aviso_compositor_ocupado("x")));
+        let d = primera_diferencia("a", "b", 20).unwrap();
+        assert!(es_aviso_completo(&aviso_texto_cambiado(
+            "La pregunta",
+            1,
+            1,
+            &d,
+            false
+        )));
+        assert!(!es_aviso_completo("el compositor no encontrado"));
     }
 }

@@ -202,5 +202,5 @@
 - [ ] Part 40: Read `plans/PART40_PLAN.ai.md`
   - Scenario: SCN-040
   - Outcome: Modo diagnóstico en la app real; un clic en la lista muestra el panel; la página se reacomoda cuando cambia la guía; un pegado fallido dice qué pasó y deja adjuntar el archivo a mano
-  - Evidence: pending
+  - Evidence: recorded
 

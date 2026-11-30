@@ -316,7 +316,10 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         property <bool> enfocado: fs.has-focus;
         changed enfocado => { if (self.enfocado && Modal.abierto) { Modal.escapes += 1; } }
         ta := TouchArea { clicked => { fs.focus(); root.activar("clic"); } }
+        // PART-040: sin esto el FocusScope, que va encima, se queda con la presión del primer clic y la TouchArea
+        // de abajo nunca recibe el `clicked` (diagnóstico: clic-fila no llegaba; el segundo clic, con foco, sí).
         fs := FocusScope {
+            focus-on-click: false;
             key-pressed(e) => {
                 if (!Modal.abierto && (e.text == Key.Return || e.text == " ")) { root.activar(e.text == " " ? "Espacio" : "Enter"); return accept; }
                 reject

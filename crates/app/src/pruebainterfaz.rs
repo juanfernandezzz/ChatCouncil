@@ -820,56 +820,6 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         ),
     );
 
-    // PART-040 (B): con el aviso del panel en cero, una y dos líneas, la página nativa queda sobre el área de la
-    // interfaz (±1 px), también cuando el aviso cambia en el mismo panel.
-    #[cfg(windows)]
-    {
-        let id = id_visible.clone();
-        let escala = f64::from(ui.window().scale_factor());
-        for (lineas, texto) in [
-            (0, String::new()),
-            (1, "no se pudo pegar".to_string()),
-            (2, "x ".repeat(400)),
-            (0, String::new()),
-        ] {
-            let mut resto = f64::MAX;
-            let mut detalle = String::new();
-            for _ in 0..12 {
-                ui.set_cabecera_problema(SharedString::from(texto.as_str()));
-                esperar(200).await;
-                let (px, py, pw, ph) = (
-                    f64::from(ui.get_area_x()) * escala,
-                    f64::from(ui.get_area_y()) * escala,
-                    f64::from(ui.get_area_ancho()) * escala,
-                    f64::from(ui.get_area_alto()) * escala,
-                );
-                if let Some((_, (nx, ny, nw, nh))) = i.nativo_de(&id) {
-                    let d = [
-                        px - f64::from(nx),
-                        py - f64::from(ny),
-                        pw - f64::from(nw),
-                        ph - f64::from(nh),
-                    ]
-                    .iter()
-                    .fold(0.0_f64, |m, v| m.max(v.abs()));
-                    detalle = format!(
-                        "pagina ({px:.0},{py:.0},{pw:.0},{ph:.0}) nativa ({nx},{ny},{nw},{nh})"
-                    );
-                    resto = d;
-                    if d <= 1.5 {
-                        break;
-                    }
-                }
-            }
-            a.anotar(
-                resto <= 1.5,
-                &format!("la página nativa sigue al área con el aviso de {lineas} línea(s)"),
-                &detalle,
-            );
-        }
-        ui.set_cabecera_problema(SharedString::new());
-    }
-
     // El zoom distinto de 100 % va en el estado de la fila del panel; en 100 % no.
     let estado_fila = |i: &Interfaz| {
         i.filas

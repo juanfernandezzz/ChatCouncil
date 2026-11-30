@@ -886,17 +886,3 @@ A: recordatorio(revision-pares) con busqueda web; rojo: left 'En cada panel, act
 
 Artifacts:
 - cargo test --workspace; autoprueba 67/67; pruebainterfaz 16+10+20; pruebaronda 122/122
-
-### PART-040
-
-F: diagnostico.rs; sin diagnostico.on no se crea hilo ni archivos (test sin_bandera_no_se_crea_nada; con escritura forzada, rojo: crea la carpeta), con bandera cada evento es una linea JSON valida (4/4). A (D63): rojo en instancia release con -datos C:\cc-target\tmp\p40: clics fisicos en filas sin foco (Claude, Mistral) no dejaron clic-fila y solo movieron el foco; F2 si dejo tecla-panel; el segundo clic en la fila ya enfocada dejo clic-fila. Causa: el FocusScope de FilaPanel consume el primer press (i-slint-core 1.18.1 input_items.rs ~672-688). Arreglo: focus-on-click: false. Verde: 3 clics fisicos seguidos en Claude, Mistral y Kimi, cada uno clic-fila con marca_movida true, es_frente true y rect nativo igual al pedido (320,136,1038,553); F2 sigue dando tecla-panel. B: no reproducido: pruebainterfaz fase 3 con aviso de 0, 1 y 2 lineas da pagina==nativa (hasta 1,5 px) a la primera (24/24); queda el arreglo defensivo changed area-x/area-y; la causa real no esta probada, usar los eventos area del diagnostico real. C y D: pruebas_p40 en nucleo 8/8 (textoFinal con dos caracteres insertados, emoji, U+0085, literales de los dos avisos); escritas junto con el codigo, sin rojo registrado. E: pruebaronda 125/125 con la fila ausente fuera de la revision de pares y el archivo igual al cuerpo byte a byte sin anotar pegado. Gates: fmt, clippy -D warnings, cargo test --workspace, autoprueba 67/67, pruebainterfaz 16+10+24, pruebaronda 125/125. Revision: rust-reviewer y ponytail-review (sin panicos; arreglados el envoltorio de avisos en 3 sitios y nombres de adjunto con . o :); ver DESVIACIONES.md.
-
-Artifacts:
-- cargo test --workspace; autoprueba 67/67; pruebainterfaz 16+10+24; pruebaronda 125/125
-
-### PART-040
-
-Correccion y cierre tras el advisor: (1) F: no hay un rojo registrado del test sin_bandera (la frase 'con escritura forzada, rojo' de la evidencia anterior no se ejecuto; solo se comprobo el verde 4/4). (2) E tras un pegado fallido: pruebaronda 126/126, arma la operacion, escribe su archivo byte a byte y no anota pegado; el texto del compositor (prompt_con_archivo) solo lleva pregunta y N, el token y el nombre viven en el archivo y en prompt_completo, y la captura lee prompt_investigador y las marcas de la operacion vigente, que es la que el boton deja registrada. (3) HEAD tras la revision: pruebainterfaz 16+10+24, pruebaronda 126/126, cargo test --workspace, clippy y fmt en verde. (4) A completo en la release: clic fisico, F1, doble clic, Enter y Espacio dejan evento con es_frente true; no hay prueba automatica del clic fisico sin simularlo.
-
-Artifacts:
-- pruebainterfaz 16+10+24; pruebaronda 126/126

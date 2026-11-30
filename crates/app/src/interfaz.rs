@@ -19,6 +19,7 @@ use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::actualizador;
+use crate::diagnostico::J;
 use crate::hilo::HiloNucleo;
 use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Marca, Renglon, Ventana};
 
@@ -307,6 +308,8 @@ pub struct Interfaz {
     pub sucios: RefCell<HashSet<String>>,
     /// INF-013: en -pruebaronda la carpeta no se abre en el explorador: se anota aquí.
     pub carpeta_abierta: RefCell<Option<PathBuf>>,
+    /// PART-040 (F): quién pidió seleccionar (clic, Enter, Espacio, F1, F2); solo lo lee el diagnóstico.
+    origen: Cell<&'static str>,
 }
 
 /// Lo que hace un renglón del menú.
@@ -570,6 +573,7 @@ impl Interfaz {
             acciones_menu: RefCell::default(),
             sucios: RefCell::default(),
             carpeta_abierta: RefCell::default(),
+            origen: Cell::new("otro"),
             apariencia: Cell::new(apariencia),
             ronda: RefCell::default(),
             region: Cell::new(None),
@@ -702,6 +706,14 @@ impl Interfaz {
         al!(on_seccion_cambiada, |x, s: SharedString| x
             .seccion_cambiada(&s));
         al!(on_tecla, |x, t: SharedString| x.tecla(&t));
+        al!(on_origen_fila, |x, o: SharedString| x.origen.set(
+            match o.as_str() {
+                "Enter" => "Enter",
+                "Espacio" => "Espacio",
+                "clic" => "clic",
+                _ => "lector",
+            }
+        ));
         al!(on_seleccionar, |x, id: SharedString| x.seleccionar(&id));
         al!(on_area_cambio, |x| x.ubicar_ronda());
         al!(on_paso, |x| x.paso());
@@ -1294,9 +1306,113 @@ impl Interfaz {
                 eprintln!("No se pudo reacomodar el panel de {id}: {e}");
             }
         }
+        // PART-040: el rectángulo de la página contra el nativo del panel visible, ya reubicado.
+        if mostrar && crate::diagnostico::activo() {
+            let escala = f64::from(self.ui.window().scale_factor());
+            let nativo = visible.as_deref().and_then(|v| self.nativo_de(v));
+            crate::diagnostico::evento("area", || {
+                let mut c = vec![
+                    ("pagina_x", J::N(x.round() as i64)),
+                    ("pagina_y", J::N(y.round() as i64)),
+                    ("pagina_ancho", J::N(w.round() as i64)),
+                    ("pagina_alto", J::N(h.round() as i64)),
+                    ("escala_x100", J::N((escala * 100.0).round() as i64)),
+                    ("panel", J::t(visible.clone().unwrap_or_default())),
+                ];
+                if let Some((frente, (nx, ny, nw, nh))) = nativo {
+                    c.extend([
+                        ("nativo_x", J::N(i64::from(nx))),
+                        ("nativo_y", J::N(i64::from(ny))),
+                        ("nativo_ancho", J::N(i64::from(nw))),
+                        ("nativo_alto", J::N(i64::from(nh))),
+                        ("es_frente", J::B(frente)),
+                    ]);
+                }
+                c
+            });
+        }
+    }
+
+    /// Si el panel está abierto: si es el primero desde arriba y su rectángulo nativo real (píxeles).
+    #[cfg(windows)]
+    pub(crate) fn nativo_de(&self, id: &str) -> Option<(bool, (i32, i32, i32, i32))> {
+        let p = self.panel_de(id)?;
+        Some((p.es_frente(), p.rect_real()))
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn nativo_de(&self, _id: &str) -> Option<(bool, (i32, i32, i32, i32))> {
+        None
+    }
+
+    /// PART-040: «clic-fila» o «tecla-panel». Los campos de ahora se toman ya; el frente y el rectángulo nativo,
+    /// a los 150 ms, cuando Windows ya aplicó el orden.
+    fn diagnosticar_seleccion(
+        &self,
+        origen: &'static str,
+        id: &str,
+        antes: Option<String>,
+        abre: bool,
+    ) {
+        if !crate::diagnostico::activo() {
+            return;
+        }
+        let despues = self
+            .ronda
+            .borrow()
+            .as_ref()
+            .and_then(|r| r.visible.borrow().clone());
+        let (x, y, w, h) = self.area_ronda();
+        let ev = if matches!(origen, "F1" | "F2" | "Enter" | "Espacio") {
+            "tecla-panel"
+        } else {
+            "clic-fila"
+        };
+        let id = id.to_string();
+        let Some(yo) = self.yo().upgrade() else {
+            return;
+        };
+        slint::Timer::single_shot(Duration::from_millis(150), move || {
+            let nativo = yo.nativo_de(&id);
+            crate::diagnostico::evento(ev, || {
+                let opt = |o: &Option<String>| o.clone().map_or(J::Nulo, J::T);
+                let mut c = vec![
+                    ("origen", J::t(origen)),
+                    ("id", J::t(id.clone())),
+                    ("abre_pagina", J::B(abre)),
+                    (
+                        "marca_movida",
+                        J::B(despues.as_deref() == Some(id.as_str())),
+                    ),
+                    ("visible_antes", opt(&antes)),
+                    ("visible_despues", opt(&despues)),
+                    ("ubicar_ronda", J::B(!abre)),
+                    ("pedido_x", J::N(x.round() as i64)),
+                    ("pedido_y", J::N(y.round() as i64)),
+                    ("pedido_ancho", J::N(w.round() as i64)),
+                    ("pedido_alto", J::N(h.round() as i64)),
+                ];
+                if let Some((frente, (nx, ny, nw, nh))) = nativo {
+                    c.extend([
+                        ("es_frente", J::B(frente)),
+                        ("nativo_x", J::N(i64::from(nx))),
+                        ("nativo_y", J::N(i64::from(ny))),
+                        ("nativo_ancho", J::N(i64::from(nw))),
+                        ("nativo_alto", J::N(i64::from(nh))),
+                    ]);
+                }
+                c
+            });
+        });
     }
 
     pub fn seleccionar(&self, id: &str) {
+        let origen = self.origen.replace("otro");
+        let antes = self
+            .ronda
+            .borrow()
+            .as_ref()
+            .and_then(|r| r.visible.borrow().clone());
         // Un clic en un rol cuya página todavía no está la abre (D49.3); si ya falló al abrir, no se reintenta aquí.
         let sin_pagina = self.ronda.borrow().clone().filter(|r| {
             r.roles_de_la_ronda().iter().any(|x| x == id)
@@ -1310,10 +1426,12 @@ impl Interfaz {
             let Some(marca) = Abriendo::tomar(&self.abriendo, &clave) else {
                 return;
             };
+            let id2 = id.clone();
             let _ = slint::spawn_local(async move {
                 let _marca = marca;
                 x.mostrar_rol(&r, &id, true).await;
             });
+            self.diagnosticar_seleccion(origen, &id2, antes, true);
             return;
         }
         if let Some(r) = self.ronda.borrow().as_ref() {
@@ -1322,6 +1440,7 @@ impl Interfaz {
         self.ui.set_accion_texto(SharedString::new());
         self.ubicar_ronda();
         self.refrescar();
+        self.diagnosticar_seleccion(origen, id, antes, false);
     }
 
     /// F1 y F2: el panel anterior o el siguiente de los que están en el recorrido.
@@ -1341,6 +1460,7 @@ impl Interfaz {
             .and_then(|v| en_la_vista.iter().position(|x| x == v))
             .map_or(-1, |i| i as i32);
         let i = (actual + paso).rem_euclid(n);
+        self.origen.set(if paso < 0 { "F1" } else { "F2" });
         self.seleccionar(&en_la_vista[i as usize]);
     }
 

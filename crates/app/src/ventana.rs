@@ -466,9 +466,6 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         callback origen-fila(string);
         out property <length> area-x: pagina.absolute-position.x;
         out property <length> area-y: pagina.absolute-position.y;
-        // PART-040: la página sigue a su posición absoluta, no solo a x, y, ancho y alto relativos a su contenedor.
-        changed area-x => { root.area-cambio(); }
-        changed area-y => { root.area-cambio(); }
         out property <length> area-ancho: pagina.width;
         out property <length> area-alto: pagina.height;
         callback area-cambio();

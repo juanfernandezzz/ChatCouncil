@@ -97,7 +97,8 @@ Cada cambio de este archivo se aparta a propósito del comportamiento de la Unit
 - Revisión (rust-reviewer y ponytail-review). No aplicado, fuera del alcance o decidido por el lote: (1) Tab llega a «Más…» antes de la lista, pero F4/F5 siguen guia → lista → cabecera → página; el lote fija el orden con enfocar("cabecera"). (2) El nombre accesible de «Más…» lleva el título con la palabra de estado y el zoom, que cambia con el sondeo; es la forma que pide el lote. (3) La prueba de «Más…» no compara posiciones y la de líneas cortadas no cubre «**» como descripción ni LIMITACION. (4) El problema del panel se verifica con reintentos porque el sondeo de la Ronda lo reescribe cada 1,5 s; la lectura negativa («vacío») es débil por eso.
 
 ## PART-040
-- Rojo de C, D y E: las pruebas se escribieron junto con el código; no hay un rojo registrado para esas tres partes (sí para A y para la bandera de F).
+- Rojo de C, D y E: las pruebas se escribieron junto con el código; no hay un rojo registrado para esas tres partes ni para la bandera de F (solo su verde); sí para A.
+- El clic físico de A no tiene prueba automática: habría que simular el clic. Se comprobó con agent-desktop en la release (clic, F1, doble clic, Enter y Espacio).
 - B no se reprodujo: la prueba con aviso de 0, 1 y 2 líneas dio verde a la primera. Queda el arreglo defensivo (changed area-x/area-y) y los eventos «area» del diagnóstico para verlo en la app real.
 - «Abrir la carpeta del archivo adjunto» escribe en <datos>\adjuntos aunque no haya diagnostico.on (es una acción del usuario, no del diagnóstico). Sin revisión vigente en ese panel la arma como «Volver a pegar» (revision_pares_pegada) para que la captura espere ese mismo archivo; no anota ningún hecho «pegado».
 - La posición de la primera diferencia cuenta caracteres Unicode sobre el texto normalizado como pagina.js; «escritos» y «presentes» vienen de pagina.js en unidades UTF-16: con emojis no coinciden entre sí.

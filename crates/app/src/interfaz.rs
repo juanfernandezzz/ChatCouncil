@@ -434,7 +434,7 @@ fn no_se_pego_en(nombre: &str, e: &str) -> String {
     if puerta::es_aviso_completo(e) {
         e.to_string()
     } else {
-        format!("No se pegó en {nombre}: {e}.")
+        format!("No se pegó en {nombre}: {}.", e.trim_end_matches('.'))
     }
 }
 
@@ -3928,7 +3928,7 @@ impl Interfaz {
             .collect();
         let mut t: Vec<String> = fallos
             .iter()
-            .map(|(id, e)| no_se_pego_en(&nombre_proveedor(id), e.trim_end_matches('.')))
+            .map(|(id, e)| no_se_pego_en(&nombre_proveedor(id), e))
             .collect();
         if !ok.is_empty() {
             t.push(format!(

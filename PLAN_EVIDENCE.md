@@ -893,3 +893,10 @@ F: diagnostico.rs; sin diagnostico.on no se crea hilo ni archivos (test sin_band
 
 Artifacts:
 - cargo test --workspace; autoprueba 67/67; pruebainterfaz 16+10+24; pruebaronda 125/125
+
+### PART-040
+
+Correccion y cierre tras el advisor: (1) F: no hay un rojo registrado del test sin_bandera (la frase 'con escritura forzada, rojo' de la evidencia anterior no se ejecuto; solo se comprobo el verde 4/4). (2) E tras un pegado fallido: pruebaronda 126/126, arma la operacion, escribe su archivo byte a byte y no anota pegado; el texto del compositor (prompt_con_archivo) solo lleva pregunta y N, el token y el nombre viven en el archivo y en prompt_completo, y la captura lee prompt_investigador y las marcas de la operacion vigente, que es la que el boton deja registrada. (3) HEAD tras la revision: pruebainterfaz 16+10+24, pruebaronda 126/126, cargo test --workspace, clippy y fmt en verde. (4) A completo en la release: clic fisico, F1, doble clic, Enter y Espacio dejan evento con es_frente true; no hay prueba automatica del clic fisico sin simularlo.
+
+Artifacts:
+- pruebainterfaz 16+10+24; pruebaronda 126/126

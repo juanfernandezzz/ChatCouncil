@@ -1471,6 +1471,31 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         ),
     );
 
+    // PART-040 (E) tras un pegado fallido: no hay operación vigente; el botón arma una, escribe SU archivo y la deja
+    // como la que espera la captura de ese panel (el texto del compositor no lleva ni nombre ni marcas del archivo).
+    let pegados_antes = de_tipo(&hechos(i).await, "pegado").len();
+    *i.carpeta_abierta.borrow_mut() = None;
+    renglon(i, "panel", "Abrir la carpeta del archivo adjunto", true);
+    hasta(10, || i.carpeta_abierta.borrow().is_some()).await;
+    let ruta_f = i.carpeta_abierta.borrow().clone();
+    let op_f = revision_pares_de(i, "mistral");
+    let bytes_f = ruta_f.as_ref().and_then(|r| std::fs::read(r).ok());
+    let cuerpo_f = op_f
+        .as_ref()
+        .and_then(|o| o.cuerpo_archivo.as_ref())
+        .map(|c| c.para_mostrar().into_owned().into_bytes());
+    let pegados_despues = de_tipo(&hechos(i).await, "pegado").len();
+    a.anotar(
+        cuerpo_f.is_some()
+            && bytes_f == cuerpo_f
+            && ruta_f.as_ref().and_then(|r| r.file_name().map(|n| n.to_string_lossy().into_owned()))
+                == op_f.as_ref().and_then(|o| o.nombre_archivo.clone())
+            && pegados_antes == pegados_despues,
+        "«Abrir la carpeta del archivo adjunto» tras un pegado fallido: arma la operación y escribe su archivo",
+        &format!("ruta {ruta_f:?}; operación {}; pegados {pegados_antes} → {pegados_despues}", op_f.is_some()),
+    );
+    *i.carpeta_abierta.borrow_mut() = None;
+
     // Mistral otra vez, en una conversación nueva y por la vía del texto: el aviso ya se dio en esta ronda.
     i.sucios.borrow_mut().remove("mistral");
     abrir_conversacion_nueva(a, i, "mistral").await?;

@@ -148,7 +148,7 @@ pub fn evento(ev: &str, campos: impl FnOnce() -> Vec<(&'static str, J)>) {
 /// El nombre es solo un nombre de archivo: lo que traiga de carpetas se descarta.
 pub fn escribir_adjunto(datos: &Path, nombre: &str, cuerpo: &str) -> std::io::Result<PathBuf> {
     let solo = nombre.rsplit(['\\', '/']).next().unwrap_or("");
-    if solo.is_empty() || solo == ".." {
+    if solo.is_empty() || solo == ".." || solo == "." || solo.contains(':') {
         return Err(std::io::Error::other("el nombre del adjunto no es válido"));
     }
     let carpeta = datos.join("adjuntos");
@@ -219,5 +219,14 @@ mod pruebas {
         let r2 = escribir_adjunto(&d, "..\\..\\fuera.txt", "x").unwrap();
         assert_eq!(r2, d.join("adjuntos").join("fuera.txt"));
         assert!(escribir_adjunto(&d, "..", "x").is_err());
+    }
+
+    #[test]
+    fn el_adjunto_rechaza_nombres_que_salen_de_la_carpeta() {
+        let c = temporal("adj-malos");
+        for n in [".", "..", "", "C:x", "a/..", "ruta\\C:y"] {
+            assert!(escribir_adjunto(&c, n, "x").is_err(), "{n}");
+        }
+        let _ = fs::remove_dir_all(&c);
     }
 }

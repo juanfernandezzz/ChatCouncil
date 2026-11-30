@@ -429,6 +429,15 @@ fn abrir_seleccionando(ruta: &Path) -> Result<(), String> {
     }
 }
 
+/// El resultado de un pegado fallido; los avisos que ya dicen todo (PART-040, C y D) no se envuelven.
+fn no_se_pego_en(nombre: &str, e: &str) -> String {
+    if puerta::es_aviso_completo(e) {
+        e.to_string()
+    } else {
+        format!("No se pegó en {nombre}: {e}.")
+    }
+}
+
 /// PART-040: un pegado que sí asentó, para el diagnóstico.
 fn diagnosticar_pegado_ok(id: &str, etapa: &str, escritos: i64, presentes: i64) {
     crate::diagnostico::evento("pegado", || {
@@ -3222,7 +3231,7 @@ impl Interfaz {
                     r.falla_rol.borrow_mut().remove(id);
                 }
                 Some(e) => {
-                    self.resultado(&format!("No se pegó en {nombre}: {e}."), true);
+                    self.resultado(&no_se_pego_en(&nombre, &e), true);
                     r.falla_rol.borrow_mut().insert(id.clone(), e);
                     // Al volver a pegar, un panel que falla no detiene a los demás.
                     if !repetir {
@@ -3346,7 +3355,7 @@ impl Interfaz {
                 }
                 self.resultado(&format!("Prompt del verificador pegado en {nombre}: actívale solo la búsqueda web y el razonamiento, envíalo y, cuando termine, usa «Ronda… → Recapturar la verificación»."), false);
             }
-            Some(e) => self.resultado(&format!("No se pegó en {nombre}: {e}."), true),
+            Some(e) => self.resultado(&no_se_pego_en(&nombre, &e), true),
         }
     }
 
@@ -3919,13 +3928,7 @@ impl Interfaz {
             .collect();
         let mut t: Vec<String> = fallos
             .iter()
-            .map(|(id, e)| {
-                format!(
-                    "No se pegó en {}: {}.",
-                    nombre_proveedor(id),
-                    e.trim_end_matches('.')
-                )
-            })
+            .map(|(id, e)| no_se_pego_en(&nombre_proveedor(id), e.trim_end_matches('.')))
             .collect();
         if !ok.is_empty() {
             t.push(format!(

@@ -199,3 +199,8 @@
   - Outcome: La etapa 3 pide búsqueda web en todos sus textos, la línea de limitación dice cinco campos, el estado de cada hallazgo se lee aunque venga escrito de otra forma, y la página del panel usa todo el alto
   - Evidence: recorded
 
+- [ ] Part 40: Read `plans/PART40_PLAN.ai.md`
+  - Scenario: SCN-040
+  - Outcome: Modo diagnóstico en la app real; un clic en la lista muestra el panel; la página se reacomoda cuando cambia la guía; un pegado fallido dice qué pasó y deja adjuntar el archivo a mano
+  - Evidence: recorded
+

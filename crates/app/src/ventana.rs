@@ -303,7 +303,8 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
     // Una fila de la lista de paneles: enfocable y con Enter, como un botón (WCAG 2.1.1).
     component FilaPanel inherits Rectangle {
         in property <Fila> fila;
-        callback activar();
+        // El origen («clic», «Enter», «Espacio», «lector») solo lo usa el diagnóstico (PART-040).
+        callback activar(string);
         min-height: 48px;
         background: fila.actual ? Palette.selection-background.transparentize(70%) : transparent;
         border-radius: 6px;
@@ -311,13 +312,16 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         accessible-role: button;
         accessible-label: fila.nombre + ", " + fila.estado;
         accessible-enabled: !Modal.abierto;
-        accessible-action-default => { if (!Modal.abierto) { root.activar(); } }
+        accessible-action-default => { if (!Modal.abierto) { root.activar("lector"); } }
         property <bool> enfocado: fs.has-focus;
         changed enfocado => { if (self.enfocado && Modal.abierto) { Modal.escapes += 1; } }
-        ta := TouchArea { clicked => { fs.focus(); root.activar(); } }
+        ta := TouchArea { clicked => { fs.focus(); root.activar("clic"); } }
+        // PART-040: sin esto el FocusScope, que va encima, se queda con la presión del primer clic y la TouchArea
+        // de abajo nunca recibe el `clicked` (diagnóstico: clic-fila no llegaba; el segundo clic, con foco, sí).
         fs := FocusScope {
+            focus-on-click: false;
             key-pressed(e) => {
-                if (!Modal.abierto && (e.text == Key.Return || e.text == " ")) { root.activar(); return accept; }
+                if (!Modal.abierto && (e.text == Key.Return || e.text == " ")) { root.activar(e.text == " " ? "Espacio" : "Enter"); return accept; }
                 reject
             }
         }
@@ -459,8 +463,12 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         callback menu-item(int);
         in property <bool> investigadores-visibles: true;
         callback seleccionar(string);
+        callback origen-fila(string);
         out property <length> area-x: pagina.absolute-position.x;
         out property <length> area-y: pagina.absolute-position.y;
+        // PART-040: la página sigue a su posición absoluta, no solo a x, y, ancho y alto relativos a su contenedor.
+        changed area-x => { root.area-cambio(); }
+        changed area-y => { root.area-cambio(); }
         out property <length> area-ancho: pagina.width;
         out property <length> area-alto: pagina.height;
         callback area-cambio();
@@ -710,14 +718,14 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                             visible: f.visible && !f.rol;
                                             height: (f.visible && !f.rol) ? self.min-height : 0px;
                                             fila: f;
-                                            activar => { root.seleccionar(f.id); }
+                                            activar(o) => { root.origen-fila(o); root.seleccionar(f.id); }
                                         }
                                         if root.roles-visibles : Text { text: "Verificación e integración"; font-weight: 600; color: Palette.foreground; }
                                         for f in root.filas : FilaPanel {
                                             visible: f.visible && f.rol;
                                             height: (f.visible && f.rol) ? self.min-height : 0px;
                                             fila: f;
-                                            activar => { root.seleccionar(f.id); }
+                                            activar(o) => { root.origen-fila(o); root.seleccionar(f.id); }
                                         }
                                     }
                                 }

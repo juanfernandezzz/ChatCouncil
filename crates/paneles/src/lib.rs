@@ -548,6 +548,16 @@ pub struct Panel {
     _contexto: Rc<RefCell<WebContext>>,
 }
 
+/// Un pegado que no asentó, con lo que la página devolvió (pagina.js escribir).
+#[derive(Debug, Default, Clone)]
+pub struct FalloEscritura {
+    pub error: String,
+    /// Lo que quedó en el compositor al terminar.
+    pub texto_final: String,
+    pub escritos: i64,
+    pub presentes: i64,
+}
+
 impl Panel {
     pub fn rect(&self, x: f64, y: f64, ancho: f64, alto: f64) -> Result<(), String> {
         self.webview
@@ -983,13 +993,42 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
         texto: &Texto,
         espera: Duration,
     ) -> Result<(), String> {
-        let r = self.correr("escribir", spec, Some(texto), espera).await?;
+        self.escribir_detallado(spec, texto, espera)
+            .await
+            .map(|_| ())
+            .map_err(|f| f.error)
+    }
+
+    /// Lo mismo que `escribir`, con lo que el script devolvió: PART-040 usa el texto que quedó para decir dónde
+    /// cambió. Con éxito: (caracteres escritos, presentes).
+    pub async fn escribir_detallado(
+        &self,
+        spec: &str,
+        texto: &Texto,
+        espera: Duration,
+    ) -> Result<(i64, i64), FalloEscritura> {
+        let r = self
+            .correr("escribir", spec, Some(texto), espera)
+            .await
+            .map_err(|error| FalloEscritura {
+                error,
+                ..Default::default()
+            })?;
+        let (escritos, presentes) = (
+            entero_de(campo(&r, "caracteresEscritos")).unwrap_or(0),
+            entero_de(campo(&r, "caracteresPresentes")).unwrap_or(0),
+        );
         // El script no lanza: responde ok:false con su error (compositor ausente, borrador, texto que no asentó).
         if campo(&r, "ok") == Some(&Valor::Bool(true)) {
-            Ok(())
+            Ok((escritos, presentes))
         } else {
-            Err(texto_de(campo(&r, "error"))
-                .unwrap_or_else(|| format!("escribir no dijo ok: {r:?}")))
+            Err(FalloEscritura {
+                error: texto_de(campo(&r, "error"))
+                    .unwrap_or_else(|| format!("escribir no dijo ok: {r:?}")),
+                texto_final: texto_de(campo(&r, "textoFinal")).unwrap_or_default(),
+                escritos,
+                presentes,
+            })
         }
     }
 

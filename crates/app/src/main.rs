@@ -3,6 +3,7 @@
 
 mod actualizador;
 mod autoprueba;
+mod diagnostico;
 mod hilo;
 mod interfaz;
 mod lector;
@@ -356,6 +357,7 @@ type Prueba =
 /// Arma la interfaz y corre el bucle de la ventana; `prueba` corre dentro con la interfaz armada.
 fn con_interfaz(o: interfaz::Opciones, prueba: Option<Prueba>) -> i32 {
     registrar_panicos(&o.datos);
+    diagnostico::iniciar(&o.datos);
     let actualizar = o.actualizar;
     let i = match interfaz::Interfaz::armar(o) {
         Ok(i) => i,
@@ -368,6 +370,24 @@ fn con_interfaz(o: interfaz::Opciones, prueba: Option<Prueba>) -> i32 {
     if actualizar {
         actualizador::iniciar(&i.ui);
     }
+    // PART-040: el evento «inicio» del diagnóstico, con la ventana ya mostrada (antes su tamaño es 0).
+    let ui = i.ui.as_weak();
+    slint::Timer::single_shot(Duration::from_millis(1500), move || {
+        if let Some(ui) = ui.upgrade() {
+            let t = ui.window().size();
+            diagnostico::evento("inicio", || {
+                vec![
+                    ("version", diagnostico::J::t(env!("CARGO_PKG_VERSION"))),
+                    ("ancho", diagnostico::J::N(i64::from(t.width))),
+                    ("alto", diagnostico::J::N(i64::from(t.height))),
+                    (
+                        "escala_x100",
+                        diagnostico::J::N((ui.window().scale_factor() * 100.0).round() as i64),
+                    ),
+                ]
+            });
+        }
+    });
     let prueba_ninguna = prueba.is_none();
     let codigo = Rc::new(Cell::new(if prueba.is_some() { 1 } else { 0 }));
     if let Some(prueba) = prueba {

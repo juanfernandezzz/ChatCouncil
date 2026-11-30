@@ -425,6 +425,14 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let en_panel = renglon(i, "panel", "Volver a pegar en este panel…", false);
     let en_etapa = renglon(i, "panel", "Volver a pegar toda la etapa…", false);
     let en_angosta = renglon(i, "angosta", "Volver a pegar en este panel…", false);
+    // PART-040 (E): fuera de la revisión de pares no hay «Abrir la carpeta del archivo adjunto».
+    let adjunto_en_investigacion =
+        renglon(i, "panel", "Abrir la carpeta del archivo adjunto", false);
+    a.anotar(
+        adjunto_en_investigacion.is_none(),
+        "«Abrir la carpeta del archivo adjunto» no aparece fuera de la revisión de pares",
+        &format!("{adjunto_en_investigacion:?}"),
+    );
     let envios_antes = envios(i, "chatgpt").await.0;
     renglon(i, "panel", "Volver a pegar en este panel…", true);
     hasta(5, || ui.get_capa_abierta()).await;
@@ -511,8 +519,10 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         ),
     );
     a.anotar(
-        problema.starts_with("La pregunta no se pegó: el compositor ya tenía texto")
-            && corto == "No se pegó: pégala otra vez desde «Más…».",
+        // PART-040 (D): el aviso es el literal del compositor ocupado, sin el envoltorio «La pregunta no se pegó».
+        problema.starts_with(
+            "No se pegó: el compositor ya tenía texto («borrador mío»). Si es un pegado anterior",
+        ) && corto == "No se pegó: pégala otra vez desde «Más…».",
         "problema en la cabecera y en el selector",
         &format!("cabecera \"{problema}\"; selector \"{corto}\""),
     );
@@ -1404,6 +1414,42 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         "sello de la ronda",
         &format!("{sellos} etiquetas"),
     );
+
+    // PART-040 (E): el archivo de ChatGPT se escribe tal cual el cuerpo, se abre su carpeta y no se anota ningún pegado.
+    i.seleccionar("chatgpt");
+    let op_antes = revision_pares_de(i, "chatgpt");
+    let pegados_antes = de_tipo(&hechos(i).await, "pegado").len();
+    let fila_adjunto = renglon(i, "panel", "Abrir la carpeta del archivo adjunto", false);
+    *i.carpeta_abierta.borrow_mut() = None;
+    renglon(i, "panel", "Abrir la carpeta del archivo adjunto", true);
+    hasta(10, || i.carpeta_abierta.borrow().is_some()).await;
+    let ruta_adjunto = i.carpeta_abierta.borrow().clone();
+    let bytes_adjunto = ruta_adjunto.as_ref().and_then(|r| std::fs::read(r).ok());
+    let cuerpo_esperado = op_antes
+        .as_ref()
+        .and_then(|o| o.cuerpo_archivo.as_ref())
+        .map(|c| c.para_mostrar().into_owned().into_bytes());
+    let nombre_esperado = op_antes.as_ref().and_then(|o| o.nombre_archivo.clone());
+    let nombre_escrito = ruta_adjunto
+        .as_ref()
+        .and_then(|r| r.file_name())
+        .map(|n| n.to_string_lossy().into_owned());
+    let pegados_despues = de_tipo(&hechos(i).await, "pegado").len();
+    a.anotar(
+        fila_adjunto == Some(true)
+            && cuerpo_esperado.is_some()
+            && bytes_adjunto == cuerpo_esperado
+            && nombre_escrito == nombre_esperado
+            && revision_pares_de(i, "chatgpt").and_then(|o| o.nombre_archivo) == nombre_esperado
+            && pegados_antes == pegados_despues,
+        "«Abrir la carpeta del archivo adjunto»: el archivo es el cuerpo, byte a byte, y no anota ningún pegado",
+        &format!(
+            "fila {fila_adjunto:?}; ruta {ruta_adjunto:?}; bytes {:?} de {:?}; pegados {pegados_antes} → {pegados_despues}",
+            bytes_adjunto.as_ref().map(Vec::len),
+            cuerpo_esperado.as_ref().map(Vec::len)
+        ),
+    );
+    *i.carpeta_abierta.borrow_mut() = None;
 
     let i_mistral = POOL.iter().position(|x| *x == "mistral").unwrap_or(0);
     i.seleccionar("mistral");

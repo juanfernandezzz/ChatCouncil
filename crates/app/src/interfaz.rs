@@ -19,6 +19,7 @@ use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::actualizador;
+use crate::diagnostico::J;
 use crate::hilo::HiloNucleo;
 use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Marca, Renglon, Ventana};
 
@@ -228,7 +229,11 @@ impl Ronda {
         }
         if self.roles.de_la_etapa(etapa).contains(&id) {
             return self.falla_rol.borrow().get(id).map(|f| Situacion {
-                problema: Some(format!("El prompt no se pegó: {f}.")),
+                problema: Some(if puerta::es_aviso_completo(f) {
+                    f.clone()
+                } else {
+                    format!("El prompt no se pegó: {f}.")
+                }),
                 corto: Some("No se pegó el prompt: pégalo otra vez desde «Más…»."),
                 accion: Some(PEGAR_PROMPT_AQUI),
             });
@@ -239,7 +244,11 @@ impl Ronda {
                 .borrow()
                 .get(id)
                 .map(|f| Situacion {
-                    problema: Some(format!("La revisión de pares no se pegó: {f}.")),
+                    problema: Some(if puerta::es_aviso_completo(f) {
+                        f.clone()
+                    } else {
+                        format!("La revisión de pares no se pegó: {f}.")
+                    }),
                     corto: Some("No se pegó la revisión de pares: pégala otra vez desde «Más…»."),
                     accion: Some(PEGAR_REVISION_PARES_AQUI),
                 });
@@ -307,6 +316,8 @@ pub struct Interfaz {
     pub sucios: RefCell<HashSet<String>>,
     /// INF-013: en -pruebaronda la carpeta no se abre en el explorador: se anota aquí.
     pub carpeta_abierta: RefCell<Option<PathBuf>>,
+    /// PART-040 (F): quién pidió seleccionar (clic, Enter, Espacio, F1, F2); solo lo lee el diagnóstico.
+    origen: Cell<&'static str>,
 }
 
 /// Lo que hace un renglón del menú.
@@ -390,6 +401,45 @@ fn abrir_en_el_sistema(destino: &str) -> Result<(), String> {
     } else {
         Err(format!("No se pudo abrir {destino}."))
     }
+}
+
+/// PART-040 (E): el explorador con el archivo ya seleccionado.
+fn abrir_seleccionando(ruta: &Path) -> Result<(), String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    use windows::core::{HSTRING, w};
+    // SAFETY: las cadenas viven durante la llamada; sin ventana dueña.
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            w!("explorer.exe"),
+            &HSTRING::from(format!("/select,\"{}\"", ruta.display())),
+            None,
+            SW_SHOWNORMAL,
+        )
+    };
+    if r.0 as isize > 32 {
+        Ok(())
+    } else {
+        Err(format!(
+            "No se pudo abrir la carpeta de {}.",
+            ruta.display()
+        ))
+    }
+}
+
+/// PART-040: un pegado que sí asentó, para el diagnóstico.
+fn diagnosticar_pegado_ok(id: &str, etapa: &str, escritos: i64, presentes: i64) {
+    crate::diagnostico::evento("pegado", || {
+        vec![
+            ("panel", J::t(id)),
+            ("etapa", J::t(etapa)),
+            ("ok", J::B(true)),
+            ("caracteresEscritos", J::N(escritos)),
+            ("caracteresPresentes", J::N(presentes)),
+        ]
+    });
 }
 
 /// IFZ-011: qué ítems aplican, en orden: Deshacer, Cortar, Copiar, Pegar, Eliminar, Seleccionar todo.
@@ -570,6 +620,7 @@ impl Interfaz {
             acciones_menu: RefCell::default(),
             sucios: RefCell::default(),
             carpeta_abierta: RefCell::default(),
+            origen: Cell::new("otro"),
             apariencia: Cell::new(apariencia),
             ronda: RefCell::default(),
             region: Cell::new(None),
@@ -702,6 +753,14 @@ impl Interfaz {
         al!(on_seccion_cambiada, |x, s: SharedString| x
             .seccion_cambiada(&s));
         al!(on_tecla, |x, t: SharedString| x.tecla(&t));
+        al!(on_origen_fila, |x, o: SharedString| x.origen.set(
+            match o.as_str() {
+                "Enter" => "Enter",
+                "Espacio" => "Espacio",
+                "clic" => "clic",
+                _ => "lector",
+            }
+        ));
         al!(on_seleccionar, |x, id: SharedString| x.seleccionar(&id));
         al!(on_area_cambio, |x| x.ubicar_ronda());
         al!(on_paso, |x| x.paso());
@@ -1294,9 +1353,113 @@ impl Interfaz {
                 eprintln!("No se pudo reacomodar el panel de {id}: {e}");
             }
         }
+        // PART-040: el rectángulo de la página contra el nativo del panel visible, ya reubicado.
+        if mostrar && crate::diagnostico::activo() {
+            let escala = f64::from(self.ui.window().scale_factor());
+            let nativo = visible.as_deref().and_then(|v| self.nativo_de(v));
+            crate::diagnostico::evento("area", || {
+                let mut c = vec![
+                    ("pagina_x", J::N(x.round() as i64)),
+                    ("pagina_y", J::N(y.round() as i64)),
+                    ("pagina_ancho", J::N(w.round() as i64)),
+                    ("pagina_alto", J::N(h.round() as i64)),
+                    ("escala_x100", J::N((escala * 100.0).round() as i64)),
+                    ("panel", J::t(visible.clone().unwrap_or_default())),
+                ];
+                if let Some((frente, (nx, ny, nw, nh))) = nativo {
+                    c.extend([
+                        ("nativo_x", J::N(i64::from(nx))),
+                        ("nativo_y", J::N(i64::from(ny))),
+                        ("nativo_ancho", J::N(i64::from(nw))),
+                        ("nativo_alto", J::N(i64::from(nh))),
+                        ("es_frente", J::B(frente)),
+                    ]);
+                }
+                c
+            });
+        }
+    }
+
+    /// Si el panel está abierto: si es el primero desde arriba y su rectángulo nativo real (píxeles).
+    #[cfg(windows)]
+    pub(crate) fn nativo_de(&self, id: &str) -> Option<(bool, (i32, i32, i32, i32))> {
+        let p = self.panel_de(id)?;
+        Some((p.es_frente(), p.rect_real()))
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn nativo_de(&self, _id: &str) -> Option<(bool, (i32, i32, i32, i32))> {
+        None
+    }
+
+    /// PART-040: «clic-fila» o «tecla-panel». Los campos de ahora se toman ya; el frente y el rectángulo nativo,
+    /// a los 150 ms, cuando Windows ya aplicó el orden.
+    fn diagnosticar_seleccion(
+        &self,
+        origen: &'static str,
+        id: &str,
+        antes: Option<String>,
+        abre: bool,
+    ) {
+        if !crate::diagnostico::activo() {
+            return;
+        }
+        let despues = self
+            .ronda
+            .borrow()
+            .as_ref()
+            .and_then(|r| r.visible.borrow().clone());
+        let (x, y, w, h) = self.area_ronda();
+        let ev = if matches!(origen, "F1" | "F2" | "Enter" | "Espacio") {
+            "tecla-panel"
+        } else {
+            "clic-fila"
+        };
+        let id = id.to_string();
+        let Some(yo) = self.yo().upgrade() else {
+            return;
+        };
+        slint::Timer::single_shot(Duration::from_millis(150), move || {
+            let nativo = yo.nativo_de(&id);
+            crate::diagnostico::evento(ev, || {
+                let opt = |o: &Option<String>| o.clone().map_or(J::Nulo, J::T);
+                let mut c = vec![
+                    ("origen", J::t(origen)),
+                    ("id", J::t(id.clone())),
+                    ("abre_pagina", J::B(abre)),
+                    (
+                        "marca_movida",
+                        J::B(despues.as_deref() == Some(id.as_str())),
+                    ),
+                    ("visible_antes", opt(&antes)),
+                    ("visible_despues", opt(&despues)),
+                    ("ubicar_ronda", J::B(!abre)),
+                    ("pedido_x", J::N(x.round() as i64)),
+                    ("pedido_y", J::N(y.round() as i64)),
+                    ("pedido_ancho", J::N(w.round() as i64)),
+                    ("pedido_alto", J::N(h.round() as i64)),
+                ];
+                if let Some((frente, (nx, ny, nw, nh))) = nativo {
+                    c.extend([
+                        ("es_frente", J::B(frente)),
+                        ("nativo_x", J::N(i64::from(nx))),
+                        ("nativo_y", J::N(i64::from(ny))),
+                        ("nativo_ancho", J::N(i64::from(nw))),
+                        ("nativo_alto", J::N(i64::from(nh))),
+                    ]);
+                }
+                c
+            });
+        });
     }
 
     pub fn seleccionar(&self, id: &str) {
+        let origen = self.origen.replace("otro");
+        let antes = self
+            .ronda
+            .borrow()
+            .as_ref()
+            .and_then(|r| r.visible.borrow().clone());
         // Un clic en un rol cuya página todavía no está la abre (D49.3); si ya falló al abrir, no se reintenta aquí.
         let sin_pagina = self.ronda.borrow().clone().filter(|r| {
             r.roles_de_la_ronda().iter().any(|x| x == id)
@@ -1310,10 +1473,12 @@ impl Interfaz {
             let Some(marca) = Abriendo::tomar(&self.abriendo, &clave) else {
                 return;
             };
+            let id2 = id.clone();
             let _ = slint::spawn_local(async move {
                 let _marca = marca;
                 x.mostrar_rol(&r, &id, true).await;
             });
+            self.diagnosticar_seleccion(origen, &id2, antes, true);
             return;
         }
         if let Some(r) = self.ronda.borrow().as_ref() {
@@ -1322,6 +1487,7 @@ impl Interfaz {
         self.ui.set_accion_texto(SharedString::new());
         self.ubicar_ronda();
         self.refrescar();
+        self.diagnosticar_seleccion(origen, id, antes, false);
     }
 
     /// F1 y F2: el panel anterior o el siguiente de los que están en el recorrido.
@@ -1341,6 +1507,7 @@ impl Interfaz {
             .and_then(|v| en_la_vista.iter().position(|x| x == v))
             .map_or(-1, |i| i as i32);
         let i = (actual + paso).rem_euclid(n);
+        self.origen.set(if paso < 0 { "F1" } else { "F2" });
         self.seleccionar(&en_la_vista[i as usize]);
     }
 
@@ -1793,10 +1960,83 @@ impl Interfaz {
         let Some(p) = r.paneles.borrow().get(id).cloned() else {
             return Err("el panel no está abierto".into());
         };
-        p.escribir(&self.spec_de(id), pregunta, paneles::ESPERA_ESCRIBIR)
-            .await?;
-        r.anotar_pegado(id, pregunta);
-        Ok(())
+        let spec = self.spec_de(id);
+        match p
+            .escribir_detallado(&spec, pregunta, paneles::ESPERA_ESCRIBIR)
+            .await
+        {
+            Ok((escritos, presentes)) => {
+                diagnosticar_pegado_ok(id, "La pregunta", escritos, presentes);
+                r.anotar_pegado(id, pregunta);
+                Ok(())
+            }
+            Err(f) => Err(self
+                .explicar_fallo(&p, &spec, id, "La pregunta", pregunta, f, false)
+                .await),
+        }
+    }
+
+    /// PART-040 (C y D): el aviso de un pegado que no asentó. Si la página cambió el texto, dice dónde; si el compositor
+    /// ya tenía texto, dice cuál. Lo que no es ninguno de los dos queda como lo dio la página.
+    #[allow(clippy::too_many_arguments)]
+    async fn explicar_fallo(
+        &self,
+        p: &Panel,
+        spec: &str,
+        id: &str,
+        etapa: &str,
+        texto: &Texto,
+        f: paneles::FalloEscritura,
+        con_archivo: bool,
+    ) -> String {
+        let pegado = texto.para_mostrar();
+        let cambio = f.error.starts_with("el texto no quedó");
+        let ocupado = f.error.starts_with("el compositor ya tenía texto");
+        let leido = if ocupado {
+            p.leer_compositor(spec)
+                .await
+                .ok()
+                .flatten()
+                .map(|t| t.para_mostrar().into_owned())
+        } else {
+            None
+        };
+        crate::diagnostico::evento("pegado", || {
+            let mut c = vec![
+                ("panel", J::t(id)),
+                ("etapa", J::t(etapa)),
+                ("ok", J::B(false)),
+                ("error", J::t(f.error.clone())),
+                ("caracteresEscritos", J::N(f.escritos)),
+                ("caracteresPresentes", J::N(f.presentes)),
+            ];
+            if cambio && let Some(d) = puerta::primera_diferencia(&pegado, &f.texto_final, 40) {
+                c.extend([
+                    ("posicion", J::N(d.posicion as i64)),
+                    ("esperado", J::T(d.esperado)),
+                    ("quedo", J::T(d.quedo)),
+                    ("texto_pegado", J::t(pegado.to_string())),
+                    ("texto_final", J::t(f.texto_final.clone())),
+                ]);
+            }
+            c
+        });
+        if let Some(l) = &leido {
+            crate::diagnostico::evento("compositor-ocupado", || {
+                vec![
+                    ("panel", J::t(id)),
+                    ("etapa", J::t(etapa)),
+                    ("leido", J::t(l.chars().take(200).collect::<String>())),
+                ]
+            });
+        }
+        if cambio && let Some(d) = puerta::primera_diferencia(&pegado, &f.texto_final, 20) {
+            return puerta::aviso_texto_cambiado(etapa, f.escritos, f.presentes, &d, con_archivo);
+        }
+        if let Some(l) = leido {
+            return puerta::aviso_compositor_ocupado(&l);
+        }
+        f.error
     }
 
     /// Pega en todos a la vez (techo de 60 s cada uno); un fallo no tumba a los demás. Después abre la ronda
@@ -1896,6 +2136,7 @@ impl Interfaz {
         let nombre = nombre_proveedor(&id);
         match res {
             Ok(()) => self.resultado(&format!("Pegada en {nombre}. Revísala y envíala."), false),
+            Err(e) if puerta::es_aviso_completo(&e) => self.resultado(&e, true),
             Err(e) => self.resultado(&format!("No se pegó en {nombre}: {e}"), true),
         }
         self.refrescar();
@@ -2534,11 +2775,22 @@ impl Interfaz {
             return Some("el panel no está abierto".into());
         };
         let spec = self.spec_de(id);
-        if let Err(e) = p
-            .escribir(&spec, texto_, paneles::ESPERA_ESCRIBIR_REVISION_PARES)
+        let etapa = if es_revision_pares {
+            "La revisión de pares"
+        } else {
+            "El prompt"
+        };
+        match p
+            .escribir_detallado(&spec, texto_, paneles::ESPERA_ESCRIBIR_REVISION_PARES)
             .await
         {
-            return Some(e);
+            Ok((escritos, presentes)) => diagnosticar_pegado_ok(id, etapa, escritos, presentes),
+            Err(f) => {
+                return Some(
+                    self.explicar_fallo(&p, &spec, id, etapa, texto_, f, cuerpo.is_some())
+                        .await,
+                );
+            }
         }
         let leido = match p.leer_compositor(&spec).await {
             Ok(t) => t.unwrap_or_default(),
@@ -2563,6 +2815,9 @@ impl Interfaz {
             .map_or(Ok(()), std::fs::create_dir_all)
             .and_then(|()| std::fs::write(ruta, cuerpo.para_mostrar().as_bytes()))
             .map_err(|e| e.to_string());
+        if escrito.is_ok() && crate::diagnostico::activo() {
+            self.diagnosticar_adjunto(id, ruta, cuerpo);
+        }
         let adjunto = match escrito {
             Ok(()) => p.adjuntar(&spec, ruta).await,
             Err(e) => Err(e),
@@ -2575,6 +2830,107 @@ impl Interfaz {
         }
         self.anotar_pegado_en_el_registro(r, id, texto_, Some(cuerpo), repetir)
             .await
+    }
+
+    /// PART-040: con el diagnóstico activo, el archivo adjunto de cada pegado con archivo se escribe también en
+    /// `<datos>\adjuntos`, para poder abrirlo si la página no lo adjunta.
+    fn diagnosticar_adjunto(&self, id: &str, ruta: &Path, cuerpo: &Texto) {
+        let nombre = ruta
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let escrito =
+            crate::diagnostico::escribir_adjunto(&self.datos, &nombre, &cuerpo.para_mostrar());
+        crate::diagnostico::evento("adjunto", || {
+            let (ruta, error) = match &escrito {
+                Ok(r) => (J::t(r.display().to_string()), J::Nulo),
+                Err(e) => (J::Nulo, J::t(e.to_string())),
+            };
+            vec![
+                ("panel", J::t(id)),
+                ("nombre", J::t(nombre.clone())),
+                ("bytes", J::N(cuerpo.para_mostrar().len() as i64)),
+                ("ruta", ruta),
+                ("error", error),
+            ]
+        });
+    }
+
+    /// PART-040 (E): escribe el archivo adjunto de la revisión de pares vigente de ese panel en `<datos>\adjuntos` y
+    /// abre la carpeta con él seleccionado. No pega, no envía, no captura y no anota ningún hecho: nada se pegó.
+    /// Sin revisión vigente la arma como «Volver a pegar» y la deja como la que espera la captura de ese panel.
+    async fn abrir_carpeta_del_adjunto(&self, r: &Rc<Ronda>, id: &str) {
+        let vigente = r
+            .revisiones_pares
+            .borrow()
+            .get(id)
+            .cloned()
+            .filter(|o| o.cuerpo_archivo.is_some() && o.nombre_archivo.is_some());
+        let op = match vigente {
+            Some(op) => op,
+            None => {
+                let inv = id.to_string();
+                let armada = r
+                    .nucleo
+                    .pedir(move |p| p.armar_revision_pares(&inv, true))
+                    .await
+                    .and_then(|x| x.map_err(|e| e.to_string()));
+                let op = match armada {
+                    Ok(op) => op,
+                    Err(e) => {
+                        return self
+                            .resultado(&format!("No se pudo armar el archivo adjunto: {e}"), true);
+                    }
+                };
+                let pegada = op.clone();
+                if let Err(e) = r
+                    .nucleo
+                    .pedir(move |p| p.revision_pares_pegada(&pegada))
+                    .await
+                {
+                    return self
+                        .resultado(&format!("No se pudo armar el archivo adjunto: {e}"), true);
+                }
+                r.revisiones_pares
+                    .borrow_mut()
+                    .insert(id.into(), op.clone());
+                op
+            }
+        };
+        let (Some(nombre), Some(cuerpo)) =
+            (op.nombre_archivo.as_deref(), op.cuerpo_archivo.as_ref())
+        else {
+            return;
+        };
+        let nombre_panel = nombre_proveedor(id);
+        match crate::diagnostico::escribir_adjunto(&self.datos, nombre, &cuerpo.para_mostrar()) {
+            Ok(ruta) => {
+                crate::diagnostico::evento("adjunto", || {
+                    vec![
+                        ("panel", J::t(id)),
+                        ("nombre", J::t(nombre)),
+                        ("bytes", J::N(cuerpo.para_mostrar().len() as i64)),
+                        ("ruta", J::t(ruta.display().to_string())),
+                    ]
+                });
+                if self.prueba_ronda {
+                    *self.carpeta_abierta.borrow_mut() = Some(ruta.clone());
+                } else if let Err(e) = abrir_seleccionando(&ruta) {
+                    return self.resultado(&e, true);
+                }
+                self.resultado(
+                    &format!(
+                        "Archivo adjunto de {nombre_panel}: {}. Arrástralo a la página del panel.",
+                        ruta.display()
+                    ),
+                    false,
+                );
+            }
+            Err(e) => self.resultado(
+                &format!("No se pudo escribir el archivo adjunto: {e}"),
+                true,
+            ),
+        }
     }
 
     /// PART-032: el hecho «pegado» de lo que ya quedó en el panel. El error, o None si quedó anotado.
@@ -3360,7 +3716,7 @@ impl Interfaz {
         let de_etapa = Self::paneles_de_la_etapa(r);
         let visible = r.visible.borrow().clone().filter(|v| de_etapa.contains(v));
         let id = visible.clone();
-        vec![
+        let mut renglones: Vec<RenglonMenu> = vec![
             (
                 grupo.clone(),
                 "Volver a pegar en este panel…".into(),
@@ -3375,14 +3731,33 @@ impl Interfaz {
                 }),
             ),
             (
-                grupo,
+                grupo.clone(),
                 "Volver a pegar toda la etapa…".into(),
                 de_etapa
                     .is_empty()
                     .then(|| "Solo en una etapa que tiene algo que pegar.".to_string()),
                 Rc::new(move |x: &Rc<Interfaz>| x.dialogo_repegar(de_etapa.clone(), false)),
             ),
-        ]
+        ];
+        // PART-040 (E): solo en la revisión de pares y solo si va con archivo.
+        if r.etapa.get() == "revision-pares" && !r.revision_pares_por_texto.get() {
+            let id = visible.clone();
+            renglones.push((
+                grupo,
+                "Abrir la carpeta del archivo adjunto".into(),
+                visible
+                    .is_none()
+                    .then(|| "Solo en un panel de la revisión de pares.".to_string()),
+                Rc::new(move |x: &Rc<Interfaz>| {
+                    if let Some(id) = id.clone() {
+                        x.en_accion(move |x, r| async move {
+                            x.abrir_carpeta_del_adjunto(&r, &id).await
+                        });
+                    }
+                }),
+            ));
+        }
+        renglones
     }
 
     /// La ventana de «Volver a pegar»: lo que se va a hacer y lo que pasa con las respuestas ya enviadas.

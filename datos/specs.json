@@ -193,10 +193,10 @@
         "selector": "main"
       },
       "assistantMessage": {
-        "selector": "div.relative.response-content-markdown",
+        "selector": "[data-testid=\"assistant-message\"] [data-response-markdown]",
         "pick": "last",
         "exclude": [
-          "[data-testid=\"code-block\"] div[class*=\"group/code-header\"]"
+          "[data-code-card] > div:not(:has(pre))"
         ]
       },
       "completion": {
@@ -212,6 +212,7 @@
       "modelLabel": {
         "selector": "#model-select-trigger"
       },
+      "_notaSelector2026-11-30": "grok cambio a clases con hash y el selector viejo dio 0; medido en grok.com/c/... (perfil de prueba, 1 y 2 respuestas): [data-testid=assistant-message] [data-response-markdown] da 1 y 2, 0 en mensajes del usuario; la cabecera del bloque de codigo ('Texto' y copiar) es [data-code-card] > div:not(:has(pre)) (1 y 2; la tarjeta mide exactamente [div cabecera, pre], y :not(:has(pre)) impide borrar codigo si grok envolviera el pre en un div), la exclusion vieja daba 0; segmentos [data-response-markdown] por mensaje: 1; en vivo el nodo existe desde el inicio, crece y queda fijo; responseRoot 'main' da 0 (la pagina usa [role=main]) pero ningun codigo lo lee.",
       "_notaIdioma": "el compositor es 'Ask Grok anything', en ingles, aunque el resto de la interfaz de grok esta en espanol ('Buscar', 'Historial', 'Alternar barra lateral'): no es un problema de cuenta completa en un idioma, es ese control puntual. Si grok lo traduce, el selector deja de matchear. modelLabel (#model-select-trigger) es un id estable, no localizado; medido con texto 'Fast'.",
       "_notaFin": "grok: sin indicador de generacion conocido en su DOM, medido en dos corridas de sondeo (2026-08-13 y 2026-08-23). El fin se INFIERE por quiescencia. 20000 ms es el mismo PISO PROVISIONAL que claude/gemini, no un valor medido para grok en particular: falta un prompt largo con pausas para confirmar si esa ventana alcanza.",
       "userMessage": {

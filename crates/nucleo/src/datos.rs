@@ -245,11 +245,47 @@ mod pruebas {
         }
     }
 
+    // PART-041: grok cambió a clases con hash y el selector por clases dio 0 coincidencias (D64).
+    // El selector vigente va por atributos estables, medidos el 2026-11-30 en la página real.
+    #[test]
+    fn grok_lee_la_respuesta_por_atributos_estables() {
+        use crate::json::Valor;
+        let grok = crate::json::leer(&spec_de(SPECS_JSON, "grok").expect("grok está en las specs"))
+            .expect("la spec de grok es JSON");
+        let objeto = |v: &Valor, k: &str| -> Option<Valor> {
+            let Valor::Objeto(o) = v else { return None };
+            o.iter()
+                .find(|(n, _)| n.como_str() == Some(k))
+                .map(|(_, x)| x.clone())
+        };
+        let mensaje = objeto(&grok, "assistantMessage").expect("assistantMessage");
+        let selector = match objeto(&mensaje, "selector") {
+            Some(Valor::Texto(t)) => t.como_str().unwrap().to_string(),
+            _ => panic!("assistantMessage.selector no es texto"),
+        };
+        assert_eq!(
+            selector,
+            "[data-testid=\"assistant-message\"] [data-response-markdown]"
+        );
+        assert!(!selector.contains("response-content-markdown"));
+        let Some(Valor::Lista(exclude)) = objeto(&mensaje, "exclude") else {
+            panic!("assistantMessage.exclude no es lista")
+        };
+        let exclude: Vec<_> = exclude
+            .iter()
+            .filter_map(|v| match v {
+                Valor::Texto(t) => t.como_str().map(str::to_string),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(exclude, ["[data-code-card] > div:not(:has(pre))"]);
+    }
+
     #[test]
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "f7554ff9f1451a57379b46f6f2915f6b05229b001bdce22121fce064af6405a2"
+            "f1e7ffada62fb2b1cc69b9cfdf528399890061e3a8dbded1a0885558c84d12df"
         );
     }
 

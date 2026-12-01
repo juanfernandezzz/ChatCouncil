@@ -886,3 +886,10 @@ A: recordatorio(revision-pares) con busqueda web; rojo: left 'En cada panel, act
 
 Artifacts:
 - cargo test --workspace; autoprueba 67/67; pruebainterfaz 16+10+20; pruebaronda 122/122
+
+### PART-041
+
+Grok: selector de la respuesta [data-testid="assistant-message"] [data-response-markdown] y exclusion de cabecera [data-code-card] > div:not(:has(pre)), medidos por CDP en el perfil de prueba (solo lectura del DOM). Rojo: selector viejo div.relative.response-content-markdown = 0; exclusion vieja = 0 (la cabecera 'Texto' se colaba en el texto). Verde con 1 y 2 respuestas: 1 y 2 coincidencias, 0 en mensajes del usuario, userMessage 1/2. En la conversacion real de la revision de pares (5654 caracteres): 1 segmento por mensaje, texto igual al visible salvo 5 espacios junto a pildoras de enlace, 5 enlaces de fuente en el nivel 0. En vivo: el nodo existe desde el inicio (len 0), crece (59, 71, 176) y queda fijo; la tarjeta de codigo mide exactamente [div cabecera, pre]. Diagnostico de selectores de la app de prueba con el specs.json nuevo (hecho por Juan, 16:52:51): assistantMessage 2, userMessage 2, exclude 2, composer 1, modelLabel 1. Captura de la app en el perfil de prueba (sin enviar): textoOriginal = ultima respuesta, sin cabecera, con la linea de codigo. Rojo de la guarda: grok_lee_la_respuesta_por_atributos_estables left div.relative.response-content-markdown; specs_json_coincide_con_dat_001 rojo con el sha viejo. sha256 de datos/specs.json: f7554ff9... -> f1e7ffad...12df. Gates: cargo test --workspace, fmt --check y clippy -D warnings en verde. Revision: rust-reviewer (0 bloqueantes, 2 medios: exclusion amplia -> se refuerzo con :not(:has(pre)); chatVacio usa el mismo selector) y ponytail-review (enviar). No verificado: bloque de codigo largo de varias lineas en vivo; responseRoot main da 0 y nada lo lee.
+
+Artifacts:
+- cargo test --workspace; cargo test -p nucleo grok_lee; medicion CDP en perfil de prueba

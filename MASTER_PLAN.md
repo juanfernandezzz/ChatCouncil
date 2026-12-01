@@ -199,3 +199,8 @@
   - Outcome: La etapa 3 pide búsqueda web en todos sus textos, la línea de limitación dice cinco campos, el estado de cada hallazgo se lee aunque venga escrito de otra forma, y la página del panel usa todo el alto
   - Evidence: recorded
 
+- [x] Part 41: Read `plans/PART41_PLAN.ai.md`
+  - Scenario: SCN-041
+  - Outcome: La app vuelve a leer la respuesta de Grok con un selector medido en su página actual
+  - Evidence: recorded
+

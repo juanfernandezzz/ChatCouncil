@@ -1,12 +1,9 @@
 # HANDOFF PARA EL PRÓXIMO LOTE
-(Hechos comprobados hasta antes del merge de PART-039; lo posterior al merge va en el informe.)
-- Rama part-039 sobre main fdb920d. Comprobación: git log --oneline -3.
-- Recordatorio de la etapa 3 con búsqueda web; las pistas del integrador y del redactor siguen «sin búsqueda web» a propósito. Comprobación: cargo test -p nucleo ronda_cada_etapa.
-- LIMITACION: «tres campos en vez de cinco y no llevan eje ni estado» en las dos plantillas. Comprobación: cargo test -p nucleo revision_pares_la_limitacion; el sha256 del .ts está en datos.rs (prompts_coinciden_con_dat_002).
-- Estado del hallazgo: se lee en minúsculas, entre ** o `, con espacio o guion; con eje, descripción vacía o solo un estado = línea cortada. Comprobación: cargo test -p nucleo parseos_ (26) y cargo test -p nucleo (232).
-- Cabecera del panel: sin fila sobre la página en la vista ancha; «Más…» y la acción del panel en la fila de la guía; problema en la columna de la frase; zoom en el estado de la fila. Comprobación: ChatCouncil.exe -pruebainterfaz salida -datos carpeta -fase 3 (20/20, diferencia página-lista 0 px; antes 52 px) y -pruebaronda (123/123; autoprueba 67/67).
-- «Más…» se llama por UIA «Más acciones del panel <título>»; F4/F5 siguen guia → lista → cabecera → página. Comprobación: la salida de -pruebaronda (123/123) trae «OK F4 llega a «Más…»» y «OK F5 llega a «Más…»».
-- Registro: conversaciones/<id>.v2.jsonl; el d4fc7e58….jsonl viejo queda intacto, sha256 F9F3C2F9BABB2BE4C54B7148F0B4520799A710E58E65C1BFD66259AAE6BE5E67.
-- Comprobado en esta sesión (Get-FileHash): d4fc7e58-7def-419a-9ab5-f500a5415376.jsonl = F9F3C2F9…5E67; seleccion-proveedores.json real = 7E83DD94211F63014DDC4B1E23B4E5790BDBEBAE054040278C55F9A024F45FD0.
-- Abierto (DESVIACIONES.md, PART-039; comprobación: grep -n "## PART-039" DESVIACIONES.md): orden de Tab vs F4/F5, nombre accesible con estado y zoom, pruebas de posición de «Más…».
-- Mantener despierto: powershell -File C:\cc-target\tmp\despierto.ps1 (un hilo con SetThreadExecutionState; se suelta al terminar).
+(Hechos comprobados hasta antes del merge de PART-041; lo posterior al merge va en el informe.)
+- Rama part-041 sobre main d94865f. Comprobación: git log --oneline -3.
+- Grok: assistantMessage.selector = [data-testid="assistant-message"] [data-response-markdown] (pick last); exclusión de la cabecera del bloque de código = [data-code-card] > div:not(:has(pre)). El selector viejo (div.relative.response-content-markdown) daba 0. Comprobación: cargo test -p nucleo grok_lee y specs_json_coincide (sha256 de datos/specs.json: f1e7ffada62fb2b1cc69b9cfdf528399890061e3a8dbded1a0885558c84d12df; antes f7554ff9…05a2).
+- Medido por CDP en el perfil de prueba (solo lectura): con 1 y 2 respuestas, 1 y 2 coincidencias y 0 en mensajes del usuario; en la conversación real de la revisión de pares, 1 segmento por mensaje, 5654 caracteres, 5 enlaces de fuente; en vivo el nodo existe desde el inicio, crece y queda fijo.
+- Diagnóstico de selectores de la app de prueba con el specs.json nuevo (lo pulsó Juan): assistantMessage 2, userMessage 2, exclude 2, composer 1, modelLabel 1. Captura de la app en el perfil de prueba: texto de la última respuesta, sin cabecera «Texto».
+- Abierto: bloque de código largo (varias líneas) no medido en vivo; responseRoot «main» da 0 en Grok (la página usa [role=main]) y ningún código lo lee; chatVacio usa el mismo selector del asistente.
+- specs.json y diagnostico.on quedan en la carpeta de datos real hasta que una versión publicada traiga el arreglo; entonces se quitan (specs.json de la carpeta reemplaza al compilado: ARR-004).
+- Perfil de prueba: C:\cc-target\perfil-prueba (sin specs.json; Grok con sesión). Puerto de depuración solo con WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=…--remote-debugging-port=9222 en ese proceso.

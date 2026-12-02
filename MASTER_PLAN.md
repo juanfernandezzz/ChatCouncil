@@ -199,8 +199,33 @@
   - Outcome: La etapa 3 pide búsqueda web en todos sus textos, la línea de limitación dice cinco campos, el estado de cada hallazgo se lee aunque venga escrito de otra forma, y la página del panel usa todo el alto
   - Evidence: recorded
 
+- [x] Part 40: Read `plans/PART40_PLAN.ai.md`
+  - Scenario: SCN-040
+  - Outcome: Modo diagnóstico en la app real; un clic en la lista muestra el panel; la página se reacomoda cuando cambia la guía; un pegado fallido dice qué pasó y deja adjuntar el archivo a mano
+  - Evidence: recorded
+
 - [x] Part 41: Read `plans/PART41_PLAN.ai.md`
   - Scenario: SCN-041
   - Outcome: La app vuelve a leer la respuesta de Grok con un selector medido en su página actual
   - Evidence: recorded
+
+- [x] Part 42: Read `plans/PART42_PLAN.ai.md`
+  - Scenario: SCN-042
+  - Outcome: PART-040 cerrado, causas de los avisos de pegado y de la página sobre el aviso leídas del uso real, causa de las pruebas de foco del CI y cifras de la revisión de pares de CC-3
+  - Evidence: recorded
+
+- [ ] Part 43: Read `plans/PART43_PLAN.ai.md`
+  - Scenario: SCN-043
+  - Outcome: La app pega aunque el compositor tenga solo la invocación de la skill, los selectores no dependen del idioma de la cuenta, GLM se captura sin mensajes de avance, las fuentes de Gemini y Kimi se leen, y el informe dice qué se pegó a mano
+  - Evidence: pending
+
+- [ ] Part 44: Read `plans/PART44_PLAN.ai.md`
+  - Scenario: SCN-044
+  - Outcome: Ajustes elige investigadores y operadores, Muse investiga y Kimi integra por defecto, la app usa #00FFFF como énfasis, las páginas reciben tema oscuro, y la app tiene su ícono y su logo en Windows
+  - Evidence: pending
+
+- [ ] Part 45: Read `plans/PART45_PLAN.ai.md`
+  - Scenario: SCN-045
+  - Outcome: El verificador recibe las respuestas de cada hallazgo, dice qué respuesta sostiene la fuente en las divergencias y tensiones, y no toma un «verificado» de otro sistema como evidencia
+  - Evidence: pending
 

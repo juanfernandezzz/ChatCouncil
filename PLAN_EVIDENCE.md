@@ -893,3 +893,17 @@ Grok: selector de la respuesta [data-testid="assistant-message"] [data-response-
 
 Artifacts:
 - cargo test --workspace; cargo test -p nucleo grok_lee; medicion CDP en perfil de prueba
+
+### PART-040
+
+PART-040 cerrado en PART-042 (A1). Rojo de C, D y E: en un worktree en 7591d04 (antes del PR 26) con el modulo de pruebas pruebas_p40 de f258b88 (8 pruebas de puerta.rs: normal_de_pagina, primera_diferencia, aviso_texto_cambiado, aviso_compositor_ocupado, es_aviso_completo) cargo test -p nucleo --lib pruebas_p40 no compila: 22 errores E0425/E0422 (las funciones no existian). El rojo es de compilacion, no de aserciones: son funciones nuevas sin version vieja que probar. Verde en main (part-042 = 9cb3519): 8 passed, 0 failed. A: causa FocusScope con focus-on-click que se quedaba con la presion del primer clic (comentario en ventana.rs de 4dadd33, diagnostico clic-fila de PART-040) y confirmacion de Juan en la app real (2026-12-01): el clic en la lista cambia el panel; diagnostico real: 82 eventos clic-fila, 0 con es_frente falso. F: modo diagnostico (diagnostico.rs) activo en la app real; 323 eventos en diagnostico/2026-12-01 y 12-02. Causas 3 y 4: ver PART-042 (A2). Plan y entrada restaurados desde c4f9bf9 (plan agregado en e1127ea, borrado por el revert #24, c595450).
+
+Artifacts:
+- cargo test -p nucleo --lib pruebas_p40 (rojo en 7591d04, verde en main)
+
+### PART-042
+
+A1: PART-040 cerrado (ver su entrada). A2: diagnostico real, 323 eventos (2026-12-01 y 12-02): 5 pegado, todos ok, 0 con ok falso; causa 3 sin evento (diagnostico activado despues de la investigacion de CC-3); causa 4 probada en 2 de 9 clic-fila con rectangulo nativo distinto del pedido (muse 19:34:40, glm 22:51:52). A3: pruebas de foco (Mayus+F10 y Esc de Enviar a todos): firma identica en 6 corridas de publicar; pasan en 5 commits; en local release de 9cb3519 10/10 (126/126), release de de68577 2 de 3 en 126/126 y 1 en 124/126 (firma distinta). Intermitentes tambien en local; causa no explicada; las pruebas ahora anotan el texto del Err de UIA (pruebaronda.rs). Rojo del cambio: no aplica (solo diagnostico, sin cambio de comportamiento). A4: bench/resultados/cc3-revision-pares.json (conteos de CC-3; copia con sha256 antes y despues F49FFAD4...A9D9); integracion 1 parrafo, 161 citas, 96 distintas, 0 inexistentes; Gemini y Kimi sin href en el HTML capturado. A5: DAT-001 con el sha vigente f1e7ffad...12df y su historia (spec.md y comentario en datos.rs). Revision (corrida despues de escribir los cambios): ponytail-review sobre el diff (0 hallazgos, enviar) y rust-reviewer (aprueba: las condiciones no cambian, 0 panics nuevos). Comprobacion de lo editado: release compilado en C:\cc-repo y -pruebaronda con datos temporales 126/126, con las lineas nuevas imprimiendo "error al leer: None / None" y "(error None)". Gates: cargo fmt --check, clippy -D warnings y cargo test --workspace en verde. Pieza B no entregada: no hubo causa probada de 3 y 4 con eventos suficientes. Desviaciones: hook PreToolUse expiro con llamadas en paralelo (se paso a secuenciales); un rg listo nombres bajo navegador\ de una copia en C:\cc-target\tmp (D45.4); rojo de PART-040 en 7591d04 fue de compilacion.
+
+Artifacts:
+- cargo check -p app; pruebaronda x3 de68577 y x10 9cb3519

@@ -246,7 +246,7 @@ mod pruebas {
     }
 
     // PART-041: grok cambió a clases con hash y el selector por clases dio 0 coincidencias (D64).
-    // El selector vigente va por atributos estables, medidos el 2026-11-30 en la página real.
+    // El selector vigente va por atributos estables, medidos el 2026-12-01 en la página real.
     #[test]
     fn grok_lee_la_respuesta_por_atributos_estables() {
         use crate::json::Valor;

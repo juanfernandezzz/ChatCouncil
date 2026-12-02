@@ -586,14 +586,15 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         });
         Ok((grupo, cuerpo, botones, u.enfocado()?.nombre))
     })
-    .await
-    .unwrap_or_default();
+    .await;
+    let error_leido = leido.as_ref().err().cloned();
+    let leido = leido.unwrap_or_default();
     let esc = pulsar(w, &[ESC]).await;
     let cerro = hasta(5, || !ui.get_capa_abierta()).await;
     esperar(300).await;
-    let foco = uia(w, |u| Ok(u.enfocado()?.nombre))
-        .await
-        .unwrap_or_default();
+    let foco = uia(w, |u| Ok(u.enfocado()?.nombre)).await;
+    let error_foco = foco.as_ref().err().cloned();
+    let foco = foco.unwrap_or_default();
     let mut clics_esc = 0;
     for id in POOL {
         clics_esc += envios(i, id).await.0;
@@ -605,7 +606,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && foco == "Enviar a todos los paneles pegados de esta etapa"
             && clics_esc == 0,
         "enviar a todos: lector, Esc es «No» y el foco vuelve al botón",
-        &format!("título, cuerpo, botones, foco: {leido:?}; Esc {esc}; foco después «{foco}»; clics {clics_esc}"),
+        &format!("título, cuerpo, botones, foco: {leido:?}; Esc {esc}; foco después «{foco}»; clics {clics_esc}; error al leer: {error_leido:?} / {error_foco:?}"),
     );
     // ESC-016/017: un caso de falla por panel. Gemini con el texto cambiado, Claude con un mensaje ya enviado,
     // Mistral sin botón y Perplexity con una página que se traga el clic; los demás se envían (Kimi con Enter).
@@ -2741,9 +2742,9 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
             .find(|n| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta")
             .map(|n| n.centro))
     })
-    .await
-    .ok()
-    .flatten();
+    .await;
+    let error_campo = campo.as_ref().err().cloned();
+    let campo = campo.ok().flatten();
     let (mut abre, mut vistos) = (campo.is_some(), Vec::new());
     for (cual, vks) in [
         ("Mayús+F10", &[MAYUS, F10][..]),
@@ -2763,7 +2764,10 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
     a.anotar(
         abre,
         "Mayús+F10 y la tecla de menú abren el menú de edición del campo",
-        &format!("campo {campo:?}; {}", vistos.join("; ")),
+        &format!(
+            "campo {campo:?} (error {error_campo:?}); {}",
+            vistos.join("; ")
+        ),
     );
     Ok(())
 }

@@ -1,0 +1,230 @@
+{
+  "fuente": "copia de la conversacion aacbf12c-93be-4ae4-bb21-d70881225c57.v2.jsonl (CC-3); sha256 del original antes y despues: F49FFAD4549E4633F12F7B8AB3584C6753A5705686AE938614603AE94819A9D9",
+  "revision_de_pares_por_investigador": {
+    "chatgpt": {
+      "lineas_de_hallazgo": 19,
+      "VERIFICADO": 9,
+      "REFUTADO": 5,
+      "NO_VERIFICABLE": 0,
+      "NO_REVISADO": 5,
+      "lineas_de_cuatro_campos": 0,
+      "lineas_descartadas": 22,
+      "lineas_cortadas": 0
+    },
+    "gemini": {
+      "lineas_de_hallazgo": 32,
+      "VERIFICADO": 16,
+      "REFUTADO": 8,
+      "NO_VERIFICABLE": 0,
+      "NO_REVISADO": 8,
+      "lineas_de_cuatro_campos": 0,
+      "lineas_descartadas": 50,
+      "lineas_cortadas": 0
+    },
+    "claude": {
+      "lineas_de_hallazgo": 36,
+      "VERIFICADO": 17,
+      "REFUTADO": 9,
+      "NO_VERIFICABLE": 1,
+      "NO_REVISADO": 9,
+      "lineas_de_cuatro_campos": 0,
+      "lineas_descartadas": 48,
+      "lineas_cortadas": 0
+    },
+    "mistral": {
+      "lineas_de_hallazgo": 27,
+      "VERIFICADO": 8,
+      "REFUTADO": 1,
+      "NO_VERIFICABLE": 0,
+      "NO_REVISADO": 18,
+      "lineas_de_cuatro_campos": 6,
+      "lineas_descartadas": 9,
+      "lineas_cortadas": 0
+    },
+    "kimi": {
+      "lineas_de_hallazgo": 24,
+      "VERIFICADO": 15,
+      "REFUTADO": 2,
+      "NO_VERIFICABLE": 0,
+      "NO_REVISADO": 7,
+      "lineas_de_cuatro_campos": 0,
+      "lineas_descartadas": 20,
+      "lineas_cortadas": 0
+    },
+    "perplexity": {
+      "lineas_de_hallazgo": 23,
+      "VERIFICADO": 8,
+      "REFUTADO": 1,
+      "NO_VERIFICABLE": 4,
+      "NO_REVISADO": 10,
+      "lineas_de_cuatro_campos": 1,
+      "lineas_descartadas": 15,
+      "lineas_cortadas": 0
+    },
+    "grok": {
+      "lineas_de_hallazgo": 17,
+      "VERIFICADO": 6,
+      "REFUTADO": 0,
+      "NO_VERIFICABLE": 0,
+      "NO_REVISADO": 11,
+      "lineas_de_cuatro_campos": 0,
+      "lineas_descartadas": 22,
+      "lineas_cortadas": 0
+    }
+  },
+  "minutos_primer_pegado_a_ultima_captura_por_etapa": {
+    "investigacion": {
+      "pegados": 5,
+      "capturas": 7,
+      "minutos": 18
+    },
+    "revision-pares": {
+      "pegados": 11,
+      "capturas": 7,
+      "minutos": 2777.8
+    },
+    "integracion": {
+      "pegados": 1,
+      "capturas": 1,
+      "minutos": 3.8
+    },
+    "verificacion": {
+      "pegados": 2,
+      "capturas": 2,
+      "minutos": 29.2
+    },
+    "redaccion": {
+      "pegados": 2,
+      "capturas": 1,
+      "minutos": 184.3
+    }
+  },
+  "marcas_en_los_archivos_de_la_revision_de_pares": {
+    "chatgpt": {
+      "marcas_en_prompt_completo": 21,
+      "caracteres_prompt_completo": 95711
+    },
+    "gemini": {
+      "marcas_en_prompt_completo": 22,
+      "caracteres_prompt_completo": 91996
+    },
+    "claude": {
+      "marcas_en_prompt_completo": null,
+      "caracteres_prompt_completo": 117,
+      "nota": "el archivo trae solo 117 caracteres (el prompt se pegó como archivo adjunto); no medible"
+    },
+    "mistral": {
+      "marcas_en_prompt_completo": null,
+      "caracteres_prompt_completo": 117,
+      "nota": "el archivo trae solo 117 caracteres (el prompt se pegó como archivo adjunto); no medible"
+    },
+    "kimi": {
+      "marcas_en_prompt_completo": 18,
+      "caracteres_prompt_completo": 96617
+    },
+    "perplexity": {
+      "marcas_en_prompt_completo": 25,
+      "caracteres_prompt_completo": 100805
+    },
+    "grok": {
+      "marcas_en_prompt_completo": null,
+      "caracteres_prompt_completo": 117,
+      "nota": "el archivo trae solo 117 caracteres (el prompt se pegó como archivo adjunto); no medible"
+    }
+  },
+  "terminos_bloqueados_en_las_respuestas_originales": {
+    "gemini": {
+      "Google": 3
+    },
+    "kimi": {
+      "Google": 6,
+      "OpenAI": 1
+    },
+    "chatgpt": {
+      "Google": 4
+    },
+    "claude": {
+      "Claude": 1,
+      "Google": 3
+    },
+    "grok": {
+      "Google": 4
+    },
+    "mistral": {
+      "Google": 3
+    },
+    "perplexity": {}
+  },
+  "integracion": {
+    "parrafos": 1,
+    "citas_distintas": 96,
+    "citas_totales": 161,
+    "parrafos_sin_cita": 0,
+    "citas_inexistentes_en_la_tabla": 0,
+    "filas_de_la_tabla": 178
+  },
+  "fuentes_por_investigador": {
+    "gemini": {
+      "urls_en_texto_capturado": 2,
+      "urls_distintas_en_texto": 1,
+      "fuentesHref": 1,
+      "citas_registradas": 0,
+      "caracteres": 18683
+    },
+    "kimi": {
+      "urls_en_texto_capturado": 3,
+      "urls_distintas_en_texto": 1,
+      "fuentesHref": 1,
+      "citas_registradas": 0,
+      "caracteres": 14298
+    },
+    "chatgpt": {
+      "urls_en_texto_capturado": 0,
+      "urls_distintas_en_texto": 0,
+      "fuentesHref": 2,
+      "citas_registradas": 49,
+      "caracteres": 11430
+    },
+    "claude": {
+      "urls_en_texto_capturado": 3,
+      "urls_distintas_en_texto": 1,
+      "fuentesHref": 2,
+      "citas_registradas": 12,
+      "caracteres": 14475
+    },
+    "grok": {
+      "urls_en_texto_capturado": 3,
+      "urls_distintas_en_texto": 1,
+      "fuentesHref": 1,
+      "citas_registradas": 6,
+      "caracteres": 10114
+    },
+    "mistral": {
+      "urls_en_texto_capturado": 9,
+      "urls_distintas_en_texto": 9,
+      "fuentesHref": 1,
+      "citas_registradas": 9,
+      "caracteres": 11288
+    },
+    "perplexity": {
+      "urls_en_texto_capturado": 3,
+      "urls_distintas_en_texto": 1,
+      "fuentesHref": 2,
+      "citas_registradas": 11,
+      "caracteres": 9384
+    }
+  },
+  "notas_de_metodo": {
+    "integracion": "Conteos sobre el texto crudo capturado. NO se corrió texto_del_informe_integrador con el HTML («como la app»); queda sin medir.",
+    "hallazgos": "Los conteos por estado se hicieron sobre el texto; lineas_de_cuatro_campos cuenta las líneas que el parser acepta con cuatro campos; no se comprobó contra parsear_hallazgos línea por línea.",
+    "href_html": {
+      "gemini": 0,
+      "kimi": 0,
+      "chatgpt": 49,
+      "claude": 12,
+      "grok": 6,
+      "mistral": 9,
+      "perplexity": 11
+    }
+  }
+}

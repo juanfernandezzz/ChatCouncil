@@ -21,7 +21,7 @@ pub use wry::raw_window_handle;
 use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use wry::{Rect, WebContext, WebView, WebViewBuilder};
 
-/// DAT-003: el script de página de la Unity, compilado e idéntico (datos/pagina/ORIGEN.md).
+/// DAT-003: el script de página de la Unity, compilado; PART-043 (B1) le agregó a mano la invocación de skill (datos/pagina/ORIGEN.md).
 pub const PAGINA_JS: &str = include_str!("../../../datos/pagina/pagina.js");
 /// ESC-016 (ADR-0011): el envío, aparte de pagina.js y nuevo (no viene de la Unity).
 const ENVIAR_JS: &str = include_str!("../../../datos/pagina/enviar.js");
@@ -1992,8 +1992,17 @@ mod pruebas {
             .collect();
         assert_eq!(
             sha,
-            "39b048ce1545cf1d6fcb16f3c4e55f65c882d9cd9dc0d1dea261ed8daec15161"
+            "16b0df43918a2590d12b39a324b06947d8171a6d4c11062fa2dfaf3488f2965b"
         );
+    }
+
+    /// PART-043 (B1): la regla de invocaciones de skill de pagina.js y de enviar.js es la misma que la de Rust
+    /// (sin_invocaciones_de_skill, probada en crates/nucleo); el comportamiento en la página lo prueba -pruebaronda.
+    #[test]
+    fn la_regla_de_invocaciones_es_la_misma_en_pagina_y_enviar() {
+        let regla = r"/^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u";
+        assert_eq!(PAGINA_JS.matches(regla).count(), 2);
+        assert_eq!(ENVIAR_JS.matches(regla).count(), 2);
     }
 
     #[test]

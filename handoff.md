@@ -1,12 +1,24 @@
 # HANDOFF PARA EL PRÓXIMO LOTE
-(Hechos comprobados hasta antes del merge de PART-044; lo posterior al merge va en el informe.)
-- Rama part-044 sobre main e36d785 (PART-043 mergeado). Comprobación: git log --oneline -8.
-- C1/C2: Ajustes tiene «Investigadores» (siete desplegables) y «Operadores» (cuatro). seleccion-proveedores.json suma "investigadores"; el formato viejo se migra. Por defecto: ChatGPT, Gemini, Claude, Grok, Mistral, Muse, Perplexity; integrador Kimi; verificadores Qwen y DeepSeek; redactor GLM. sha de datos/specs.json 8c179851c98f4b12b7b601491de2461d2f5857075c7abbbc27b6cf796a126d7b; pagina.js sin cambios (f27ef9f8…2e75).
-- C3: «Muse» y «Meta AI» se tapan como palabra entera; URL de muse.ai (host medido en el perfil de prueba) y query con valor muse, muse.ai o muse-*. CC-3: 3 aciertos en 335 líneas, los tres en identificadores del registro, ninguno en texto de respuestas. SIN MEDIR: forma de la URL de una conversación y de un enlace compartido (pide login de Juan); si el enlace compartido usa otro host, la guarda no lo cubre. Tampoco se midió en vivo el compositor de Muse ni si Enviar se deshabilita vacío.
-- C4: global Enfasis #00FFFF/#000000 (16,7:1) en primarios, casillas, fila actual y campos propios. Quedan con el acento de Windows: selección de texto en LineEdit/TextEdit estándar y la barra del ítem elegido en el desplegable. En tema claro #00FFFF contra el fondo da 1,25:1 (WCAG 1.4.11 pide 3:1) y la fila actual casi no se ve (1,1:1).
-- C5: paneles y emergentes con wry::Theme::Dark. Con Windows en oscuro (el de esta máquina) «automático» ya salía oscuro; el cambio importa con Windows claro.
-- C6: marca\ (4 SVG, windows\, generar.ps1 con resvg 0.50.0); el .res lo enlaza crates/app/build.rs sin dependencia nueva; ícono de ventana, instalador y logo en la Ayuda.
-- Pendientes fuera de F: el texto de Ayuda «Investigadores: los proveedores sin rol…» quedó inexacto; openspec DAT-001 e IFZ-022 desactualizados; _notaSkills de muse en specs.json contradice el README.
-- Menores de la revisión: la migración puede dejar fuera un octavo investigador (config vieja con muse como integrador: se cae perplexity) y una ronda en curso con sello persistido (la CC-2 pausada) podría fallar con «el sello ya persistido ... no coincide»; validar_consejo acepta un operador vacío si specs.json no trajera el de por defecto.
-- Comprobación local: fmt, clippy -D warnings y cargo test --workspace en verde; autoprueba 68/68; pruebainterfaz 20+10+24; pruebaronda con fallos intermitentes de foco (entre 122 y 126 de 126-127 según la corrida): decide ci.yml.
-- Pasada con tecla real en release (44531a3; los dos commits posteriores solo tocan la guarda en nucleo): Ajustes con teclado (rechazo de duplicado sin escribir, y Guardar que escribe "investigadores"), tema oscuro y claro, Ayuda con el logo, ícono en el Explorador y la barra de tareas, matchMedia dark true en seis paneles.
+(Hechos comprobados hasta antes del merge de PART-045; lo posterior al merge va en el informe.)
+- Rama part-045 sobre main 521d39b (PART-044, PR #31). Antes: PART-043 e36d785 (PR #30), PART-042 39147aa (PR #29). Comprobación: git log --oneline -12.
+
+## PART-045 (el verificador)
+- Cada hallazgo llega al verificador como H##|CATEGORIA|EJE|P#,P#|DESCRIPCION («—» sin respuestas). Textos nuevos literales; «CUATRO REGLAS». sha de prompt-verificador.ts ede23af3…e7930.
+- Sexto campo opcional en CONFIRMA y CONTRADICE (P# o NINGUNA). El parser mira la forma; el informe descarta el valor entero si alguna P# no está en «Condiciones de la ronda» (la lista de P# válidas no llega al parser sin tocar puerta.rs).
+- Informe: « · la fuente sostiene a P1,P3» o « · la fuente no sostiene a ninguna», al final de la primera línea del ítem. El archivo del redactor ya lleva la salida cruda del verificador (anonimizar_verificaciones), con el sexto campo: no se cambió.
+- La prueba contra Prompts.json del verificador quedó ignorada («R62, PART-045»). Una línea de cinco campos sin comillas que termine en «| P1» se lee como sexto campo.
+- SIN VER: la línea en un informe de una ronda real con un verificador que escriba el sexto campo.
+
+## Sigue abierto de PART-044
+- Muse: sin medir la forma de la URL de una conversación y de un enlace compartido (pide login), ni el compositor en vivo, ni si Enviar se deshabilita vacío. muse.ai (host) y la query con muse, muse.ai o muse-* sí cuentan como fuga.
+- En tema claro #00FFFF contra el fondo da 1,25:1 (WCAG 1.4.11 pide 3:1) y la fila actual casi no se ve. Siguen con el acento de Windows la selección en LineEdit/TextEdit estándar y la barra del desplegable.
+- La migración de seleccion-proveedores.json puede dejar fuera un octavo investigador, y la ronda CC-2 pausada en etapa 3 podría fallar con «el sello ya persistido ... no coincide». validar_consejo acepta un operador vacío si specs.json no trajera el de por defecto.
+- Texto de Ayuda «Investigadores: los proveedores sin rol…» inexacto; _notaSkills de muse contradice el README.
+
+## Sigue abierto de PART-042 y PART-043
+- Fuentes de Gemini (B4): sin cumplir; las URL de los chips piden un clic. La respuesta de Kimi de CC-3 no trae href, causa no conocida.
+- Causas 3 y 4 sin eventos suficientes (3: ninguno; 4: 2 de 9). Pruebas de foco intermitentes en local (última corrida completa de PART-045: 127/127).
+- Selectores sin alternativa sin idioma: submit de Gemini y Perplexity, modelLabel de Mistral y Qwen, canvas.cerrar de Mistral, completion de GLM y Claude. GLM lee solo el último .chat-markdown.
+- Captura de imágenes y archivos: fuera de esta build (3B).
+- openspec desactualizado: DAT-001, DAT-002, VER-001, IFZ-022.
+- Pendiente de Juan en memoria: botón para mostrar los paneles de los roles.

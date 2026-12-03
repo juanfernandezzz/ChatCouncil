@@ -224,8 +224,8 @@
   - Outcome: Ajustes elige investigadores y operadores, Muse investiga y Kimi integra por defecto, la app usa #00FFFF como énfasis, las páginas reciben tema oscuro, y la app tiene su ícono y su logo en Windows
   - Evidence: recorded
 
-- [ ] Part 45: Read `plans/PART45_PLAN.ai.md`
+- [x] Part 45: Read `plans/PART45_PLAN.ai.md`
   - Scenario: SCN-045
   - Outcome: El verificador recibe las respuestas de cada hallazgo, dice qué respuesta sostiene la fuente en las divergencias y tensiones, y no toma un «verificado» de otro sistema como evidencia
-  - Evidence: pending
+  - Evidence: recorded
 

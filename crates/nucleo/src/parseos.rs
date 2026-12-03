@@ -705,27 +705,35 @@ fn campos_correspondencia(
 /// PART-045: separa de la cita el sexto campo, el de la última barra que queda fuera de las comillas.
 /// Un valor que no es NINGUNA ni una lista de P# se ignora.
 fn sexto_campo(resto: &U) -> (Texto, Option<Vec<String>>) {
-    // «…|P4|»: la barra de cierre no es otro campo.
-    if let Some(antes) = trim(resto).strip_suffix(&[BARRA])
-        && let (cita, Some(s)) = sexto_campo(antes)
-    {
-        return (cita, Some(s));
+    // «…|P4|»: las barras de cierre no son otro campo. En bucle: un modelo puede repetirlas sin fin.
+    let mut sin_cierre = trim(resto);
+    while let Some(antes) = sin_cierre.strip_suffix(&[BARRA]) {
+        sin_cierre = trim(antes);
     }
+    match ultimo_campo(sin_cierre) {
+        r @ (_, Some(_)) => r,
+        _ => ultimo_campo(resto),
+    }
+}
+
+fn ultimo_campo(resto: &U) -> (Texto, Option<Vec<String>>) {
     let entera = || (sin_comillas(resto), None);
     let Some(b) = resto.iter().rposition(|&c| c == BARRA) else {
         return entera();
     };
-    let cita = trim(&resto[..b]);
+    let (cita, cola) = (trim(&resto[..b]), trim(&resto[b + 1..]));
+    let cerrada = cita.last() == Some(&COMILLA);
     // Comillas pares, o una cita que abre y cierra con ellas aunque traiga una suelta adentro.
     let abierta = cita.iter().filter(|&&c| c == COMILLA).count() % 2 != 0
-        && !(cita.first() == Some(&COMILLA) && cita.last() == Some(&COMILLA) && cita.len() > 1);
+        && !(cerrada && cita.first() == Some(&COMILLA) && cita.len() > 1);
     if abierta {
         return entera();
     }
-    match respuestas_sostenidas(&resto[b + 1..]) {
+    match respuestas_sostenidas(cola) {
         Some(s) => (sin_comillas(cita), Some(s)),
-        // Con la cita ya cerrada, lo que sigue es el campo mal escrito y no parte de ella.
-        None if cita.last() == Some(&COMILLA) => (sin_comillas(cita), None),
+        // Con la cita ya cerrada, lo que sigue es el campo mal escrito; si termina en comilla, la barra
+        // estaba dentro de la cita.
+        None if cerrada && cola.last() != Some(&COMILLA) => (sin_comillas(cita), None),
         None => entera(),
     }
 }
@@ -777,16 +785,13 @@ pub fn parsear_verificacion<S: AsRef<str>>(salida: &Texto, ids_validos: &[S]) ->
             {
                 let (reconocidos, no_reconocidos) = leer_tipos(tipos);
                 let url = if con_url { primera_url(resto[1]) } else { None };
-                let t = if con_url {
-                    sin_comillas(resto[2])
-                } else {
-                    texto(trim(resto[1]))
-                };
                 // PART-045: solo CONFIRMA y CONTRADICE de hoy traen el sexto campo.
-                let (t, sostiene) = if con_url && anterior.is_none() {
+                let (t, sostiene) = if !con_url {
+                    (texto(trim(resto[1])), None)
+                } else if anterior.is_none() {
                     sexto_campo(resto[2])
                 } else {
-                    (t, None)
+                    (sin_comillas(resto[2]), None)
                 };
                 for id in ids_del_campo(resto[0]) {
                     r.correspondencias.push(Correspondencia {
@@ -2286,6 +2291,29 @@ cuerpo")
         let c = &r.correspondencias[0];
         assert_eq!(c.sostiene, Some(vec!["P4".to_string()]));
         assert_eq!(c.texto, t("\"pantalla de 6\" nueva\""));
+    }
+
+    /// Revisión: un modelo que repite la barra sin parar no puede tumbar la captura.
+    #[test]
+    fn parseos_la_verificacion_aguanta_una_cola_larga_de_barras() {
+        let linea = format!(
+            "CONFIRMA|OFICIAL|H1|https://a.org|\"cita\"|P4{}",
+            "|".repeat(200_000)
+        );
+        let r = parsear_verificacion(&t(&linea), &["H1"]);
+        assert_eq!(r.correspondencias[0].sostiene, Some(vec!["P4".to_string()]));
+    }
+
+    /// Revisión: una barra seguida del final de la cita es parte de ella, aunque haya comillas adentro.
+    #[test]
+    fn parseos_la_verificacion_no_corta_una_cita_con_comillas_y_barra_adentro() {
+        let cita = "\"según \"Ley 5\" | art. 3\"";
+        let r = parsear_verificacion(
+            &t(&format!("CONFIRMA|OFICIAL|H1|https://a.org|{cita}")),
+            &["H1"],
+        );
+        let c = &r.correspondencias[0];
+        assert_eq!((c.texto.clone(), c.sostiene.clone()), (t(cita), None));
     }
 
     /// Las líneas de cinco campos se leen como antes, también con una barra dentro de la cita.

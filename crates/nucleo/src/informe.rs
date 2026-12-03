@@ -687,14 +687,14 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
         partes.extend([ENCABEZADO_RESCATE.into(), "".into(), r, "".into()]);
     }
     let dos = input.verificaciones.len() > 1;
+    // PART-045: las P# válidas son las de la tabla «Condiciones de la ronda».
+    let codigos: Vec<&str> = input
+        .condiciones
+        .iter()
+        .filter_map(|c| c.codigo_estable.as_deref())
+        .collect();
     for v in input.verificaciones.iter().filter(|_| p.verificaciones) {
         let nombre = dos.then(|| nombre_proveedor(&v.verificador_id));
-        // PART-045: las P# válidas son las de la tabla «Condiciones de la ronda».
-        let codigos: Vec<&str> = input
-            .condiciones
-            .iter()
-            .filter_map(|c| c.codigo_estable.as_deref())
-            .collect();
         partes.extend(secciones_verificacion(v, nombre.as_deref(), &codigos));
     }
     partes.extend([

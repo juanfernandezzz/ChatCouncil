@@ -7,10 +7,10 @@ Propósito: que dos verificadores, por separado, busquen fuentes para lo que el 
 ## Requisitos
 
 ### VER-001 · Prompt del verificador desde la sección de rescate
-- Qué hace: toma la sección «Qué conviene rescatar» del último informe del integrador, tal cual, y solo los H## que esa sección cita, en orden de primera aparición; un H## que no está en la tabla no se inventa. Sin informe: «la ronda todavía no tiene un informe del integrador capturado». Sin la sección: «el informe del integrador no tiene la seccion QUE CONVIENE RESCATAR. Se capturó (primeros 100 caracteres): "…"».
+- Qué hace: toma la sección «Qué conviene rescatar» del último informe del integrador, tal cual, y solo los H## que esa sección cita, en orden de primera aparición; un H## que no está en la tabla no se inventa. Cada hallazgo citado va en una línea H##|CATEGORIA|EJE|P#,P#|DESCRIPCION, con las respuestas que lo comparten, o «—» sin ninguna (PART-045). Sin informe: «la ronda todavía no tiene un informe del integrador capturado». Sin la sección: «el informe del integrador no tiene la seccion QUE CONVIENE RESCATAR. Se capturó (primeros 100 caracteres): "…"».
 - Condición y resultado observable: un rescate que cita [H3] [H1] [H3] [H99] produce las líneas de H3 y H1, en ese orden.
 - Fuente: motor/Runtime/Puerta.cs:619-649 ; motor/Runtime/Prompts.cs:108-116
-- Prueba: vector — motor/Tests/PromptsPruebas.cs:25 (LosPromptsSonLosMismosQueArmaElTypeScript) ; motor/Tests/Referencias.g.cs:217 (Prompts)
+- Prueba: `prompts_el_verificador_recibe_las_respuestas_de_cada_hallazgo` (crates/nucleo). Desde PART-045 el prompt del verificador ya no se compara carácter por carácter con el vector motor/Tests/Referencias.g.cs:217 (R62).
 - Plataforma: ambas
 
 ### VER-002 · El mismo prompt a los dos verificadores

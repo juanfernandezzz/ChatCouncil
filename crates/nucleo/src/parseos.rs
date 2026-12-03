@@ -705,12 +705,21 @@ fn campos_correspondencia(
 /// PART-045: separa de la cita el sexto campo, el de la última barra que queda fuera de las comillas.
 /// Un valor que no es NINGUNA ni una lista de P# se ignora.
 fn sexto_campo(resto: &U) -> (Texto, Option<Vec<String>>) {
+    // «…|P4|»: la barra de cierre no es otro campo.
+    if let Some(antes) = trim(resto).strip_suffix(&[BARRA])
+        && let (cita, Some(s)) = sexto_campo(antes)
+    {
+        return (cita, Some(s));
+    }
     let entera = || (sin_comillas(resto), None);
     let Some(b) = resto.iter().rposition(|&c| c == BARRA) else {
         return entera();
     };
     let cita = trim(&resto[..b]);
-    if cita.iter().filter(|&&c| c == COMILLA).count() % 2 != 0 {
+    // Comillas pares, o una cita que abre y cierra con ellas aunque traiga una suelta adentro.
+    let abierta = cita.iter().filter(|&&c| c == COMILLA).count() % 2 != 0
+        && !(cita.first() == Some(&COMILLA) && cita.last() == Some(&COMILLA) && cita.len() > 1);
+    if abierta {
         return entera();
     }
     match respuestas_sostenidas(&resto[b + 1..]) {
@@ -2257,6 +2266,7 @@ cuerpo")
             ("|NINGUNA", si(&[])),
             ("|la segunda", None),
             ("|P4 y más", None),
+            ("|P4|", si(&["P4"])),
             ("|", None),
         ] {
             assert_eq!(
@@ -2265,6 +2275,17 @@ cuerpo")
                 "{cola}"
             );
         }
+    }
+
+    #[test]
+    fn parseos_la_verificacion_lee_el_sexto_campo_con_una_comilla_suelta_en_la_cita() {
+        let r = parsear_verificacion(
+            &t("CONFIRMA|OFICIAL|H1|https://a.org|\"pantalla de 6\" nueva\"|P4"),
+            &["H1"],
+        );
+        let c = &r.correspondencias[0];
+        assert_eq!(c.sostiene, Some(vec!["P4".to_string()]));
+        assert_eq!(c.texto, t("\"pantalla de 6\" nueva\""));
     }
 
     /// Las líneas de cinco campos se leen como antes, también con una barra dentro de la cita.

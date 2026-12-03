@@ -373,6 +373,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
 
     export component Ventana inherits Window {
         title: "ChatCouncil";
+        icon: @image-url("../../../marca/windows/chatcouncil-256.png");
         // main.rs abrir_maximizada usa este tamaño: si cambia, cambia allá también.
         preferred-width: 1280px;
         preferred-height: 800px;
@@ -1011,6 +1012,17 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                 Parrafo { text: "Funcionan también con el foco dentro de la página de un proveedor: la tecla vuelve a la app."; }
                                 Secundario { text: "Ninguno usa Enter ni Ctrl+Enter, que en las páginas envían."; }
                                 TituloBloque { text: "Acerca de ChatCouncil"; }
+                                // PART-044 (C6): el logo de la marca, según el tema.
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Image {
+                                        source: Palette.color-scheme == ColorScheme.dark ? @image-url("../../../marca/chatcouncil-logo-oscuro.svg") : @image-url("../../../marca/chatcouncil-logo-claro.svg");
+                                        width: 253px;
+                                        height: 64px;
+                                        accessible-role: image;
+                                        accessible-label: "ChatCouncil";
+                                    }
+                                }
                                 Parrafo { text: root.version; }
                                 Parrafo { text: "Al abrirse, la app busca una versión nueva y te la ofrece arriba. También puedes buscarla ahora con este botón."; }
                                 HorizontalLayout { alignment: start; Boton { text: "Buscar actualizaciones"; clicked => { root.buscar-actualizaciones(); } } }

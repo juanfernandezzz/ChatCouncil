@@ -3034,6 +3034,23 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
         ),
     );
 
+    // PART-044 (C6): el logo arriba de la versión, 253 × 64, con su nombre para el lector.
+    ui.invoke_ir("ayuda".into());
+    esperar(700).await;
+    let nodos = vistos(w).await?;
+    let (ancho, alto) = (
+        (253.0 * escala).round() as i32,
+        (64.0 * escala).round() as i32,
+    );
+    let logo = nodos
+        .iter()
+        .find(|v| v.nombre == "ChatCouncil" && (v.ancho - ancho).abs() <= 2);
+    a.anotar(
+        logo.is_some_and(|v| (v.alto - alto).abs() <= 2),
+        "el logo de la Ayuda mide 253 × 64 y se llama «ChatCouncil»",
+        &format!("{:?}", logo.map(|v| (v.tipo, v.ancho, v.alto))),
+    );
+
     // IFZ-022: una casilla cambia desde el lector, y vuelve. PART-044: Ajustes ya no tiene casillas; la de un
     // diálogo es la misma casilla, y marcada se pinta con el énfasis sin dejar de responder.
     ui.invoke_ir("ajustes".into());

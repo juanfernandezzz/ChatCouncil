@@ -143,6 +143,15 @@ async fn cuerpo(
         "panel con su página {} ms después del arranque",
         arranque.elapsed().as_millis()
     ));
+    // PART-044 (C5): las páginas de los paneles prefieren el esquema oscuro, sea cual sea el tema de Windows.
+    let oscuro = panel
+        .ejecutar("matchMedia('(prefers-color-scheme: dark)').matches")
+        .await;
+    a.anotar(
+        oscuro.as_deref() == Ok("true"),
+        "las páginas prefieren el esquema oscuro",
+        &format!("{oscuro:?}"),
+    );
 
     let r = panel_basico(a, &panel, &version, &navegador, ventana, f64::from(escala)).await;
     a.grupo("panel", r);

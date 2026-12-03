@@ -9,7 +9,7 @@
 
   (Node v24.16.0; código de salida 0.)
 - Resultado: `pagina.js`, 19.301 bytes, saltos LF, sha256 39b048ce1545cf1d6fcb16f3c4e55f65c882d9cd9dc0d1dea261ed8daec15161. Es el mismo sha256 que el `unity/Assets/StreamingAssets/pagina.js` que la Unity compiló en su carpeta.
-- No se modifica. La prueba `pagina_js_es_identico_al_de_la_unity` de crates/paneles compara este sha256.
+- Hasta PART-042 no se modificaba. PART-043 (B1, 2026-12-02): se editó a mano, solo `escribir` y `escribirEnCompositor` (más `sinInvocaciones`, la misma regla que `sin_invocaciones_de_skill` de crates/nucleo/src/puerta.rs): un compositor que solo trae la invocación de una skill («/research-protocol», «@research-protocol») ya no se rechaza; se pega a continuación, tras un espacio, y la comprobación final exige la invocación que ya estaba, un espacio y el texto (si la invocación se pierde, el pegado falla). Otro texto previo se rechaza como antes. Ya no es idéntico al de la Unity: sha256 f27ef9f82ac0412910037aa84b7988acc55619cc8084a540c5099953727e2e75. La prueba `pagina_js_es_identico_al_de_la_unity` de crates/paneles compara este sha256 (el nombre queda por historia).
 
 # Origen de enviar.js (ESC-016, ADR-0011)
 

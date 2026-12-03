@@ -202,7 +202,7 @@ mod pruebas {
     #[test]
     fn muse_trae_los_selectores_medidos_en_el_perfil_de_prueba() {
         // PART-030, Parte 2: medidos por CDP el 2026-11-26. Todos por atributos que no dependen del idioma salvo el
-        // composer (aria-label=Mensaje, localizado y anotado en _notaSelectores).
+        // composer (aria-label=Mensaje, localizado); PART-043 le sumó una alternativa por clases, sin medir en vivo.
         use crate::json::Valor;
         let muse = crate::json::leer(&spec_de(SPECS_JSON, "muse").expect("muse está en las specs"))
             .expect("la spec de muse es JSON");
@@ -218,7 +218,10 @@ mod pruebas {
             }
         };
         for (ruta, esperado) in [
-            (["composer", "selector"], "textarea[aria-label=Mensaje]"),
+            (
+                ["composer", "selector"],
+                "textarea[aria-label=Mensaje], textarea.text-text-primary.resize-none",
+            ),
             (["composer", "kind"], "textarea"),
             (
                 ["submit", "selector"],
@@ -282,10 +285,42 @@ mod pruebas {
     }
 
     #[test]
+    fn glm_lee_solo_la_respuesta_final_sin_los_mensajes_de_avance() {
+        use crate::json::Valor;
+        let glm = crate::json::leer(&spec_de(SPECS_JSON, "glm").expect("glm está en las specs"))
+            .expect("la spec de glm es JSON");
+        let Valor::Objeto(o) = &glm else {
+            panic!("glm no es objeto")
+        };
+        let mensaje = o
+            .iter()
+            .find(|(n, _)| n.como_str() == Some("assistantMessage"))
+            .map(|(_, x)| x.clone())
+            .expect("assistantMessage");
+        let Valor::Objeto(m) = &mensaje else {
+            panic!("assistantMessage no es objeto")
+        };
+        let selector = m
+            .iter()
+            .find(|(n, _)| n.como_str() == Some("selector"))
+            .and_then(|(_, x)| match x {
+                Valor::Texto(t) => t.como_str().map(str::to_string),
+                _ => None,
+            })
+            .expect("assistantMessage.selector es texto");
+        // Cada mensaje de avance y la respuesta final son un hijo .chat-markdown: se toma el último, no todo .markdown-prose.
+        // La segunda parte cubre un mensaje sin hijos .chat-markdown: sin ella se leería la respuesta anterior.
+        assert_eq!(
+            selector,
+            ".chat-assistant .markdown-prose > .chat-markdown, .chat-assistant .markdown-prose:not(:has(> .chat-markdown))"
+        );
+    }
+
+    #[test]
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "f1e7ffada62fb2b1cc69b9cfdf528399890061e3a8dbded1a0885558c84d12df"
+            "12a1c9efcc6ed87a3f3354a5983395311aef9bbe65c990274e33fea1d0a6c95a"
         );
     }
 

@@ -61,25 +61,40 @@ function tramosDePegado(texto, max) {
         tramos.push(actual);
     return tramos;
 }
-async function escribirEnCompositor(el, tipo, texto, escritura) {
+// PART-043 (B1): la misma regla que sin_invocaciones_de_skill de crates/nucleo/src/puerta.rs: «/» o «@» y un nombre,
+// seguidos de espacio o salto, solo al comienzo.
+function sinInvocaciones(t) {
+    let r = t.replace(/^\s+/, "");
+    for (let m = /^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u.exec(r); m; m = /^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u.exec(r))
+        r = r.slice(m[0].length);
+    return r;
+}
+// `previo` es la invocación que ya estaba en el compositor ("" si estaba vacío): se conserva y el texto va detrás.
+async function escribirEnCompositor(el, tipo, texto, escritura, previo) {
     el.focus();
+    const conservar = previo !== "";
+    if (conservar)
+        texto = " " + texto;
     if (tipo === "textarea") {
         const ta = el;
-        ta.select();
+        if (conservar)
+            ta.setSelectionRange(ta.value.length, ta.value.length);
+        else
+            ta.select();
         document.execCommand("insertText", false, texto);
-        return ta.value === texto;
+        return;
     }
     const host = el;
     const seleccion = window.getSelection();
     const rango = document.createRange();
     const pildora = host.querySelector('[contenteditable="false"]');
     rango.selectNodeContents(pildora ? (host.lastElementChild ?? host) : host);
-    if (pildora)
+    if (pildora || conservar)
         rango.collapse(false);
     seleccion?.removeAllRanges();
     seleccion?.addRange(rango);
     if (escritura === "pegado") {
-        if (!pildora) {
+        if (!pildora && !conservar) {
             document.execCommand("delete", false);
             const inicio = document.createRange();
             inicio.setStart(host.firstElementChild ?? host, 0);
@@ -105,12 +120,16 @@ async function escribirEnCompositor(el, tipo, texto, escritura) {
     }
     const hasta = Date.now() + 3000;
     for (;;) {
-        if (leerTexto(host, tipo).trim() === texto.trim())
-            return true;
+        const leido = leerTexto(host, tipo);
+        if (conservar ? normal(leido) === normal(previo + texto) : leido.trim() === texto.trim())
+            return;
         if (Date.now() > hasta)
-            return false;
+            return;
         await dormir(100);
     }
+}
+function normal(t) {
+    return t.replace(/\s+/g, " ").trim();
 }
 async function escribir(spec, texto) {
     texto = texto.replace(/\r\n?/g, "\n");
@@ -118,11 +137,13 @@ async function escribir(spec, texto) {
     if (!compositor)
         return { ok: false, error: "compositor no encontrado: no se escribió nada", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
     const leer = () => leerTexto(compositor, spec.composer.kind);
-    if (leer().trim().length > 0) {
+    const previo = leer();
+    const conservar = previo.trim().length > 0 && sinInvocaciones(previo + " ").trim().length === 0;
+    if (previo.trim().length > 0 && !conservar) {
         return { ok: false, error: "el compositor ya tenía texto: no se escribe encima de un borrador", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
     }
     const t0 = performance.now();
-    await escribirEnCompositor(compositor, spec.composer.kind, texto, spec.escritura);
+    await escribirEnCompositor(compositor, spec.composer.kind, texto, spec.escritura, conservar ? previo.trim() : "");
     let largoPrevio = -1;
     let quietoDesde = 0;
     for (;;) {
@@ -139,8 +160,7 @@ async function escribir(spec, texto) {
     }
     const textoFinal = leer();
     const ms = Math.round(performance.now() - t0);
-    const normal = (t) => t.replace(/\s+/g, " ").trim();
-    if (normal(textoFinal) !== normal(texto)) {
+    if (normal(textoFinal) !== normal(conservar ? previo.trim() + " " + texto : texto)) {
         return { ok: false, error: `el texto no quedó en el compositor (${textoFinal.length} de ${texto.length} caracteres): revisa el panel y vuelve a pegar`, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
     }
     return { ok: true, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };

@@ -317,6 +317,13 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("\"{}\", sin ronda", resultado()),
     );
 
+    // PART-043 (B1): Kimi con solo la invocación de una skill en el compositor: se pega a continuación, tras un espacio.
+    en(
+        i,
+        "kimi",
+        "document.getElementById('compositor').value = '/research-protocol'; 'ok'",
+    )
+    .await?;
     // Un borrador en Grok: no se escribe encima (historia 30).
     en(
         i,
@@ -380,17 +387,23 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         ),
     );
     let mut pegadas = 0;
+    let con_invocacion = format!("/research-protocol {LA_PREGUNTA}");
+    let mut kimi_con_invocacion = false;
     for id in POOL.iter().filter(|id| **id != "grok") {
-        if compositor(i, id).await == LA_PREGUNTA {
+        let texto = compositor(i, id).await;
+        if *id == "kimi" {
+            kimi_con_invocacion = texto == con_invocacion;
+            pegadas += usize::from(kimi_con_invocacion);
+        } else if texto == LA_PREGUNTA {
             pegadas += 1;
         }
     }
     let borrador = compositor(i, "grok").await == "borrador mío";
     a.anotar(
-        pegadas == 6 && borrador,
-        "saltos de línea y borrador",
+        pegadas == 6 && borrador && kimi_con_invocacion,
+        "saltos de línea, borrador e invocación de skill",
         &format!(
-            "pregunta idéntica en {pegadas} de 6; el borrador de Grok sigue intacto: {borrador}"
+            "pregunta idéntica en {pegadas} de 6; el borrador de Grok sigue intacto: {borrador}; Kimi conserva «/research-protocol» y pega a continuación: {kimi_con_invocacion}"
         ),
     );
     a.anotar(
@@ -819,8 +832,12 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     a.anotar(
         de == esperados
             && respuestas.iter().all(|r| {
-                // ESC-018: el registro guarda lo leído tal cual: ChatGPT lleva la invocación delante.
-                let esperado = if texto_de(r, "proveedorId").as_deref() == Some("chatgpt") {
+                // ESC-018: el registro guarda lo leído tal cual: ChatGPT lleva la invocación delante; PART-043 (B1):
+                // Kimi también, porque la prueba la deja escrita antes de pegar.
+                let esperado = if matches!(
+                    texto_de(r, "proveedorId").as_deref(),
+                    Some("chatgpt" | "kimi")
+                ) {
                     format!("/research-protocol {LA_PREGUNTA}")
                 } else {
                     LA_PREGUNTA.to_string()

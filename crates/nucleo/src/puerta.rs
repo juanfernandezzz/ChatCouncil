@@ -3613,9 +3613,6 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
         .iter()
         .filter(|h| es_de(h, "pegado", ronda))
         .collect();
-    if pegados.is_empty() {
-        return None;
-    }
     let cad = |h: &Hecho, k: &str| -> String {
         h.texto(k)
             .and_then(Texto::como_str)
@@ -3623,6 +3620,52 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
             .to_string()
     };
     let lista = ronda::lista_con_y;
+    // PART-043 (B6): los paneles capturados en una etapa sin un hecho «pegado» de esa etapa se pegaron a mano.
+    let capturados_de = |etapa: &str| -> Vec<String> {
+        let (tipo, campo) = match etapa {
+            "investigacion" => ("respuesta", "proveedorId"),
+            "revision-pares" => ("salida-investigador", "investigadorId"),
+            "integracion" => ("informe-integrador", "investigadorId"),
+            "verificacion" => ("salida-verificador", "verificadorId"),
+            _ => ("respuesta-redactor", "redactorId"),
+        };
+        let mut v: Vec<String> = Vec::new();
+        for h in hechos.iter().filter(|h| es_de(h, tipo, ronda)) {
+            let p = cad(h, campo);
+            if !v.contains(&p) {
+                v.push(p);
+            }
+        }
+        v
+    };
+    let mut a_mano = Vec::new();
+    for etapa in [
+        "investigacion",
+        "revision-pares",
+        "integracion",
+        "verificacion",
+        "redaccion",
+    ] {
+        let sin_hecho: Vec<String> = capturados_de(etapa)
+            .into_iter()
+            .filter(|p| {
+                !pegados
+                    .iter()
+                    .any(|h| cad(h, "etapa") == etapa && cad(h, "proveedorId") == *p)
+            })
+            .map(|p| dominio::nombre_proveedor(&p))
+            .collect();
+        if !sin_hecho.is_empty() {
+            a_mano.push(format!(
+                "Pegado a mano en {}: {}. La app no registró ese pegado.",
+                ronda::nombre_de_etapa(etapa),
+                lista(&sin_hecho)
+            ));
+        }
+    }
+    if pegados.is_empty() && a_mano.is_empty() {
+        return None;
+    }
     let tam = |v: &[i64]| {
         let (a, b) = (
             v.iter().min().copied().unwrap_or(0),
@@ -3720,6 +3763,7 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
     }
     let mut lineas = vec!["**Lo que se pegó**".to_string()];
     lineas.extend(cuerpo);
+    lineas.extend(a_mano);
     lineas.extend(repetidos);
     lineas.extend(excedidos);
     Some(lineas.join("\n\n"))
@@ -6879,6 +6923,72 @@ Ronda: r{i}
         assert_eq!(
             seccion_pegados(&hechos, &Texto::from("r2"), datos::SPECS_JSON),
             None
+        );
+    }
+
+    // PART-043 (B6): lo capturado en una etapa sin un hecho «pegado» de esa etapa se dice como pegado a mano.
+    #[test]
+    fn lo_que_se_pego_dice_los_pegados_a_mano() {
+        let ronda = Texto::from("r1");
+        let pegado = |etapa: &str, p: &str| {
+            Hecho::nuevo(
+                "pegado",
+                &[
+                    ("rondaId", Valor::Texto("r1".into())),
+                    ("etapa", Valor::Texto(etapa.into())),
+                    ("proveedorId", Valor::Texto(p.into())),
+                    ("repetido", Valor::Bool(false)),
+                    ("bytesTexto", Valor::Entero(25)),
+                    ("bytesArchivo", Valor::Nulo),
+                ],
+            )
+            .unwrap()
+        };
+        let captura = |tipo: &str, campo: &str, p: &str| {
+            Hecho::nuevo(
+                tipo,
+                &[
+                    ("rondaId", Valor::Texto("r1".into())),
+                    (campo, Valor::Texto(p.into())),
+                ],
+            )
+            .unwrap()
+        };
+        // Investigación: ChatGPT con pegado y capturado; Gemini y Claude capturados sin pegado. Verificación: Qwen con
+        // pegado y capturado, DeepSeek solo capturado.
+        let hechos = vec![
+            pegado("investigacion", "chatgpt"),
+            captura("respuesta", "proveedorId", "chatgpt"),
+            captura("respuesta", "proveedorId", "gemini"),
+            captura("respuesta", "proveedorId", "claude"),
+            pegado("verificacion", "qwen"),
+            captura("salida-verificador", "verificadorId", "qwen"),
+            captura("salida-verificador", "verificadorId", "deepseek"),
+        ];
+        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        assert_eq!(
+            s,
+            [
+                "**Lo que se pegó**",
+                "Investigación: texto de 25 B en ChatGPT.",
+                "Verificación: texto de 25 B en Qwen.",
+                "Pegado a mano en Investigación: Gemini y Claude. La app no registró ese pegado.",
+                "Pegado a mano en Verificación: DeepSeek. La app no registró ese pegado.",
+            ]
+            .join("\n\n")
+        );
+        // Una etapa con su hecho «pegado» no lleva la línea.
+        let todos = vec![
+            pegado("investigacion", "chatgpt"),
+            captura("respuesta", "proveedorId", "chatgpt"),
+        ];
+        let s = seccion_pegados(&todos, &ronda, datos::SPECS_JSON).unwrap();
+        assert!(!s.contains("Pegado a mano"), "{s}");
+        // Solo capturas, sin ningún pegado: la sección existe y dice todo a mano.
+        let a_mano = vec![captura("respuesta", "proveedorId", "kimi")];
+        assert_eq!(
+            seccion_pegados(&a_mano, &ronda, datos::SPECS_JSON).unwrap(),
+            "**Lo que se pegó**\n\nPegado a mano en Investigación: Kimi. La app no registró ese pegado."
         );
     }
 

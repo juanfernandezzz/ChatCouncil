@@ -5,7 +5,7 @@ Created: 2026-11-10T05:22:26.876Z
 
 ## Current Part
 
-Next: plans/PART43_PLAN.ai.md
+Next: plans/PART44_PLAN.ai.md
 
 ## Parts
 
@@ -214,10 +214,10 @@ Next: plans/PART43_PLAN.ai.md
   - Outcome: PART-040 cerrado, causas de los avisos de pegado y de la página sobre el aviso leídas del uso real, causa de las pruebas de foco del CI y cifras de la revisión de pares de CC-3
   - Evidence: recorded
 
-- [ ] Part 43: plans/PART43_PLAN.ai.md
+- [x] Part 43: plans/PART43_PLAN.ai.md
   - Scenario: SCN-043
   - Outcome: La app pega aunque el compositor tenga solo la invocación de la skill, los selectores no dependen del idioma de la cuenta, GLM se captura sin mensajes de avance, las fuentes de Gemini y Kimi se leen, y el informe dice qué se pegó a mano
-  - Evidence: pending
+  - Evidence: recorded
 
 - [ ] Part 44: plans/PART44_PLAN.ai.md
   - Scenario: SCN-044

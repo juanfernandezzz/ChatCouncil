@@ -501,11 +501,12 @@ fn sin_prefijo_de_idioma(ruta: &[u16]) -> &[u16] {
     if es_idioma { &ruta[fin..] } else { ruta }
 }
 
-/// «muse» está dentro de palabras comunes (museum): en la query solo delata como valor entero.
+/// «muse» está dentro de palabras comunes (museum): en la query solo delata como valor entero o como
+/// comienzo de un modelo suyo (muse-spark).
 fn nombra_a_muse(query: &[u16]) -> bool {
     partir(query, &u("&")).iter().any(|par| {
         let valor = partir(par, &u("=")).pop().unwrap_or_default();
-        valor == u("muse") || valor == u("muse.ai")
+        valor == u("muse") || valor == u("muse.ai") || valor.starts_with(&u("muse-"))
     })
 }
 
@@ -1421,6 +1422,8 @@ mod pruebas {
             f("https://x.org/a?utm_source=muse https://x.org/a?r=muse.ai&b=1"),
             2
         );
+        // Un nombre de modelo suyo, como «claude-3» en los demás.
+        assert_eq!(f("https://x.org/a?model=muse-spark"), 1);
         // «muse» dentro de otra palabra no es el proveedor.
         assert_eq!(
             f("https://x.org/a?q=museum+of+amusement https://x.org/muse"),

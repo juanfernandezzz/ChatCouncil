@@ -1992,7 +1992,7 @@ mod pruebas {
             .collect();
         assert_eq!(
             sha,
-            "16b0df43918a2590d12b39a324b06947d8171a6d4c11062fa2dfaf3488f2965b"
+            "f27ef9f82ac0412910037aa84b7988acc55619cc8084a540c5099953727e2e75"
         );
     }
 

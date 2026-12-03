@@ -69,8 +69,10 @@ function sinInvocaciones(t) {
         r = r.slice(m[0].length);
     return r;
 }
-async function escribirEnCompositor(el, tipo, texto, escritura, conservar) {
+// `previo` es la invocación que ya estaba en el compositor ("" si estaba vacío): se conserva y el texto va detrás.
+async function escribirEnCompositor(el, tipo, texto, escritura, previo) {
     el.focus();
+    const conservar = previo !== "";
     if (conservar)
         texto = " " + texto;
     if (tipo === "textarea") {
@@ -80,7 +82,7 @@ async function escribirEnCompositor(el, tipo, texto, escritura, conservar) {
         else
             ta.select();
         document.execCommand("insertText", false, texto);
-        return ta.value === texto;
+        return;
     }
     const host = el;
     const seleccion = window.getSelection();
@@ -119,12 +121,15 @@ async function escribirEnCompositor(el, tipo, texto, escritura, conservar) {
     const hasta = Date.now() + 3000;
     for (;;) {
         const leido = leerTexto(host, tipo);
-        if (conservar ? sinInvocaciones(leido + " ").trim() === sinInvocaciones(texto + " ").trim() || sinInvocaciones(leido).trim() === texto.trim() : leido.trim() === texto.trim())
-            return true;
+        if (conservar ? normal(leido) === normal(previo + texto) : leido.trim() === texto.trim())
+            return;
         if (Date.now() > hasta)
-            return false;
+            return;
         await dormir(100);
     }
+}
+function normal(t) {
+    return t.replace(/\s+/g, " ").trim();
 }
 async function escribir(spec, texto) {
     texto = texto.replace(/\r\n?/g, "\n");
@@ -138,7 +143,7 @@ async function escribir(spec, texto) {
         return { ok: false, error: "el compositor ya tenía texto: no se escribe encima de un borrador", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
     }
     const t0 = performance.now();
-    await escribirEnCompositor(compositor, spec.composer.kind, texto, spec.escritura, conservar);
+    await escribirEnCompositor(compositor, spec.composer.kind, texto, spec.escritura, conservar ? previo.trim() : "");
     let largoPrevio = -1;
     let quietoDesde = 0;
     for (;;) {
@@ -155,8 +160,7 @@ async function escribir(spec, texto) {
     }
     const textoFinal = leer();
     const ms = Math.round(performance.now() - t0);
-    const normal = (t) => t.replace(/\s+/g, " ").trim();
-    if (conservar ? normal(sinInvocaciones(textoFinal)) !== normal(sinInvocaciones(texto)) : normal(textoFinal) !== normal(texto)) {
+    if (normal(textoFinal) !== normal(conservar ? previo.trim() + " " + texto : texto)) {
         return { ok: false, error: `el texto no quedó en el compositor (${textoFinal.length} de ${texto.length} caracteres): revisa el panel y vuelve a pegar`, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
     }
     return { ok: true, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };

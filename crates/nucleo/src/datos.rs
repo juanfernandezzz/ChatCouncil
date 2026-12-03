@@ -202,7 +202,7 @@ mod pruebas {
     #[test]
     fn muse_trae_los_selectores_medidos_en_el_perfil_de_prueba() {
         // PART-030, Parte 2: medidos por CDP el 2026-11-26. Todos por atributos que no dependen del idioma salvo el
-        // composer (aria-label=Mensaje, localizado y anotado en _notaSelectores).
+        // composer (aria-label=Mensaje, localizado); PART-043 le sumó una alternativa por clases, sin medir en vivo.
         use crate::json::Valor;
         let muse = crate::json::leer(&spec_de(SPECS_JSON, "muse").expect("muse está en las specs"))
             .expect("la spec de muse es JSON");
@@ -218,7 +218,10 @@ mod pruebas {
             }
         };
         for (ruta, esperado) in [
-            (["composer", "selector"], "textarea[aria-label=Mensaje]"),
+            (
+                ["composer", "selector"],
+                "textarea[aria-label=Mensaje], textarea.text-text-primary.resize-none",
+            ),
             (["composer", "kind"], "textarea"),
             (
                 ["submit", "selector"],
@@ -306,14 +309,18 @@ mod pruebas {
             })
             .expect("assistantMessage.selector es texto");
         // Cada mensaje de avance y la respuesta final son un hijo .chat-markdown: se toma el último, no todo .markdown-prose.
-        assert_eq!(selector, ".chat-assistant .markdown-prose > .chat-markdown");
+        // La segunda parte cubre un mensaje sin hijos .chat-markdown: sin ella se leería la respuesta anterior.
+        assert_eq!(
+            selector,
+            ".chat-assistant .markdown-prose > .chat-markdown, .chat-assistant .markdown-prose:not(:has(> .chat-markdown))"
+        );
     }
 
     #[test]
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "47d594657b0363146dafbdf0f4d7fc7e13dba6e85cb8333b89a31f64072e1ea0"
+            "12a1c9efcc6ed87a3f3354a5983395311aef9bbe65c990274e33fea1d0a6c95a"
         );
     }
 

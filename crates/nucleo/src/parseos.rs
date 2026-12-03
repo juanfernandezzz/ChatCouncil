@@ -2470,6 +2470,22 @@ cuerpo")
     }
 
     #[test]
+    fn parseos_la_cita_sin_texto_de_kimi_da_su_url() {
+        // PART-043 (B4): el ancla real de Kimi con búsqueda, medida el 2026-12-02: sin texto y con fragmento #:~:text=.
+        let url = "https://censo2024.ine.gob.cl/#:~:text=Poblaci%C3%B3n%20censada18.480.432";
+        let r = extraer_citas(
+            &t(&format!(
+                "<div class=\"chat-content-item chat-content-item-assistant\"><p>x <a class=\"pua-ref-cite-tag pua-ref-cite-tag--text\" href=\"{url}\"></a></p></div>"
+            )),
+            "r",
+            &mut || "c".into(),
+        )
+        .unwrap();
+        assert_eq!(r.citas.len(), 1);
+        assert_eq!(r.citas[0].texto("url").and_then(Texto::como_str), Some(url));
+    }
+
+    #[test]
     fn parseos_los_cuatro_descartes_y_el_chip_inline_contra_la_lista_de_fuentes() {
         let r = extraer_citas(
             &t("<a>x</a><a href=\"#\">x</a><a href=\"javascript:void(0)\">x</a><a href=\"/relativa\">x</a>"),

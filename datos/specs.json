@@ -65,7 +65,7 @@
         "selector": "#messages-container"
       },
       "assistantMessage": {
-        "selector": ".chat-assistant .markdown-prose > .chat-markdown",
+        "selector": ".chat-assistant .markdown-prose > .chat-markdown, .chat-assistant .markdown-prose:not(:has(> .chat-markdown))",
         "pick": "last",
         "exclude": [
           ".thinking-chain-container"
@@ -129,7 +129,7 @@
       "modelLabel": {
         "selector": "button[data-testid=\"model-selector-dropdown\"]"
       },
-            "_notaIdioma2026-12-02": "claude: submit ahora lleva button[data-testid=\"chat-input-send\"], sin idioma (medido en el perfil de prueba con texto: 1 coincidencia). El compositor ya va por data-testid; completion sigue en [aria-label=\"Stop\"] sin alternativa medida, y modelLabel ya va por data-testid.",
+      "_notaIdioma2026-12-02": "claude: submit ahora lleva button[data-testid=\"chat-input-send\"], sin idioma (medido en el perfil de prueba con texto: 1 coincidencia). El compositor ya va por data-testid; completion sigue en [aria-label=\"Stop\"] sin alternativa medida, y modelLabel ya va por data-testid.",
       "_notaIdioma": "el boton de envio de Claude cambia de aria-label segun su propio estado, no solo por idioma de cuenta: 'Send message' (ingles) mientras esta deshabilitado, 'Enviar mensaje' (espanol, cuenta de Juan) una vez habilitado. El selector combina ambas variantes con una lista separada por comas. model-selector-dropdown es data-testid, no localizado.",
       "_notaFin": "claude, interfaz nueva medida el 2026-10-25: el mensaje del asistente es [data-testid=assistant-message] y lleva data-is-streaming (true mientras escribe, false al terminar). Antes el selector div.font-claude-response ya no encontraba nada: la respuesta nunca terminaba ni se capturaba. Se conserva como alternativa."
     },
@@ -170,7 +170,7 @@
         "emptyResponseMs": 90000,
         "composerMs": 45000
       },
-            "_notaIdioma2026-12-02": "gemini: composer ahora lleva div.ql-editor[role=\"textbox\"], sin idioma (medido en el perfil de prueba: 1 coincidencia). submit sigue en aria-label Enviar mensaje: los botones de la zona solo se distinguen por aria-label y clases genericas de Material, queda la variante en espanol.",
+      "_notaIdioma2026-12-02": "gemini: composer ahora lleva div.ql-editor[role=\"textbox\"], sin idioma (medido en el perfil de prueba: 1 coincidencia). submit sigue en aria-label Enviar mensaje: los botones de la zona solo se distinguen por aria-label y clases genericas de Material, queda la variante en espanol.",
       "_notaIdioma": "compositor derivado con la cuenta de Juan en espanol (aria-label localizado): 'Ingresa una instruccion para Gemini'. Si la cuenta cambia de idioma, este selector deja de matchear. El boton de envio tiene el mismo problema y es MAS fragil que el de claude: solo se pudo observar la variante en espanol 'Enviar mensaje' (derivada con --cc-probe-escribe, matches:1) porque la cuenta de Juan esta en espanol; a diferencia de claude, el boton no tiene data-testid ni clase distintiva que sirva de respaldo, solo clases genericas de Material (mdc-icon-button, mat-mdc-icon-button) compartidas con otros botones del panel. No se agrega la variante en ingles ('Send message', sin confirmar) porque no se observo: agregarla seria inventar un selector, no derivarlo. Si la cuenta cambia de idioma, este selector deja de matchear y hay que volver a correr --cc-probe-escribe.",
       "_notaTiempo": "composerMs subido de 15000 (default) a 45000: con panel angosto (800x600, aislado, sin contencion) el compositor monta bien -> descarta tamano; con paneles grandes (~1280x734) bajo la misma contencion de 4 procesos, tambien anda -> descarta contencion pura. La falla intermitente observada con paneles chicos en grupo es de TIEMPO al margen bajo contencion, no un defecto estructural. Ver BLUEPRINT SS10 para el detalle de las tres corridas que lo separaron. submitConfirmMs subido de 10000 a 30000 el 2026-08-23: en la primera ronda real con el pool de 8, Juan reporto el error 'el envio no produjo ningun cambio observable' en gemini que resulto ser impaciencia del instrumento, no una falla real -la pagina todavia no habia terminado de responder-. PISO PROVISIONAL, no remedido con un cronometro: sube el margen en la direccion que el sintoma indica, no esta confirmado que 30000 alcance siempre.",
       "_notaFin": "gemini: sin indicador de generacion conocido en su DOM. El fin se INFIERE de que el texto dejo de crecer durante quiescenceMs. Los 20000 ms son un PISO PROVISIONAL, no un valor medido: se copio del piso de claude por prudencia, y el modo de razonamiento de Gemini todavia no se observo, asi que la ventana real podria ser distinta en cualquiera de las dos direcciones. Queda por validar en la Fase 2 con un prompt largo.",
@@ -306,7 +306,7 @@
       "modelLabel": {
         "selector": "div[aria-label=\"Select Model\"]"
       },
-            "_notaIdioma2026-12-02": "qwen: submit ahora lleva button.send-button, sin idioma. Medido en el perfil de prueba con texto en el compositor: 1 coincidencia; su aria-label hoy es Enviar (la cuenta esta en espanol), asi que el selector anterior con Send ya no matcheaba; se agrega la variante Enviar. modelLabel (aria-label Select Model) no tiene alternativa medida: queda como esta.",
+      "_notaIdioma2026-12-02": "qwen: submit ahora lleva button.send-button, sin idioma. Medido en el perfil de prueba con texto en el compositor: 1 coincidencia; su aria-label hoy es Enviar (la cuenta esta en espanol), asi que el selector anterior con Send ya no matcheaba; se agrega la variante Enviar. modelLabel (aria-label Select Model) no tiene alternativa medida: queda como esta.",
       "_notaIdioma": "submit ('Send') y modelLabel ('Select Model') son aria-label en ingles, aunque el resto de la cuenta de Juan esta en espanol/mixto. El boton de envio EXISTE en reposo (deshabilitado, clase 'send-button disabled') y es un control DISTINTO del boton de voz que ocupa un lugar cercano — no el mismo elemento cambiando de rol, como se penso antes de medirlo con una conversacion real (ver BLUEPRINT C0e/f). modelLabel dio 'Qwen3.7-Max' el 2026-08-10 y 'Qwen3.7-Plus' el 2026-08-23: deriva de version real, capturada en vivo.",
       "_notaFin": "qwen: sin indicador de generacion conocido en su DOM. El fin se INFIERE por quiescencia, mismo piso provisional que el resto."
     },
@@ -439,13 +439,14 @@
       "_notaMemoria": "Según la ayuda oficial de Meta (consultada el 2026-11-25), Muse \"stays aware across the main chat and side chats\". Se mide en PART-030 antes de darle un rol (D47).",
       "_notaSkills": "La app de consumo no permite subir skills propias (fuentes secundarias, 2026-11-25). No usa research-protocol.",
       "_notaSelectores": "Medidos por CDP el 2026-11-26 en un perfil de prueba (PART-030, Parte 2), con la cuenta de Juan en espanol y muse.ai ('Muse, Your Personal AI Agent from Meta'). Todos van por atributos que no cambian con el idioma: data-message-role, data-pel-click y data-hatch-*. El composer (textarea) solo tiene aria-label=Mensaje, que si es localizado: si la cuenta cambia de idioma, hay que volver a medirlo. Hay un input[type=file] (sr-only) y un boton 'Adjuntar archivo' (data-pel-click=chat_tap_attachment); no se probo subir archivos.",
+      "_notaIdioma2026-12-02": "muse: el compositor por aria-label 'Mensaje' solo sirve en espanol; se agrega textarea.text-text-primary.resize-none, tomado de las clases del unico textarea en el diagnostico de Juan del 2026-12-02. No se midio en vivo (muse no esta en el perfil de prueba). El diagnostico no trae id ni name.",
       "_notaComposer": "textarea[aria-label=Mensaje]; el boton de enviar (button[data-pel-click=chat_send_message], aria 'Enviar') existe en el DOM aunque el composer este vacio. Con el texto de CC-2 entero (9134 caracteres) en un chat nuevo, el composer lo conservo completo e identico al archivo (T3). No se midio si Muse deshabilita Enviar con el composer vacio: antes del primer uso real en una ronda hay que medirlo.",
       "_notaFin": "Mientras responde hay un boton button[data-pel-click=chat_stop_response] (aria 'Detener') junto al de enviar. En T2 ese boton desaparecio y volvio a aparecer 1,3 s despues, y el ultimo mensaje terminaba de llegar ~1 s despues de que el boton se fuera por ultima vez (3 -> 138 caracteres): por eso el fin se deduce por quietud del texto (quiescence, 4000 ms) y no por la desaparicion del boton: con element-gone el motor solo mira si el boton existe y marcaria 'observado' con el mensaje a medias (revision independiente, 2026-11-26). Si algun dia se prefiere element-gone, el selector seria button[data-pel-click=chat_stop_response]. El indicador data-hatch-markdown-streaming=true dura ~0,5 s y no sirve como fin.",
       "_notaMensajes": "Cada mensaje es un [data-message-role=assistant] o [data-message-role=user] (data-message-item=true). Una respuesta puede venir en varios mensajes del asistente: T2 llego en 2 (el texto y una tarjeta de fuente con el enlace); T1 en 1 cada una. La captura con pick todosDesdeUsuario (leer-todos.js) junto los dos de T2 en una sola lectura (374 caracteres).",
       "_notaRoles": "T1 (aislamiento) NO aprueba: en un chat paralelo nuevo Muse contesto 'girasol-47' (la memoria cruza los chats, como dice su ayuda). T2 (busqueda web) aprueba: dio fecha, titular y la URL de ellibero.cl, que abre (HTTP 200). T3 (largo) aprueba: el composer conservo los 9134 caracteres iguales al archivo. T4: respuestas en uno o varios mensajes; el pick nuevo los junta. Regla del lote: investigador posible si T1, T3 y T4 aprueban (no: falla T1); verificador posible si T1 y T2 aprueban (no: falla T1). Decide Juan en una ronda futura.",
       "escritura": "pegado",
       "composer": {
-        "selector": "textarea[aria-label=Mensaje]",
+        "selector": "textarea[aria-label=Mensaje], textarea.text-text-primary.resize-none",
         "kind": "textarea"
       },
       "submit": {

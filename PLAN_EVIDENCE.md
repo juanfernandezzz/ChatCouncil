@@ -914,3 +914,10 @@ PART-043 (B1-B7). B1: invocacion de skill ya escrita no impide pegar (rojo y ver
 
 Artifacts:
 - cargo test --workspace; ChatCouncil.exe -pruebaronda 126/126
+
+### PART-044
+
+PART-044 (C1-C8). C1/C2: Ajustes con Investigadores y Operadores, validacion, migracion y defectos RON-002, con pruebas; en release con teclas reales: Guardar rechaza 'Qwen esta en dos lugares' sin escribir y, corregido, escribe 'investigadores' (6) en el perfil de prueba. C3: Muse y Meta AI como terminos; muse.ai (host medido por CDP) y query muse, muse.ai, muse-* con rojo y verde; CC-3: 3 aciertos, todos en identificadores del registro, 0 en texto de respuestas. NO medido: forma de URL de conversacion y de enlace compartido de Muse (pide login de Juan). C4: #00FFFF con texto #000000 16,7:1; rojo 0 px y verde 5142 px en pruebainterfaz; en claro 1,25:1 contra el fondo; seleccion en campos estandar y barra del desplegable siguen con el acento de Windows. C5: rojo Ok(false) 67/68 (forzando Light) y verde 68/68; en release matchMedia dark true en 6 paneles (Windows oscuro: no distingue antes y despues). C6: sha256 de los 4 SVG coinciden; ISCC compila; en release se ven icono en Explorador y barra, y logo en Ayuda en oscuro y claro. C7: README literal y CONTEXT. Revision (corridas antes de escribir esta linea): rust-reviewer sobre e36d785..44531a3 (HIGH fuga de URL de Muse, corregido en a41acf2; MEDIUM migracion de un octavo investigador y LOW, reportados); rust-reviewer del delta 44531a3..a41acf2 (aprueba; LOW model=muse-spark, corregido en 4842214 con rojo y verde); ecc:accessibility sobre Ajustes (desplegables con nombre, 48 px, anillo de foco visto con teclado, error en texto con region viva; falla el contraste no textual del cian en claro). Gates en 4842214: fmt, clippy -D warnings en verde; cargo test de nucleo 248 verdes; workspace completo verde en a41acf2. pruebaronda local con fallos intermitentes de foco.
+
+Artifacts:
+- cargo test --workspace; autoprueba 68/68; pruebainterfaz 20+10+24; pasada en release con teclas reales

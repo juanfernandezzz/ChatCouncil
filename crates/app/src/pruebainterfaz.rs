@@ -20,8 +20,9 @@ use slint::{ComponentHandle, Model, SharedString};
 use crate::autoprueba::Anotador;
 use crate::interfaz::Interfaz;
 
+// En un orden distinto al de la lista: el elegido es el que se guarda y el de la ronda.
 const INVESTIGADORES_ESPERADOS: [&str; 6] =
-    ["chatgpt", "gemini", "glm", "qwen", "deepseek", "perplexity"];
+    ["gemini", "chatgpt", "glm", "qwen", "deepseek", "perplexity"];
 
 async fn esperar(ms: u64) {
     let _ = paneles::dormir(Duration::from_millis(ms)).await;
@@ -62,15 +63,6 @@ fn seleccion(i: &Interfaz) -> std::path::PathBuf {
     i.datos.join(ronda::ARCHIVO_SELECCION)
 }
 
-/// El consejo válido de la fase 1: todos menos Mistral.
-fn marcados(i: &Interfaz) -> Vec<String> {
-    i.conocidos
-        .iter()
-        .filter(|id| *id != "mistral")
-        .cloned()
-        .collect()
-}
-
 fn indice(i: &Interfaz, id: &str) -> i32 {
     i.conocidos
         .iter()
@@ -78,13 +70,8 @@ fn indice(i: &Interfaz, id: &str) -> i32 {
         .map_or(-1, |p| p as i32)
 }
 
-fn poner(i: &Interfaz, marcados: &[&str], ri: &str, v1: &str, v2: &str, rr: &str) {
-    for n in 0..i.marcas.row_count() {
-        if let Some(mut m) = i.marcas.row_data(n) {
-            m.marcado = marcados.contains(&m.id.as_str());
-            i.marcas.set_row_data(n, m);
-        }
-    }
+fn poner(i: &Interfaz, investigadores: &[&str], ri: &str, v1: &str, v2: &str, rr: &str) {
+    i.poner_investigadores(investigadores);
     i.ui.set_idx_integrador(indice(i, ri));
     i.ui.set_idx_verificador1(indice(i, v1));
     i.ui.set_idx_verificador2(indice(i, v2));
@@ -138,6 +125,76 @@ fn comprobar_ronda(a: &mut Anotador, i: &Interfaz, nombre: &str, investigadores:
     );
 }
 
+async fn tecla(ui: &crate::ventana::Ventana, k: Key) {
+    let t: SharedString = k.into();
+    ui.window()
+        .dispatch_event(WindowEvent::KeyPressed { text: t.clone() });
+    ui.window()
+        .dispatch_event(WindowEvent::KeyReleased { text: t });
+    esperar(50).await;
+}
+
+/// PART-044 (C1): las opciones de los investigadores, el defecto (RON-002) y el recorrido de arriba abajo con Tab:
+/// una flecha abajo cambia el Elegir con el foco, así se ve cuál lo tiene.
+async fn comprobar_los_elegir(a: &mut Anotador, i: &Rc<Interfaz>) {
+    let ui = &i.ui;
+    let opciones: Vec<String> = ui
+        .get_nombres_investigador()
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let defecto = i.investigadores_elegidos();
+    a.anotar(
+        opciones.len() == i.ids_inv.len() + 1
+            && opciones.starts_with(&["Ninguno".into(), "ChatGPT".into(), "GLM".into()])
+            && defecto == ronda::INVESTIGADORES_POR_DEFECTO,
+        "los siete Elegir: «Ninguno», el orden de las specs y el defecto",
+        &format!("[{}]; elegidos [{}]", opciones.join(","), defecto.join(",")),
+    );
+    let plazas = || -> Vec<i32> { i.plazas.iter().map(|p| p.indice).collect() };
+    let (antes, integrador) = (plazas(), ui.get_idx_integrador());
+    ui.invoke_enfocar(SharedString::from("formulario"));
+    esperar(50).await;
+    tecla(ui, Key::DownArrow).await;
+    for _ in 0..6 {
+        tecla(ui, Key::Tab).await;
+    }
+    tecla(ui, Key::DownArrow).await;
+    tecla(ui, Key::Tab).await;
+    tecla(ui, Key::DownArrow).await;
+    let despues = plazas();
+    let mut esperado = antes.clone();
+    for n in [0, 6] {
+        if let Some(x) = esperado.get_mut(n) {
+            *x += 1;
+        }
+    }
+    a.anotar(
+        despues == esperado && ui.get_idx_integrador() == integrador + 1,
+        "F4 y Tab: investigador 1, hasta el 7 y de ahí al integrador",
+        &format!(
+            "antes {antes:?} / {integrador}; después {despues:?} / {}",
+            ui.get_idx_integrador()
+        ),
+    );
+}
+
+/// PART-044 (C4): con el riel a la vista hay un primario, y se pinta #00FFFF, no con el acento de Windows.
+fn comprobar_enfasis(a: &mut Anotador, i: &Rc<Interfaz>) {
+    let (cian, detalle) = match i.ui.window().take_snapshot() {
+        Ok(foto) => {
+            let n = foto
+                .as_slice()
+                .iter()
+                .filter(|p| (p.r, p.g, p.b) == (0, 255, 255))
+                .count();
+            (n > 500, format!("{n} píxeles #00FFFF"))
+        }
+        Err(e) => (false, format!("sin foto: {e}")),
+    };
+    a.anotar(cian, "el énfasis de los primarios es #00FFFF", &detalle);
+}
+
 // ---------------------------------------------------------------- fase 1
 
 async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
@@ -180,55 +237,66 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         ),
     );
 
-    type Combinacion<'a> = (&'a [&'a str], &'a str, &'a str, &'a str, &'a str, &'a str);
-    let invalidas: [Combinacion; 6] = [
+    comprobar_los_elegir(a, i).await;
+
+    type Combinacion<'a> = (&'a [&'a str], &'a str, &'a str, &'a str, &'a str, String);
+    let dos = ["chatgpt", "gemini"];
+    let invalidas: [Combinacion; 7] = [
         (
             &[],
             "deepseek",
             "glm",
             "qwen",
             "deepseek",
-            ronda::ERROR_SELECCION_VACIA,
+            ronda::ERROR_POCOS_INVESTIGADORES.into(),
         ),
         (
-            &["chatgpt", "glm", "qwen"],
-            "deepseek",
-            "glm",
-            "glm",
-            "deepseek",
-            ronda::ERROR_VERIFICADORES_IGUALES,
-        ),
-        (
-            &["chatgpt", "glm", "qwen"],
-            "glm",
-            "glm",
-            "qwen",
-            "glm",
-            ronda::ERROR_ROLES_IGUALES,
-        ),
-        (
-            &["chatgpt", "glm", "qwen"],
+            &["chatgpt"],
             "deepseek",
             "glm",
             "qwen",
             "deepseek",
-            ronda::ERROR_ROLES_DESMARCADOS,
+            ronda::ERROR_POCOS_INVESTIGADORES.into(),
         ),
         (
-            &["chatgpt", "deepseek", "glm", "qwen"],
+            &dos,
+            "deepseek",
+            "glm",
+            "glm",
+            "deepseek",
+            ronda::ERROR_VERIFICADORES_IGUALES.into(),
+        ),
+        (
+            &dos,
+            "glm",
+            "glm",
+            "qwen",
+            "glm",
+            ronda::ERROR_ROLES_IGUALES.into(),
+        ),
+        (
+            &dos,
             "deepseek",
             "glm",
             "qwen",
             "qwen",
-            ronda::ERROR_REDACTOR_VERIFICADOR,
+            ronda::ERROR_REDACTOR_VERIFICADOR.into(),
         ),
         (
-            &["chatgpt", "deepseek", "glm", "qwen"],
+            &["chatgpt", "chatgpt"],
             "deepseek",
             "glm",
             "qwen",
-            "kimi",
-            ronda::ERROR_REDACTOR_DESMARCADO,
+            "deepseek",
+            ronda::error_dos_lugares("chatgpt"),
+        ),
+        (
+            &["chatgpt", "glm"],
+            "deepseek",
+            "glm",
+            "qwen",
+            "deepseek",
+            ronda::error_dos_lugares("glm"),
         ),
     ];
     for (m, ri, v1, v2, rr, error) in invalidas {
@@ -252,18 +320,26 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         );
     }
 
-    let validos = marcados(i);
-    let v: Vec<&str> = validos.iter().map(String::as_str).collect();
-    poner(i, &v, "claude", "grok", "kimi", "claude");
+    poner(
+        i,
+        &INVESTIGADORES_ESPERADOS,
+        "claude",
+        "grok",
+        "kimi",
+        "claude",
+    );
     ui.invoke_guardar();
     esperar(50).await;
     let contenido = std::fs::read_to_string(seleccion(i)).ok();
     let c: Vec<&str> = i.conocidos.iter().map(String::as_str).collect();
     let leidos = ronda::leer_seleccion(contenido.as_deref(), &c);
     let roles = ronda::leer_roles(contenido.as_deref(), &c);
+    let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+    let cargados = ronda::consejo(&c, &INVESTIGADORES_ESPERADOS, &roles);
     let mensaje = ui.get_mensaje();
     a.anotar(
-        leidos.as_ref() == Some(&validos)
+        leidos.as_ref() == Some(&cargados)
+            && investigadores == INVESTIGADORES_ESPERADOS
             && roles == RolesElegidos::new("claude", "grok", "kimi", "claude")
             && mensaje == "Guardado.",
         "combinación válida",
@@ -292,7 +368,7 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     ui.invoke_volver();
 
     // Una ronda en el registro, para que el arranque siguiente la restaure.
-    let pool = ronda::pool_de_investigadores(&c, &roles);
+    let pool = investigadores;
     let mut puerta = Puerta::new(
         i.datos.clone(),
         Box::new(crate::nuevo_id),
@@ -323,6 +399,7 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
             }
         ),
     );
+    comprobar_enfasis(a, i);
     comprobar_ronda(
         a,
         i,
@@ -394,12 +471,7 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
 
     ui.invoke_ir(SharedString::from("ajustes"));
     esperar(50).await;
-    let marcas: Vec<String> = i
-        .marcas
-        .iter()
-        .filter(|m| m.marcado)
-        .map(|m| m.id.to_string())
-        .collect();
+    let investigadores = i.investigadores_elegidos();
     let nombre = |idx: i32| opcion(ui.get_nombres(), idx);
     let (ri, v1, v2, rr) = (
         nombre(ui.get_idx_integrador()),
@@ -409,13 +481,13 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     );
     a.anotar(
         ui.get_seccion() == "ajustes"
-            && marcas == marcados(i)
+            && investigadores == INVESTIGADORES_ESPERADOS
             && ri == "Claude"
             && v1 == "Grok"
             && v2 == "Kimi"
             && rr == "Claude",
         "ajustes con lo guardado",
-        &format!("[{}] {ri}/{v1}/{v2}/{rr}", marcas.join(",")),
+        &format!("[{}] {ri}/{v1}/{v2}/{rr}", investigadores.join(",")),
     );
     let ruta = ui.get_ruta_datos();
     a.anotar(
@@ -424,25 +496,19 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         &ruta,
     );
 
-    for n in 0..i.marcas.row_count() {
-        if let Some(mut m) = i.marcas.row_data(n)
-            && m.id == "qwen"
-        {
-            m.marcado = false;
-            i.marcas.set_row_data(n, m);
-        }
-    }
+    let sin_qwen: Vec<&str> = INVESTIGADORES_ESPERADOS
+        .iter()
+        .copied()
+        .filter(|id| *id != "qwen")
+        .collect();
+    i.poner_investigadores(&sin_qwen);
     ui.invoke_guardar();
     esperar(50).await;
     let mensaje = ui.get_mensaje();
     a.anotar(mensaje == ajustes::GUARDADO, "cambio guardado", &mensaje);
 
-    // E1 B: un proveedor que es solo panel (Muse) se elige de integrador y se guarda; los verificadores no lo ofrecen.
-    let nombres_rol: Vec<SharedString> = ui.get_nombres_rol().iter().collect();
-    let idx_muse = nombres_rol
-        .iter()
-        .position(|n| n == "Muse")
-        .map_or(-1, |p| p as i32);
+    // PART-044 (C2): Muse es un proveedor más: se elige de integrador y de verificador.
+    let idx_muse = indice(i, "muse");
     let integrador_antes = ui.get_idx_integrador();
     ui.set_idx_integrador(idx_muse);
     ui.invoke_guardar();
@@ -451,7 +517,7 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         ui.get_mensaje() == ajustes::GUARDADO,
         std::fs::read_to_string(seleccion(i)).unwrap_or_default(),
     );
-    let sin_muse_en_verificadores = !ui.get_nombres().iter().any(|n| n == "Muse");
+    let muse_en_verificadores = ui.get_nombres().iter().any(|n| n == "Muse");
     ui.set_idx_integrador(integrador_antes);
     ui.invoke_guardar();
     esperar(50).await;
@@ -459,17 +525,13 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         idx_muse >= 0
             && con_muse.0
             && con_muse.1.contains("\"integrador\": \"muse\"")
-            && sin_muse_en_verificadores
+            && muse_en_verificadores
             && ui.get_mensaje() == ajustes::GUARDADO,
-        "Muse (solo panel) se elige de integrador y se guarda",
+        "Muse se elige de integrador y se ofrece de verificador",
         &format!(
-            "opciones de rol {}, de verificador {}; guardó {} ({:?}); en el archivo {}; sin Muse en verificadores {}; al restaurar {:?}",
-            nombres_rol.len(),
-            ui.get_nombres().row_count(),
+            "guardó {}; en el archivo {}; en verificadores {muse_en_verificadores}; al restaurar {:?}",
             con_muse.0,
-            ui.get_mensaje().to_string(),
             con_muse.1.contains("\"integrador\": \"muse\""),
-            sin_muse_en_verificadores,
             ui.get_mensaje().to_string()
         ),
     );

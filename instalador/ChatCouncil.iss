@@ -24,6 +24,9 @@ UsePreviousGroup=no
 OutputDir=..\salida
 OutputBaseFilename=ChatCouncil-instalador
 UninstallDisplayIcon={app}\ChatCouncil.exe
+; PART-044 (C6): la identidad de marca\ (generada por marca\generar.ps1). Setup elige la imagen según la escala.
+SetupIconFile=..\marca\windows\chatcouncil.ico
+WizardSmallImageFile=..\marca\windows\asistente-58.png,..\marca\windows\asistente-77.png,..\marca\windows\asistente-97.png,..\marca\windows\asistente-116.png,..\marca\windows\asistente-124.png,..\marca\windows\asistente-143.png,..\marca\windows\asistente-159.png
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible

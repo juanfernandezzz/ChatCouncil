@@ -340,6 +340,8 @@ fn preparar<'a>(
         constructor
             .with_additional_browser_args(SWITCHES.join(" "))
             .with_profile_name(&comun.perfil)
+            // PART-044 (C5): las páginas en «automático» se ven oscuras; no se toca la configuración de cada una.
+            .with_theme(wry::Theme::Dark)
             // IFZ-005: wry apaga el zoom con Ctrl + rueda por defecto; la Unity lo deja como WebView2.
             .with_hotkeys_zoom(true)
             .with_new_window_req_handler(move |_, pedido| {

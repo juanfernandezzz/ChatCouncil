@@ -281,7 +281,7 @@ mod pruebas {
         assert_eq!(ronda::leer_seleccion(None, &CONOCIDOS), None);
         assert_eq!(
             ronda::leer_roles(None, &CONOCIDOS),
-            RolesElegidos::new("glm", "qwen", "deepseek", "glm")
+            RolesElegidos::new("kimi", "qwen", "deepseek", "glm")
         );
         assert_eq!(ETIQUETAS_DE_ROL.len(), 4);
         assert!(ETIQUETAS_DE_ROL[0].starts_with("Integrador: "));
@@ -293,7 +293,7 @@ mod pruebas {
     #[test]
     fn ajustes_la_seleccion_se_guarda_y_se_aplica_al_reabrir() {
         let d = carpeta("guardar");
-        let marcados: Vec<&str> = CONOCIDOS.iter().copied().filter(|c| *c != "kimi").collect();
+        let marcados = ["chatgpt", "gemini", "grok"];
         let roles = RolesElegidos::new("claude", "glm", "qwen", "claude");
         // La carpeta de datos se crea si falta.
         let datos = d.join("datos");
@@ -311,7 +311,10 @@ mod pruebas {
         assert!(contenido.contains("\"guardadoEn\": \"2026-10-06T12:00:00.000Z\""));
         // Al reabrir: el consejo y los roles guardados; Kimi no está entre las cuentas.
         let leidos = ronda::leer_seleccion(Some(&contenido), &CONOCIDOS).unwrap();
-        assert_eq!(leidos, marcados);
+        assert_eq!(
+            leidos,
+            ["chatgpt", "gemini", "claude", "grok", "glm", "qwen"]
+        );
         assert!(!leidos.iter().any(|c| c == "kimi"));
         assert_eq!(ronda::leer_roles(Some(&contenido), &CONOCIDOS), roles);
         assert_eq!(tras_guardar(true), ("Guardado.", 2));
@@ -337,7 +340,7 @@ mod pruebas {
         );
         assert_eq!(
             guardar_seleccion(&d, &CONOCIDOS, &[], &RolesElegidos::por_defecto(), AHORA),
-            Err(ronda::ERROR_SELECCION_VACIA.to_string())
+            Err(ronda::ERROR_POCOS_INVESTIGADORES.to_string())
         );
         assert_eq!(fs::read_dir(&d).unwrap().count(), 0, "no se escribió nada");
         // Un archivo donde va la carpeta de datos.
@@ -345,7 +348,7 @@ mod pruebas {
         let e = guardar_seleccion(
             &d.join("ocupada"),
             &CONOCIDOS,
-            &CONOCIDOS,
+            &["chatgpt", "gemini"],
             &RolesElegidos::por_defecto(),
             AHORA,
         )
@@ -522,7 +525,7 @@ mod pruebas {
         guardar_seleccion(
             &d,
             &CONOCIDOS,
-            &CONOCIDOS,
+            &["chatgpt", "gemini"],
             &RolesElegidos::por_defecto(),
             AHORA,
         )

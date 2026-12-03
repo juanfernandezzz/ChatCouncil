@@ -11,17 +11,13 @@ pub use crate::revision_pares::CONOCIDOS;
 /// El archivo aparte en la carpeta de datos, nunca el registro.
 pub const ARCHIVO_SELECCION: &str = "seleccion-proveedores.json";
 
-pub const ERROR_SELECCION_VACIA: &str = "Tienes que marcar al menos un proveedor.";
+pub const ERROR_POCOS_INVESTIGADORES: &str = "Elige al menos dos investigadores.";
 pub const ERROR_VERIFICADORES_IGUALES: &str =
     "Los dos verificadores tienen que ser proveedores distintos.";
 pub const ERROR_ROLES_IGUALES: &str =
     "El integrador y los verificadores tienen que ser proveedores distintos.";
-pub const ERROR_ROLES_DESMARCADOS: &str =
-    "El integrador y los verificadores tienen que estar entre los proveedores cargados.";
 pub const ERROR_REDACTOR_VERIFICADOR: &str =
     "El redactor y los verificadores tienen que ser proveedores distintos.";
-pub const ERROR_REDACTOR_DESMARCADO: &str =
-    "El redactor tiene que estar entre los proveedores cargados.";
 
 /// RON-016 y RON-017: los diálogos de la interfaz, como textos del núcleo (E7 los muestra).
 pub const DIALOGO_DECLARAR_TITULO: &str = "Declarar la pregunta de esta ronda";
@@ -106,9 +102,9 @@ impl RolesElegidos {
         }
     }
 
-    /// RON-002: glm integra y redacta; qwen y deepseek verifican (D38.1, prueba del 2026-11-22).
+    /// RON-002 (PART-044): Kimi integra, Qwen y DeepSeek verifican, GLM redacta.
     pub fn por_defecto() -> Self {
-        Self::new("glm", "qwen", "deepseek", "glm")
+        Self::new("kimi", "qwen", "deepseek", "glm")
     }
 
     /// Los dos verificadores, en orden: el 1 es el que recibe el redactor.
@@ -192,13 +188,19 @@ pub fn leer_roles_con(
         None | Some(Valor::Nulo) => "verificador",
         _ => "verificador1",
     };
-    let integrador = valido_en("integrador", &defecto.integrador, solo_panel);
+    // Sin integrador guardado, el redactor que falte es el de defecto; con él, el redactor que falte es él (RON-005).
+    let guardado = valido_en("integrador", "", solo_panel);
+    let (integrador, sin_redactor) = if guardado.is_empty() {
+        (defecto.integrador.clone(), defecto.redactor.clone())
+    } else {
+        (guardado.clone(), guardado)
+    };
     let verificador1 = valido(campo1, &defecto.verificador1);
     let verificador2 = valido("verificador2", &defecto.verificador2);
     if integrador == verificador1 || integrador == verificador2 || verificador1 == verificador2 {
         return defecto;
     }
-    let redactor = valido_en("redactor", &integrador, solo_panel);
+    let redactor = valido_en("redactor", &sin_redactor, solo_panel);
     let redactor = if redactor == verificador1 || redactor == verificador2 {
         integrador.clone()
     } else {
@@ -212,45 +214,114 @@ pub fn leer_roles_con(
     }
 }
 
-/// RON-006 e INV-RON-002: el error que impide guardar esta selección, o None.
-pub fn validar_seleccion(
-    conocidos: &[&str],
-    marcados: &[&str],
-    roles: &RolesElegidos,
-) -> Option<&'static str> {
-    validar_seleccion_con(conocidos, marcados, roles, &[])
+/// RON-006: dónde viven los investigadores: como mucho siete (el esquema 7-1-2-1) y al menos dos.
+pub const MAX_INVESTIGADORES: usize = 7;
+pub const MIN_INVESTIGADORES: usize = 2;
+
+/// RON-002: los siete investigadores por defecto, en su orden.
+pub const INVESTIGADORES_POR_DEFECTO: [&str; MAX_INVESTIGADORES] = [
+    "chatgpt",
+    "gemini",
+    "claude",
+    "grok",
+    "mistral",
+    "muse",
+    "perplexity",
+];
+
+pub fn error_dos_lugares(id: &str) -> String {
+    format!(
+        "{} está en dos lugares. Un proveedor va en un solo lugar; solo el integrador y el redactor pueden ser el mismo.",
+        crate::dominio::nombre_proveedor(id)
+    )
 }
 
-/// Como `validar_seleccion`, y el integrador y el redactor pueden ser uno de los `solo_panel` aunque no se marquen.
-pub fn validar_seleccion_con(
+fn operadores(roles: &RolesElegidos) -> [&str; 4] {
+    let [v1, v2] = roles.verificadores();
+    [&roles.integrador, v1, v2, &roles.redactor]
+}
+
+/// Los conocidos entre `ids`, en el orden de `ids`, sin repetidos ni operadores, hasta siete.
+fn depurar<'a>(
+    ids: impl Iterator<Item = &'a str>,
     conocidos: &[&str],
-    marcados: &[&str],
     roles: &RolesElegidos,
-    solo_panel: &[&str],
-) -> Option<&'static str> {
-    let validos: Vec<&str> = conocidos
+) -> Vec<String> {
+    let mut v: Vec<String> = Vec::new();
+    for id in ids {
+        if conocidos.contains(&id) && !operadores(roles).contains(&id) && !v.iter().any(|x| x == id)
+        {
+            v.push(id.to_string());
+        }
+    }
+    v.truncate(MAX_INVESTIGADORES);
+    v
+}
+
+/// RON-002: los de defecto que se conocen y no son operadores con estos roles.
+pub fn investigadores_por_defecto(conocidos: &[&str], roles: &RolesElegidos) -> Vec<String> {
+    depurar(INVESTIGADORES_POR_DEFECTO.into_iter(), conocidos, roles)
+}
+
+/// RON-005: "investigadores" en su orden. Un archivo sin esa lista (anterior a PART-044) da los proveedores
+/// marcados, sin los operadores. Con menos de dos, o sin archivo legible, los de defecto.
+pub fn leer_investigadores(
+    contenido: Option<&str>,
+    conocidos: &[&str],
+    roles: &RolesElegidos,
+) -> Vec<String> {
+    let guardados = match contenido.and_then(json::leer) {
+        Some(Valor::Objeto(o)) => match campo(&o, "investigadores") {
+            Some(Valor::Lista(l)) => Some(depurar(
+                l.iter().filter_map(|v| match v {
+                    Valor::Texto(t) => t.como_str(),
+                    _ => None,
+                }),
+                conocidos,
+                roles,
+            )),
+            _ => None,
+        },
+        _ => None,
+    };
+    let v = guardados.unwrap_or_else(|| {
+        let marcados = leer_seleccion(contenido, conocidos).unwrap_or_default();
+        depurar(marcados.iter().map(String::as_str), conocidos, roles)
+    });
+    if v.len() < MIN_INVESTIGADORES {
+        investigadores_por_defecto(conocidos, roles)
+    } else {
+        v
+    }
+}
+
+/// Los que se cargan: los investigadores y los operadores, en el orden de los conocidos.
+pub fn consejo(conocidos: &[&str], investigadores: &[&str], roles: &RolesElegidos) -> Vec<String> {
+    conocidos
         .iter()
-        .copied()
-        .filter(|c| marcados.contains(c))
-        .collect();
+        .filter(|c| investigadores.contains(c) || operadores(roles).contains(c))
+        .map(|c| c.to_string())
+        .collect()
+}
+
+/// RON-006 e INV-RON-002: el error que impide guardar este consejo, o None.
+pub fn validar_consejo(investigadores: &[&str], roles: &RolesElegidos) -> Option<String> {
     let [v1, v2] = roles.verificadores();
     let (i, r) = (roles.integrador.as_str(), roles.redactor.as_str());
-    if validos.is_empty() {
-        Some(ERROR_SELECCION_VACIA)
+    if investigadores.len() < MIN_INVESTIGADORES {
+        Some(ERROR_POCOS_INVESTIGADORES.into())
     } else if v1 == v2 {
-        Some(ERROR_VERIFICADORES_IGUALES)
+        Some(ERROR_VERIFICADORES_IGUALES.into())
     } else if i == v1 || i == v2 {
-        Some(ERROR_ROLES_IGUALES)
-    } else if ![v1, v2].iter().all(|x| validos.contains(x))
-        || !(validos.contains(&i) || solo_panel.contains(&i))
-    {
-        Some(ERROR_ROLES_DESMARCADOS)
+        Some(ERROR_ROLES_IGUALES.into())
     } else if r == v1 || r == v2 {
-        Some(ERROR_REDACTOR_VERIFICADOR)
-    } else if !(validos.contains(&r) || solo_panel.contains(&r)) {
-        Some(ERROR_REDACTOR_DESMARCADO)
+        Some(ERROR_REDACTOR_VERIFICADOR.into())
     } else {
-        None
+        investigadores
+            .iter()
+            .enumerate()
+            .find(|(n, id)| investigadores[..*n].contains(id) || operadores(roles).contains(id))
+            .map(|(_, id)| error_dos_lugares(id))
     }
 }
 
@@ -258,22 +329,27 @@ pub fn validar_seleccion_con(
 /// LF como JSON.stringify(..., null, 2); o el error que impide guardarlo.
 pub fn guardar(
     conocidos: &[&str],
-    marcados: &[&str],
+    investigadores: &[&str],
     roles: &RolesElegidos,
     guardado_en: &str,
-) -> Result<String, &'static str> {
-    guardar_con(conocidos, marcados, roles, guardado_en, &[])
+) -> Result<String, String> {
+    guardar_con(conocidos, investigadores, roles, guardado_en, &[])
 }
 
-/// Como `guardar`, con los `solo_panel` admitidos como integrador o redactor.
+/// Como `guardar`. `_solo_panel` ya no cambia la validación (PART-044); queda por quien la llama.
 pub fn guardar_con(
     conocidos: &[&str],
-    marcados: &[&str],
+    investigadores: &[&str],
     roles: &RolesElegidos,
     guardado_en: &str,
-    solo_panel: &[&str],
-) -> Result<String, &'static str> {
-    if let Some(e) = validar_seleccion_con(conocidos, marcados, roles, solo_panel) {
+    _solo_panel: &[&str],
+) -> Result<String, String> {
+    let elegidos: Vec<&str> = investigadores
+        .iter()
+        .copied()
+        .filter(|id| conocidos.contains(id))
+        .collect();
+    if let Some(e) = validar_consejo(&elegidos, roles) {
         return Err(e);
     }
     let cadena = |s: &str| {
@@ -281,15 +357,18 @@ pub fn guardar_con(
         json::escapar(&Texto::from(s), &mut b);
         String::from_utf8(b).expect("escapar deja UTF-8 si la entrada lo es")
     };
-    let proveedores: Vec<String> = conocidos
-        .iter()
-        .filter(|c| marcados.contains(c))
-        .map(|c| format!("    {}", cadena(c)))
-        .collect();
+    let lista = |ids: &mut dyn Iterator<Item = &str>| {
+        ids.map(|c| format!("    {}", cadena(c)))
+            .collect::<Vec<_>>()
+            .join(",\n")
+    };
+    // "proveedores" sigue en el archivo: es lo que se carga y lo que lee una versión anterior.
+    let proveedores = consejo(conocidos, &elegidos, roles);
     let [v1, v2] = roles.verificadores();
     Ok(format!(
-        "{{\n  \"proveedores\": [\n{}\n  ],\n  \"integrador\": {},\n  \"verificador1\": {},\n  \"verificador2\": {},\n  \"redactor\": {},\n  \"guardadoEn\": {}\n}}",
-        proveedores.join(",\n"),
+        "{{\n  \"proveedores\": [\n{}\n  ],\n  \"investigadores\": [\n{}\n  ],\n  \"integrador\": {},\n  \"verificador1\": {},\n  \"verificador2\": {},\n  \"redactor\": {},\n  \"guardadoEn\": {}\n}}",
+        lista(&mut proveedores.iter().map(String::as_str)),
+        lista(&mut elegidos.iter().copied()),
         cadena(&roles.integrador),
         cadena(v1),
         cadena(v2),
@@ -579,13 +658,18 @@ mod pruebas {
                 &d.verificador2,
                 &d.redactor
             ],
-            ["glm", "qwen", "deepseek", "glm"]
+            ["kimi", "qwen", "deepseek", "glm"]
         );
         assert_eq!(
             strs(&vector("RolesPorDefecto")),
             ["deepseek", "glm", "qwen", "deepseek"]
         );
-        assert_eq!(validar_seleccion(&CONOCIDOS, &CONOCIDOS, &d), None);
+        assert_eq!(validar_consejo(&["chatgpt", "gemini"], &d), None);
+        assert_eq!(leer_roles(Some("{}"), &CONOCIDOS), d);
+        assert_eq!(
+            leer_roles(Some(r#"{"integrador":"claude"}"#), &CONOCIDOS).redactor,
+            "claude"
+        );
     }
 
     #[test]
@@ -635,7 +719,7 @@ mod pruebas {
             ];
             if contenido.is_some_and(|c| CHOQUES.contains(&c)) {
                 assert_eq!(
-                    validar_seleccion(&CONOCIDOS, &CONOCIDOS, &l),
+                    validar_consejo(&["chatgpt", "gemini"], &l),
                     None,
                     "{contenido:?}: {l:?}"
                 );
@@ -646,47 +730,143 @@ mod pruebas {
     }
 
     #[test]
-    fn ronda_la_seleccion_se_valida_y_se_guarda_como_en_typescript() {
-        let v = vector("Guardados");
-        assert_eq!(lista(&v).len(), 12);
-        for caso in lista(&v) {
-            let marcados = strs(de(caso, "marcados"));
-            let roles = roles_de(caso);
-            let error = validar_seleccion(&CONOCIDOS, &marcados, &roles);
-            let esperado = json::leer(str_de(de(caso, "esperado"))).unwrap();
-            let ok = de(&esperado, "ok") == &Valor::Bool(true);
-            assert_eq!(error.is_none(), ok);
-            if !ok {
-                assert_eq!(error, opcion(de(&esperado, "error")));
-            }
-            // T19: lo que se escribe es lo que el arranque lee; una selección inválida no se escribe.
-            match guardar(&CONOCIDOS, &marcados, &roles, "2026-10-10T12:00:00.000Z") {
-                Err(e) => assert_eq!(Some(e), error),
-                Ok(contenido) => {
-                    let esperada: Vec<String> = CONOCIDOS
-                        .iter()
-                        .filter(|c| marcados.contains(c))
-                        .map(|c| c.to_string())
-                        .collect();
-                    assert_eq!(leer_seleccion(Some(&contenido), &CONOCIDOS), Some(esperada));
-                    assert_eq!(leer_roles(Some(&contenido), &CONOCIDOS), roles);
-                }
-            }
+    fn ronda_el_consejo_se_valida_en_orden() {
+        let r = RolesElegidos::new;
+        let ok = ["chatgpt", "gemini"];
+        let casos: [(&[&str], RolesElegidos, Option<String>); 10] = [
+            (&ok, RolesElegidos::por_defecto(), None),
+            (&ok, r("claude", "qwen", "deepseek", "claude"), None),
+            (
+                &[],
+                RolesElegidos::por_defecto(),
+                Some(ERROR_POCOS_INVESTIGADORES.into()),
+            ),
+            (
+                &["chatgpt"],
+                RolesElegidos::por_defecto(),
+                Some(ERROR_POCOS_INVESTIGADORES.into()),
+            ),
+            (
+                &ok,
+                r("kimi", "qwen", "qwen", "glm"),
+                Some(ERROR_VERIFICADORES_IGUALES.into()),
+            ),
+            (
+                &ok,
+                r("qwen", "qwen", "deepseek", "glm"),
+                Some(ERROR_ROLES_IGUALES.into()),
+            ),
+            (
+                &ok,
+                r("kimi", "qwen", "deepseek", "deepseek"),
+                Some(ERROR_REDACTOR_VERIFICADOR.into()),
+            ),
+            (
+                &["chatgpt", "gemini", "chatgpt"],
+                RolesElegidos::por_defecto(),
+                Some(error_dos_lugares("chatgpt")),
+            ),
+            (
+                &["chatgpt", "glm"],
+                RolesElegidos::por_defecto(),
+                Some(error_dos_lugares("glm")),
+            ),
+            (
+                &["kimi", "gemini"],
+                RolesElegidos::por_defecto(),
+                Some(error_dos_lugares("kimi")),
+            ),
+        ];
+        for (investigadores, roles, esperado) in casos {
+            assert_eq!(
+                validar_consejo(investigadores, &roles),
+                esperado,
+                "{investigadores:?} {roles:?}"
+            );
         }
+        assert_eq!(
+            error_dos_lugares("glm"),
+            "GLM está en dos lugares. Un proveedor va en un solo lugar; solo el integrador y el redactor pueden ser el mismo."
+        );
     }
 
     #[test]
-    fn ronda_la_seleccion_se_escribe_con_el_formato_de_typescript() {
-        let roles = RolesElegidos::new("chatgpt", "glm", "qwen", "chatgpt");
+    fn ronda_los_investigadores_por_defecto_son_los_de_ron_002() {
+        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let c: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let d = RolesElegidos::por_defecto();
         assert_eq!(
-            guardar(
-                &CONOCIDOS,
-                &["qwen", "glm", "chatgpt"],
-                &roles,
-                "2026-10-10T12:00:00.000Z"
+            investigadores_por_defecto(&c, &d),
+            INVESTIGADORES_POR_DEFECTO
+        );
+        assert_eq!(
+            leer_investigadores(None, &c, &d),
+            INVESTIGADORES_POR_DEFECTO
+        );
+        assert_eq!(validar_consejo(&INVESTIGADORES_POR_DEFECTO, &d), None);
+    }
+
+    #[test]
+    fn ronda_el_formato_viejo_migra_a_investigadores() {
+        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let c: Vec<&str> = ids.iter().map(String::as_str).collect();
+        let leer = |s: &str| leer_investigadores(Some(s), &c, &leer_roles(Some(s), &c));
+        // Los marcados, en el orden de la lista, sin los cuatro operadores y hasta siete.
+        assert_eq!(
+            leer(
+                r#"{"proveedores":["perplexity","gemini","claude","grok","mistral","glm","kimi","qwen","deepseek","chatgpt"],"integrador":"glm","verificador1":"qwen","verificador2":"deepseek","redactor":"glm"}"#
+            ),
+            [
+                "chatgpt",
+                "gemini",
+                "claude",
+                "grok",
+                "mistral",
+                "kimi",
+                "perplexity"
+            ]
+        );
+        // Quedan menos de dos: los de defecto, sin los operadores guardados.
+        assert_eq!(
+            leer(
+                r#"{"proveedores":["claude","qwen","deepseek","gemini"],"integrador":"claude","verificador1":"qwen","verificador2":"deepseek","redactor":"claude"}"#
+            ),
+            ["chatgpt", "gemini", "grok", "mistral", "muse", "perplexity"]
+        );
+        // El formato nuevo conserva el orden elegido y descarta operadores, repetidos y desconocidos.
+        assert_eq!(
+            leer(
+                r#"{"investigadores":["muse","claude","nadie","claude","kimi","chatgpt"],"integrador":"kimi"}"#
+            ),
+            ["muse", "claude", "chatgpt"]
+        );
+        assert_eq!(leer("no es json"), INVESTIGADORES_POR_DEFECTO);
+    }
+
+    #[test]
+    fn ronda_la_seleccion_se_escribe_con_el_orden_elegido() {
+        let roles = RolesElegidos::new("chatgpt", "glm", "qwen", "chatgpt");
+        let escrito = guardar(
+            &CONOCIDOS,
+            &["kimi", "claude"],
+            &roles,
+            "2026-10-10T12:00:00.000Z",
+        );
+        assert_eq!(
+            escrito.as_deref(),
+            Ok(
+                "{\n  \"proveedores\": [\n    \"chatgpt\",\n    \"claude\",\n    \"glm\",\n    \"kimi\",\n    \"qwen\"\n  ],\n  \"investigadores\": [\n    \"kimi\",\n    \"claude\"\n  ],\n  \"integrador\": \"chatgpt\",\n  \"verificador1\": \"glm\",\n  \"verificador2\": \"qwen\",\n  \"redactor\": \"chatgpt\",\n  \"guardadoEn\": \"2026-10-10T12:00:00.000Z\"\n}"
             )
-            .unwrap(),
-            "{\n  \"proveedores\": [\n    \"chatgpt\",\n    \"glm\",\n    \"qwen\"\n  ],\n  \"integrador\": \"chatgpt\",\n  \"verificador1\": \"glm\",\n  \"verificador2\": \"qwen\",\n  \"redactor\": \"chatgpt\",\n  \"guardadoEn\": \"2026-10-10T12:00:00.000Z\"\n}"
+        );
+        let s = escrito.unwrap_or_default();
+        assert_eq!(leer_roles(Some(&s), &CONOCIDOS), roles);
+        assert_eq!(
+            leer_investigadores(Some(&s), &CONOCIDOS, &roles),
+            ["kimi", "claude"]
+        );
+        assert_eq!(
+            guardar(&CONOCIDOS, &["kimi"], &roles, ""),
+            Err(ERROR_POCOS_INVESTIGADORES.into())
         );
     }
 
@@ -709,7 +889,6 @@ mod pruebas {
                 "claude",
                 "grok",
                 "mistral",
-                "kimi",
                 "perplexity"
             ]
         );
@@ -722,7 +901,7 @@ mod pruebas {
             ("pregunta", vec![]),
             ("investigacion", vec![]),
             ("revision-pares", vec![]),
-            ("integracion", vec!["glm"]),
+            ("integracion", vec!["kimi"]),
             ("verificacion", vec!["qwen", "deepseek"]),
             ("redaccion", vec!["glm"]),
             ("informe", vec!["glm"]),
@@ -743,47 +922,28 @@ mod pruebas {
         assert!(!recordatorio("revision-pares").contains("sin búsqueda web"));
     }
 
-    /// PART-031 (E1 B): un proveedor que es solo panel (Muse) puede ser integrador o redactor, nunca verificador ni
-    /// investigador, y sin él en los roles todo queda como estaba.
+    /// PART-031 (E1 B): un proveedor que es solo panel se lee como integrador o redactor, nunca como verificador.
     #[test]
     fn ronda_un_proveedor_solo_panel_puede_ser_integrador_o_redactor_y_nada_mas() {
         let solo = ["muse"];
-        let marcados = CONOCIDOS;
         let en_roles = RolesElegidos::new("muse", "qwen", "deepseek", "glm");
-        assert_eq!(
-            validar_seleccion_con(&CONOCIDOS, &marcados, &en_roles, &solo),
-            None
-        );
-        assert_eq!(
-            validar_seleccion(&CONOCIDOS, &marcados, &en_roles),
-            Some(ERROR_ROLES_DESMARCADOS)
-        );
-        let redacta = RolesElegidos::new("glm", "qwen", "deepseek", "muse");
-        assert_eq!(
-            validar_seleccion_con(&CONOCIDOS, &marcados, &redacta, &solo),
-            None
-        );
-        let verifica = RolesElegidos::new("glm", "muse", "deepseek", "glm");
-        assert_eq!(
-            validar_seleccion_con(&CONOCIDOS, &marcados, &verifica, &solo),
-            Some(ERROR_ROLES_DESMARCADOS)
-        );
-
+        let investigadores = ["chatgpt", "gemini"];
         let contenido = guardar_con(
             &CONOCIDOS,
-            &marcados,
+            &investigadores,
             &en_roles,
             "2026-11-27T12:00:00.000Z",
             &solo,
         )
-        .unwrap();
+        .unwrap_or_default();
         assert_eq!(
             leer_roles_con(Some(&contenido), &CONOCIDOS, &solo),
             en_roles
         );
+        // "proveedores": los investigadores y los operadores conocidos.
         assert_eq!(
-            leer_seleccion(Some(&contenido), &CONOCIDOS).unwrap().len(),
-            10
+            leer_seleccion(Some(&contenido), &CONOCIDOS).map(|l| l.len()),
+            Some(5)
         );
         // Sin pasar los solo panel, Muse no es un rol conocido y cae al defecto.
         assert_ne!(leer_roles(Some(&contenido), &CONOCIDOS).integrador, "muse");

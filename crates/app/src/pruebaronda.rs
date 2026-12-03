@@ -265,7 +265,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let paso = || ui.get_paso_texto().to_string();
     let resultado = || ui.get_resultado().to_string();
 
-    // El primer arranque, con los diez marcados. Los roles se fijan como los de esta prueba (deepseek integra y
+    // El primer arranque, con los investigadores de POOL. Los roles se fijan como los de esta prueba (deepseek integra y
     // redacta; glm y qwen verifican): el defecto de la app pasó a glm (D38.1) y esta prueba no depende del defecto.
     let idx = |id: &str| {
         i.conocidos
@@ -273,6 +273,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             .position(|c| c == id)
             .map_or(-1, |p| p as i32)
     };
+    i.poner_investigadores(&POOL);
     ui.set_idx_integrador(idx("deepseek"));
     ui.set_idx_verificador1(idx("glm"));
     ui.set_idx_verificador2(idx("qwen"));
@@ -3033,8 +3034,33 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
         ),
     );
 
-    // IFZ-022: una casilla de Ajustes cambia desde el lector, y vuelve.
+    // PART-044 (C6): el logo arriba de la versión, 253 × 64, con su nombre para el lector.
+    ui.invoke_ir("ayuda".into());
+    esperar(700).await;
+    let nodos = vistos(w).await?;
+    let (ancho, alto) = (
+        (253.0 * escala).round() as i32,
+        (64.0 * escala).round() as i32,
+    );
+    let logo = nodos
+        .iter()
+        .find(|v| v.nombre == "ChatCouncil" && (v.ancho - ancho).abs() <= 2);
+    a.anotar(
+        logo.is_some_and(|v| (v.alto - alto).abs() <= 2),
+        "el logo de la Ayuda mide 253 × 64 y se llama «ChatCouncil»",
+        &format!("{:?}", logo.map(|v| (v.tipo, v.ancho, v.alto))),
+    );
+
+    // IFZ-022: una casilla cambia desde el lector, y vuelve. PART-044: Ajustes ya no tiene casillas; la de un
+    // diálogo es la misma casilla, y marcada se pinta con el énfasis sin dejar de responder.
     ui.invoke_ir("ajustes".into());
+    ui.set_dialogo_titulo("Prueba".into());
+    ui.set_dialogo_casilla_texto("Casilla de prueba".into());
+    ui.set_dialogo_casilla(false);
+    ui.set_dialogo_aceptar_texto("Aceptar".into());
+    ui.set_dialogo_cancelar_texto("Cancelar".into());
+    ui.set_capa_cual(slint::SharedString::new());
+    ui.set_capa_abierta(true);
     esperar(500).await;
     let casilla = uia(w, |u| {
         let n = u
@@ -3053,9 +3079,12 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     .await;
     a.anotar(
         matches!(&casilla, Ok((_, Some(x), Some(y), Some(z))) if x != y && x == z),
-        "una casilla de Ajustes cambia desde el lector",
+        "una casilla cambia desde el lector",
         &format!("{casilla:?}"),
     );
+    ui.set_capa_abierta(false);
+    ui.set_dialogo_casilla_texto(slint::SharedString::new());
+    esperar(300).await;
 
     // IFZ-020, 021 e INV-IFZ-005: la jerarquía de la Ronda.
     ui.invoke_ir("ronda".into());

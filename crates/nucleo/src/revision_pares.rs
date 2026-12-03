@@ -8,7 +8,7 @@ use crate::texto::Texto;
 use std::collections::HashMap;
 
 /// Términos que identifican proveedor, modelo o empresa.
-pub const TERMINOS_BLOQUEADOS: [&str; 30] = [
+pub const TERMINOS_BLOQUEADOS: [&str; 32] = [
     "Anthropic",
     "Claude",
     "Sonnet",
@@ -39,6 +39,9 @@ pub const TERMINOS_BLOQUEADOS: [&str; 30] = [
     "Alibaba",
     "Kimi",
     "Moonshot",
+    // PART-044 (C3): Muse entra en la ronda; «Meta» sola no, es una palabra común.
+    "Muse",
+    "Meta AI",
 ];
 
 /// Token uniforme: no insinúa el largo ni la inicial del término tapado.
@@ -62,7 +65,7 @@ pub const CONOCIDOS: [&str; 10] = [
 ];
 
 /// newConversationUrl de los diez en specs.json: la interfaz de cada proveedor.
-const DOMINIOS_PROPIOS: [&str; 10] = [
+const DOMINIOS_PROPIOS: [&str; 11] = [
     "chatgpt.com",
     "chat.z.ai",
     "claude.ai",
@@ -73,6 +76,8 @@ const DOMINIOS_PROPIOS: [&str; 10] = [
     "kimi.ai",
     "chat.deepseek.com",
     "perplexity.ai",
+    // PART-044 (C3): Muse investiga desde esta parte.
+    "muse.ai",
 ];
 
 fn u(s: &str) -> Vec<u16> {
@@ -386,6 +391,7 @@ fn fugas(t: &[u16]) -> Vec<Vec<u16>> {
                 && CONOCIDOS
                     .iter()
                     .any(|id| buscar(&query, &u(id), 0).is_some()))
+            || nombra_a_muse(&query)
         {
             fugas.push(url.to_vec());
         }
@@ -493,6 +499,15 @@ fn sin_prefijo_de_idioma(ruta: &[u16]) -> &[u16] {
         _ => false,
     };
     if es_idioma { &ruta[fin..] } else { ruta }
+}
+
+/// «muse» está dentro de palabras comunes (museum): en la query solo delata como valor entero o como
+/// comienzo de un modelo suyo (muse-spark).
+fn nombra_a_muse(query: &[u16]) -> bool {
+    partir(query, &u("&")).iter().any(|par| {
+        let valor = partir(par, &u("=")).pop().unwrap_or_default();
+        valor == u("muse") || valor == u("muse.ai") || valor.starts_with(&u("muse-"))
+    })
 }
 
 fn query_de(url: &[u16]) -> Vec<u16> {
@@ -1356,7 +1371,10 @@ mod pruebas {
 
     #[test]
     fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
-        assert_eq!(strs(&vector("TerminosBloqueados")), TERMINOS_BLOQUEADOS);
+        // PART-044 (C3): los 30 de la Unity y, al final, los dos de Muse.
+        let mut terminos = strs(&vector("TerminosBloqueados"));
+        terminos.extend(["Muse".into(), "Meta AI".into()]);
+        assert_eq!(terminos, TERMINOS_BLOQUEADOS);
         assert_eq!(str_de(&vector("TokenRedaccion")), TOKEN_REDACCION);
         assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
     }
@@ -1394,6 +1412,35 @@ mod pruebas {
             ]);
             assert_eq!(obtenido, json_de(campo(caso, "esperado")));
         }
+    }
+
+    #[test]
+    fn revision_pares_las_urls_de_muse_delatan_como_las_de_los_demas() {
+        let f = |s: &str| fugas(&u(s)).len();
+        assert_eq!(f("https://muse.ai/thread/abc https://www.muse.ai/"), 2);
+        assert_eq!(
+            f("https://x.org/a?utm_source=muse https://x.org/a?r=muse.ai&b=1"),
+            2
+        );
+        // Un nombre de modelo suyo, como «claude-3» en los demás.
+        assert_eq!(f("https://x.org/a?model=muse-spark"), 1);
+        // «muse» dentro de otra palabra no es el proveedor.
+        assert_eq!(
+            f("https://x.org/a?q=museum+of+amusement https://x.org/muse"),
+            0
+        );
+    }
+
+    #[test]
+    fn revision_pares_muse_y_meta_ai_se_tapan_como_palabra_entera() {
+        let (s, cuenta) = tapar(&u("Muse y META AI; el Museo, museum, la meta y Meta AIs"));
+        assert_eq!(
+            (mostrar(&s), cuenta),
+            (
+                "▮▮▮ y ▮▮▮; el Museo, museum, la meta y Meta AIs".to_string(),
+                2
+            )
+        );
     }
 
     #[test]

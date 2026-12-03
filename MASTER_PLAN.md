@@ -219,10 +219,10 @@
   - Outcome: La app pega aunque el compositor tenga solo la invocación de la skill, los selectores no dependen del idioma de la cuenta, GLM se captura sin mensajes de avance, las fuentes de Gemini y Kimi se leen, y el informe dice qué se pegó a mano
   - Evidence: recorded
 
-- [ ] Part 44: Read `plans/PART44_PLAN.ai.md`
+- [x] Part 44: Read `plans/PART44_PLAN.ai.md`
   - Scenario: SCN-044
   - Outcome: Ajustes elige investigadores y operadores, Muse investiga y Kimi integra por defecto, la app usa #00FFFF como énfasis, las páginas reciben tema oscuro, y la app tiene su ícono y su logo en Windows
-  - Evidence: pending
+  - Evidence: recorded
 
 - [ ] Part 45: Read `plans/PART45_PLAN.ai.md`
   - Scenario: SCN-045

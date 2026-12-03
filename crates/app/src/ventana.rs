@@ -16,7 +16,7 @@ slint::slint! {
         height: 600px;
     }
 
-    export struct Marca { id: string, nombre: string, marcado: bool }
+    export struct Plaza { indice: int }
     export struct Cuenta { id: string, nombre: string, estado: string }
     export struct Fila { id: string, nombre: string, estado: string, icono: string, rol: bool, visible: bool, actual: bool }
     export struct Anterior { id: string, pregunta: string, detalle: string, carpeta: string }
@@ -38,6 +38,12 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
     global Tono {
         out property <color> problema: Palette.color-scheme == ColorScheme.dark ? #FF99A4 : #C42B1C;
         out property <brush> trazo: Palette.foreground.transparentize(50%);
+    }
+
+    // PART-044 (C4): el énfasis de la app. El texto encima da 16,7:1 (WCAG 1.4.3).
+    global Enfasis {
+        out property <color> fondo: #00FFFF;
+        out property <color> texto: #000000;
     }
 
     // El foco visible de todos los controles: un borde de 2 px en #3A79E0 (WCAG 2.4.7).
@@ -81,6 +87,13 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
             accessible-expanded: root.expandido;
             clicked => { if (!root.inerte) { root.clicked(); } }
         }
+        // PART-044 (C4): Slint tiñe su énfasis con el color de Windows y Palette no deja fijarlo: el primario se
+        // pinta encima, sin eventos ni nombre propio; el botón de abajo sigue siendo el que se pulsa y se lee.
+        if root.primario && root.habilitado : Rectangle {
+            border-radius: 4px;
+            background: b.pressed ? Enfasis.fondo.with-alpha(0.8) : Enfasis.fondo;
+            Text { text: root.text; color: Enfasis.texto; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
+        }
         Anillo { foco: b.has-focus; }
     }
 
@@ -103,6 +116,20 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
             enabled: !root.inerte && !root.fija;
             checked <=> root.checked;
             toggled => { root.cambio(self.checked); }
+        }
+        // PART-044 (C4): la casilla marcada, con el énfasis de la app, sobre la caja de 18 px de CheckBox.
+        if root.checked && !root.inerte && !root.fija : Rectangle {
+            x: 0px;
+            y: (parent.height - self.height) / 2;
+            width: 18px;
+            height: 18px;
+            border-radius: 2px;
+            background: Enfasis.fondo;
+            Path {
+                width: 100%; height: 100%; viewbox-width: 18; viewbox-height: 18;
+                stroke: Enfasis.texto; stroke-width: 2px;
+                commands: "M 4 9 L 7.5 12.5 L 14 5.5";
+            }
         }
         Anillo { foco: c.has-focus; }
     }
@@ -261,6 +288,8 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                         single-line: false;
                         wrap: word-wrap;
                         color: Palette.foreground;
+                        selection-background-color: Enfasis.fondo;
+                        selection-foreground-color: Enfasis.texto;
                         read-only: Modal.abierto;
                         accessible-label: "Tu pregunta";
                         // El cursor no se va de la vista al escribir (como TextEdit).
@@ -306,7 +335,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         // El origen («clic», «Enter», «Espacio», «lector») solo lo usa el diagnóstico (PART-040).
         callback activar(string);
         min-height: 48px;
-        background: fila.actual ? Palette.selection-background.transparentize(70%) : transparent;
+        background: fila.actual ? Enfasis.fondo.transparentize(70%) : transparent;
         border-radius: 6px;
         // IFZ-020 y 021: la fila es un botón para el lector, con el proveedor y el estado unidos con «, ».
         accessible-role: button;
@@ -344,6 +373,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
 
     export component Ventana inherits Window {
         title: "ChatCouncil";
+        icon: @image-url("../../../marca/windows/chatcouncil-256.png");
         // main.rs abrir_maximizada usa este tamaño: si cambia, cambia allá también.
         preferred-width: 1280px;
         preferred-height: 800px;
@@ -475,7 +505,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         in property <string> bienvenida;
         in property <int> paso-guia;
         in property <string> texto-paso-guia;
-        in property <[Marca]> marcas;
+        in property <[Plaza]> plazas;
+        property <int> foco-formulario;
+        in property <[string]> nombres-investigador;
         in property <[string]> nombres;
         // Integrador y redactor: los mismos y, al final, los que son solo panel (Muse).
         in property <[string]> nombres-rol;
@@ -578,7 +610,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
             if (region == "lista") { lista.focus(); return true; }
             if (region == "cabecera") { mas-panel.focus(); return true; }
             if (region == "abajo") { paso-angosta.focus(); return true; }
-            if (region == "formulario") { integrador.focus(); return true; }
+            if (region == "formulario") { root.foco-formulario += 1; return true; }
             if (region == "barra") { volver.focus(); return true; }
             return false;
         }
@@ -835,11 +867,19 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                     height: root.paso-guia != 2 ? self.preferred-height : 0px;
                                     spacing: 8px;
                                     TituloBloque { text: "Tu consejo"; }
-                                    Parrafo { text: "Marca los proveedores que se cargan al abrir la app."; }
-                                    for m in root.marcas : Marcar { text: m.nombre; checked <=> m.marcado; }
-                                    Text { text: "Roles"; font-weight: 600; color: Palette.foreground; }
-                                    Secundario { text: "Los proveedores con un rol son los operadores; los que no tienen rol son los investigadores."; }
-                                    integrador := Elegir { etiqueta: root.etiquetas-rol[0]; opciones: root.nombres-rol; indice <=> root.idx-integrador; }
+                                    Text { text: "Investigadores"; font-weight: 600; color: Palette.foreground; }
+                                    Secundario { text: "Responden la pregunta y después revisan a ciegas las respuestas de los otros. Elige al menos dos; en los demás, deja «Ninguno»."; }
+                                    for p[n] in root.plazas : Elegir {
+                                        etiqueta: "Investigador " + (n + 1);
+                                        opciones: root.nombres-investigador;
+                                        indice <=> p.indice;
+                                        // F4: el formulario empieza en el investigador 1.
+                                        property <int> pedido: n == 0 ? root.foco-formulario : 0;
+                                        changed pedido => { if (self.pedido > 0) { self.focus(); } }
+                                    }
+                                    Text { text: "Operadores"; font-weight: 600; color: Palette.foreground; }
+                                    Secundario { text: "Integran, verifican y redactan. Los cuatro son obligatorios, y un proveedor que investiga no puede ser operador."; }
+                                    Elegir { etiqueta: root.etiquetas-rol[0]; opciones: root.nombres-rol; indice <=> root.idx-integrador; }
                                     Elegir { etiqueta: root.etiquetas-rol[1]; opciones: root.nombres; indice <=> root.idx-verificador1; }
                                     Elegir { etiqueta: root.etiquetas-rol[2]; opciones: root.nombres; indice <=> root.idx-verificador2; }
                                     Elegir { etiqueta: root.etiquetas-rol[3]; opciones: root.nombres-rol; indice <=> root.idx-redactor; }
@@ -848,6 +888,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                     Parrafo {
                                         text: root.mensaje;
                                         color: root.mensaje-problema ? Tono.problema : Palette.foreground;
+                                        accessible-role: text;
+                                        accessible-label: self.text;
+                                        accessible-live-region: polite;
                                     }
                                 }
 
@@ -892,6 +935,8 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                     Rectangle {
                                         min-height: 48px;
                                         ruta := LineEdit { changed has-focus => { if (self.has-focus && Modal.abierto) { Modal.escapes += 1; } } width: parent.width; height: parent.height; text: root.ruta-datos; read-only: true; accessible-label: "Carpeta de datos"; }
+                                        // PART-044 (C4): la línea de foco de LineEdit, con el énfasis de la app.
+                                        if ruta.has-focus : Rectangle { y: parent.height - 2px; height: 2px; background: Enfasis.fondo; }
                                         Anillo { foco: ruta.has-focus; }
                                     }
                                     HorizontalLayout {
@@ -967,6 +1012,17 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                 Parrafo { text: "Funcionan también con el foco dentro de la página de un proveedor: la tecla vuelve a la app."; }
                                 Secundario { text: "Ninguno usa Enter ni Ctrl+Enter, que en las páginas envían."; }
                                 TituloBloque { text: "Acerca de ChatCouncil"; }
+                                // PART-044 (C6): el logo de la marca, según el tema.
+                                HorizontalLayout {
+                                    alignment: start;
+                                    Image {
+                                        source: Palette.color-scheme == ColorScheme.dark ? @image-url("../../../marca/chatcouncil-logo-oscuro.svg") : @image-url("../../../marca/chatcouncil-logo-claro.svg");
+                                        width: 253px;
+                                        height: 64px;
+                                        accessible-role: image;
+                                        accessible-label: "ChatCouncil";
+                                    }
+                                }
                                 Parrafo { text: root.version; }
                                 Parrafo { text: "Al abrirse, la app busca una versión nueva y te la ofrece arriba. También puedes buscarla ahora con este botón."; }
                                 HorizontalLayout { alignment: start; Boton { text: "Buscar actualizaciones"; clicked => { root.buscar-actualizaciones(); } } }
@@ -1105,6 +1161,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                 wrap: word-wrap;
                                 accessible-label: root.dialogo-titulo;
                             }
+                            if dialogo-campo-edit.has-focus : Rectangle { y: parent.height - 2px; height: 2px; background: Enfasis.fondo; }
                             Anillo { foco: dialogo-campo-edit.has-focus; }
                         }
                         if root.dialogo-casilla-texto != "" : Marcar { text: root.dialogo-casilla-texto; en-modal: true; checked <=> root.dialogo-casilla; }

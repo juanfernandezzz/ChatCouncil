@@ -282,10 +282,38 @@ mod pruebas {
     }
 
     #[test]
+    fn glm_lee_solo_la_respuesta_final_sin_los_mensajes_de_avance() {
+        use crate::json::Valor;
+        let glm = crate::json::leer(&spec_de(SPECS_JSON, "glm").expect("glm está en las specs"))
+            .expect("la spec de glm es JSON");
+        let Valor::Objeto(o) = &glm else {
+            panic!("glm no es objeto")
+        };
+        let mensaje = o
+            .iter()
+            .find(|(n, _)| n.como_str() == Some("assistantMessage"))
+            .map(|(_, x)| x.clone())
+            .expect("assistantMessage");
+        let Valor::Objeto(m) = &mensaje else {
+            panic!("assistantMessage no es objeto")
+        };
+        let selector = m
+            .iter()
+            .find(|(n, _)| n.como_str() == Some("selector"))
+            .and_then(|(_, x)| match x {
+                Valor::Texto(t) => t.como_str().map(str::to_string),
+                _ => None,
+            })
+            .expect("assistantMessage.selector es texto");
+        // Cada mensaje de avance y la respuesta final son un hijo .chat-markdown: se toma el último, no todo .markdown-prose.
+        assert_eq!(selector, ".chat-assistant .markdown-prose > .chat-markdown");
+    }
+
+    #[test]
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "f1e7ffada62fb2b1cc69b9cfdf528399890061e3a8dbded1a0885558c84d12df"
+            "47d594657b0363146dafbdf0f4d7fc7e13dba6e85cb8333b89a31f64072e1ea0"
         );
     }
 

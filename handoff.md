@@ -10,6 +10,7 @@
 - SIN VER: la línea en un informe de una ronda real con un verificador que escriba el sexto campo.
 
 ## Sigue abierto de PART-044
+- publicar del merge 521d39b FALLÓ (run 47093896002): pruebaronda 125/127 en el CI, y no salió Release para esa versión (0.2.48); ci del mismo merge, en verde. Fallaron «Mayús+F10 y la tecla de menú abren el menú de edición del campo» (clic en el campo false) y «enviar a todos: lector, Esc es «No» y el foco vuelve al botón» (foco después vacío). Las dos son de foco; la causa no se investigó. No se relanzó ni se tocó el gate. Comprobación: gh run view 47093896002 --log-failed.
 - Muse: sin medir la forma de la URL de una conversación y de un enlace compartido (pide login), ni el compositor en vivo, ni si Enviar se deshabilita vacío. muse.ai (host) y la query con muse, muse.ai o muse-* sí cuentan como fuga.
 - En tema claro #00FFFF contra el fondo da 1,25:1 (WCAG 1.4.11 pide 3:1) y la fila actual casi no se ve. Siguen con el acento de Windows la selección en LineEdit/TextEdit estándar y la barra del desplegable.
 - La migración de seleccion-proveedores.json puede dejar fuera un octavo investigador, y la ronda CC-2 pausada en etapa 3 podría fallar con «el sello ya persistido ... no coincide». validar_consejo acepta un operador vacío si specs.json no trajera el de por defecto.

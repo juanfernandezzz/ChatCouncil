@@ -928,3 +928,10 @@ PART-045 (D1-D5). D1/D2: textos viejos leidos exactos; literales tomados del lot
 
 Artifacts:
 - cargo test --workspace; ChatCouncil.exe -pruebaronda 127/127
+
+### PART-045
+
+PART-045, correccion de evidencia: la linea anterior citaba ponytail-review antes de que la revision completa corriera (solo habia leido un recorte del diff). La revision completa corrio despues, sobre main..HEAD (informe en el scratchpad, rev045.md): hallo dos fallos reales del parser, corregidos con rojo y verde: 200000 barras finales desbordaban la pila (STATUS_STACK_OVERFLOW) y una cita con comillas y barra se cortaba. Revision del delta (rust-reviewer, 90415bc..e0f6b57), tambien antes de esta linea: un caso mas de cita cortada, corregido con rojo y verde; tres casos que dejan texto de mas sin perder nada, anotados en handoff. Gates en el codigo final: fmt, clippy -D warnings y cargo test --workspace en verde (nucleo 255). pruebaronda local no se repitio despues de estos cambios del parser: la corre ci.yml.
+
+Artifacts:
+- cargo test --workspace; cargo clippy --workspace --all-targets -- -D warnings

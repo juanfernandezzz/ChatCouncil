@@ -731,9 +731,9 @@ fn ultimo_campo(resto: &U) -> (Texto, Option<Vec<String>>) {
     }
     match respuestas_sostenidas(cola) {
         Some(s) => (sin_comillas(cita), Some(s)),
-        // Con la cita ya cerrada, lo que sigue es el campo mal escrito; si termina en comilla, la barra
+        // Con la cita ya cerrada, lo que sigue es el campo mal escrito; si trae comillas, la barra
         // estaba dentro de la cita.
-        None if cerrada && cola.last() != Some(&COMILLA) => (sin_comillas(cita), None),
+        None if cerrada && !cola.contains(&COMILLA) => (sin_comillas(cita), None),
         None => entera(),
     }
 }
@@ -2307,13 +2307,14 @@ cuerpo")
     /// Revisión: una barra seguida del final de la cita es parte de ella, aunque haya comillas adentro.
     #[test]
     fn parseos_la_verificacion_no_corta_una_cita_con_comillas_y_barra_adentro() {
-        let cita = "\"según \"Ley 5\" | art. 3\"";
-        let r = parsear_verificacion(
-            &t(&format!("CONFIRMA|OFICIAL|H1|https://a.org|{cita}")),
-            &["H1"],
-        );
-        let c = &r.correspondencias[0];
-        assert_eq!((c.texto.clone(), c.sostiene.clone()), (t(cita), None));
+        for cita in ["\"según \"Ley 5\" | art. 3\"", "\"dice \"x\" | y\"."] {
+            let r = parsear_verificacion(
+                &t(&format!("CONFIRMA|OFICIAL|H1|https://a.org|{cita}")),
+                &["H1"],
+            );
+            let c = &r.correspondencias[0];
+            assert_eq!((c.texto.clone(), c.sostiene.clone()), (t(cita), None));
+        }
     }
 
     /// Las líneas de cinco campos se leen como antes, también con una barra dentro de la cita.

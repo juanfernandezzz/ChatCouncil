@@ -7,6 +7,7 @@
 - Sexto campo opcional en CONFIRMA y CONTRADICE (P# o NINGUNA). El parser mira la forma; el informe descarta el valor entero si alguna P# no está en «Condiciones de la ronda» (la lista de P# válidas no llega al parser sin tocar puerta.rs).
 - Informe: « · la fuente sostiene a P1,P3» o « · la fuente no sostiene a ninguna», al final de la primera línea del ítem. El archivo del redactor ya lleva la salida cruda del verificador (anonimizar_verificaciones), con el sexto campo: no se cambió.
 - La prueba contra Prompts.json del verificador quedó ignorada («R62, PART-045»). Una línea de cinco campos sin comillas que termine en «| P1» se lee como sexto campo.
+- Casos raros que dejan texto de más en la cita sin perder nada (revisión del delta): un valor inválido con barra de cierre, un valor entre comillas y una cita sin comillas envolventes con una comilla suelta.
 - SIN VER: la línea en un informe de una ronda real con un verificador que escriba el sexto campo.
 
 ## Sigue abierto de PART-044

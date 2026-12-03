@@ -114,17 +114,22 @@ fn armar(fuente: &'static str, pares: &[(&str, &Texto)]) -> Texto {
     Texto::desde_utf16(&revision_pares::sustituir(&plantilla, &pares))
 }
 
+/// Las respuestas que comparten el hallazgo: «P1,P3», o «—» si no hay.
+fn respuestas_de(h: &HallazgoParaIntegrador) -> Texto {
+    if h.etiquetas.is_empty() {
+        "—".into()
+    } else {
+        unir(&h.etiquetas, ",")
+    }
+}
+
 /// Lo que recibe el integrador como {{HALLAZGOS}}: H##|CATEGORIA|EJE|P#,P#|ESTADO|DESCRIPCION|O##.
 pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
-    let (vacio, guion) = (Texto::default(), Texto::from("—"));
+    let vacio = Texto::default();
     let filas: Vec<Texto> = hallazgos
         .iter()
         .map(|h| {
-            let etiquetas = if h.etiquetas.is_empty() {
-                guion.clone()
-            } else {
-                unir(&h.etiquetas, ",")
-            };
+            let etiquetas = respuestas_de(h);
             let (id, investigador) = (
                 Texto::from(h.id.as_str()),
                 Texto::from(h.investigador.as_str()),
@@ -157,7 +162,8 @@ pub fn armar_archivo_integrador(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
     tabla_de(hallazgos)
 }
 
-/// VER-001: el rescate tal cual y solo los hallazgos que cita, en su orden: H##|CATEGORIA|EJE|DESCRIPCION.
+/// VER-001: el rescate tal cual y solo los hallazgos que cita, en su orden:
+/// H##|CATEGORIA|EJE|P#,P#|DESCRIPCION.
 pub fn armar_prompt_verificador(
     pregunta: &Texto,
     rescate: &Texto,
@@ -169,7 +175,10 @@ pub fn armar_prompt_verificador(
         .map(|h| {
             let id = Texto::from(h.id.as_str());
             let eje = h.eje.as_ref().unwrap_or(&vacio);
-            unir([&id, &h.categoria, eje, &h.descripcion], "|")
+            unir(
+                [&id, &h.categoria, eje, &respuestas_de(h), &h.descripcion],
+                "|",
+            )
         })
         .collect();
     armar(
@@ -720,25 +729,53 @@ mod pruebas {
     /// INT-003, VER-001, RED-004 e INV-VER-001: los tres prompts de rol, carácter por carácter.
     #[test]
     fn prompts_los_de_los_roles_son_los_mismos_que_en_la_unity() {
-        let hallazgos = hallazgos_integrador();
-        let para_verificador: Vec<&HallazgoParaIntegrador> = hallazgos.iter().collect();
-        let rescate = texto_de(&vector("Rescate")).clone();
         for caso in lista(&vector("Prompts")) {
             let pregunta = texto_de(campo(caso, "pregunta"));
             // PART-022 (B4, B1 a B3): el integrador y el redactor se apartan de la Unity a propósito:
-            // llevan la pregunta; el verificador sigue igual que la Unity.
+            // llevan la pregunta.
             for (rol, p) in [
                 ("integrador", armar_prompt_integrador(pregunta)),
                 ("redactor", armar_prompt_redactor(pregunta)),
             ] {
                 assert!(contiene(&p, pregunta), "{rol}: {pregunta:?}");
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "R62, PART-045"]
+    fn prompts_el_del_verificador_es_el_mismo_que_en_la_unity() {
+        let hallazgos = hallazgos_integrador();
+        let para_verificador: Vec<&HallazgoParaIntegrador> = hallazgos.iter().collect();
+        let rescate = texto_de(&vector("Rescate")).clone();
+        for caso in lista(&vector("Prompts")) {
+            let pregunta = texto_de(campo(caso, "pregunta"));
             assert_eq!(
                 armar_prompt_verificador(pregunta, &rescate, &para_verificador),
                 *texto_de(campo(caso, "verificador")),
                 "verificador: {pregunta:?}"
             );
         }
+    }
+
+    /// PART-045 (D1): cada línea del verificador lleva las respuestas que comparten el hallazgo.
+    #[test]
+    fn prompts_el_verificador_recibe_las_respuestas_de_cada_hallazgo() {
+        let h = |id: &str, etiquetas: &[&str]| HallazgoParaIntegrador {
+            id: id.into(),
+            categoria: "DIVERGENCIA".into(),
+            eje: Some("HECHOS".into()),
+            etiquetas: etiquetas.iter().map(|e| Texto::from(*e)).collect(),
+            estado: "NO_REVISADO".into(),
+            descripcion: "texto".into(),
+            investigador: "I1".into(),
+        };
+        let (a, b) = (h("H12", &["P1", "P3"]), h("H13", &[]));
+        let p = armar_prompt_verificador(&t("p"), &t("r"), &[&a, &b]);
+        assert!(contiene(
+            &p,
+            &t("\nH12|DIVERGENCIA|HECHOS|P1,P3|texto\nH13|DIVERGENCIA|HECHOS|—|texto\n")
+        ));
     }
 
     /// Caso de falla del plan: la pregunta y el rescate traen {{PREGUNTA}}, {{HALLAZGOS}} y

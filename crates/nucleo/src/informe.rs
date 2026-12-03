@@ -87,6 +87,8 @@ pub struct ItemVerificacion {
     pub url: Option<Texto>,
     pub comprobacion: String,
     pub texto: Texto,
+    /// PART-045: las P# que la fuente sostiene según el verificador; vacío es NINGUNA.
+    pub sostiene: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -436,7 +438,11 @@ fn tipos_legibles(tipos: &[String], no_reconocidos: &[Texto], sin_fuente: &str) 
 }
 
 /// nombre None = un solo verificador: los encabezados de siempre (D62).
-fn secciones_verificacion(v: &VerificacionParaInforme, nombre: Option<&str>) -> Vec<Texto> {
+fn secciones_verificacion(
+    v: &VerificacionParaInforme,
+    nombre: Option<&str>,
+    codigos: &[&str],
+) -> Vec<Texto> {
     let items: Vec<Texto> = v
         .items
         .iter()
@@ -465,6 +471,13 @@ fn secciones_verificacion(v: &VerificacionParaInforme, nombre: Option<&str>) -> 
                 .t(&i.hallazgo_id)
                 .s("] ")
                 .t(&descripcion);
+            match &i.sostiene {
+                Some(s) if s.is_empty() => l = l.s(" · la fuente no sostiene a ninguna"),
+                Some(s) if s.iter().all(|p| codigos.contains(&p.as_str())) => {
+                    l = l.s(&format!(" · la fuente sostiene a {}", s.join(",")));
+                }
+                _ => {}
+            }
             l = match &i.url {
                 None => l.s("\nFuente: sin fuente — ").t(&i.texto),
                 Some(u) => l.s("\nFuente: ").t(u).s(" — ").s(&i.comprobacion),
@@ -676,7 +689,13 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     let dos = input.verificaciones.len() > 1;
     for v in input.verificaciones.iter().filter(|_| p.verificaciones) {
         let nombre = dos.then(|| nombre_proveedor(&v.verificador_id));
-        partes.extend(secciones_verificacion(v, nombre.as_deref()));
+        // PART-045: las P# válidas son las de la tabla «Condiciones de la ronda».
+        let codigos: Vec<&str> = input
+            .condiciones
+            .iter()
+            .filter_map(|c| c.codigo_estable.as_deref())
+            .collect();
+        partes.extend(secciones_verificacion(v, nombre.as_deref(), &codigos));
     }
     partes.extend([
         T::de("**Pregunta:** ").t(&input.pregunta).0,
@@ -903,6 +922,7 @@ pub fn verificacion_para_informe(
                     Some(Some(c)) => format!("responde {c}"),
                 },
                 texto: v.texto.clone(),
+                sostiene: v.sostiene.clone(),
             })
             .collect(),
         puntos_ciegos: p
@@ -1101,6 +1121,7 @@ pub(crate) mod pruebas {
                     url: opc(i, "url").map(tx),
                     comprobacion: st(campo(i, "comprobacion")),
                     texto: tx(campo(i, "texto")),
+                    sostiene: None,
                 })
                 .collect(),
             puntos_ciegos: lista(campo(v, "puntosCiegos"))
@@ -1287,6 +1308,65 @@ pub(crate) mod pruebas {
         }
         assert!(!armar_caso(1).contains("referencio todos los hallazgos"));
         assert!(!armar_caso(4).contains("|---|"));
+    }
+
+    // PART-045 (D4): lo que la fuente sostiene va al final de la primera línea del ítem; un P# que no
+    // es de la ronda deja el ítem como estaba.
+    #[test]
+    fn informe_dice_que_respuesta_sostiene_la_fuente() {
+        let mut e = casos()
+            .iter()
+            .map(|c| de_entrada(&c.0))
+            .find(|e| e.verificaciones.iter().any(|v| !v.items.is_empty()))
+            .expect("un caso con verificación");
+        let codigos = ["P1".to_string(), "P2".to_string()];
+        e.condiciones = codigos
+            .iter()
+            .map(|c| CondicionProveedor {
+                proveedor_id: c.clone(),
+                etiqueta_modelo: None,
+                caracteres_respuesta: 1,
+                fuentes_citadas: 0,
+                codigo_estable: Some(c.clone()),
+            })
+            .collect();
+        let v = e
+            .verificaciones
+            .iter_mut()
+            .find(|v| !v.items.is_empty())
+            .unwrap();
+        let base = v.items[0].clone();
+        let item = |id: &str, sostiene: Option<Vec<String>>| ItemVerificacion {
+            descripcion: Some(id.into()),
+            sostiene,
+            ..base.clone()
+        };
+        v.items = vec![
+            item("uno", Some(vec![codigos[0].clone()])),
+            item("dos", Some(codigos[..2].to_vec())),
+            item("tres", Some(vec![])),
+            item("cuatro", Some(vec![codigos[0].clone(), "P99".into()])),
+            item("cinco", None),
+        ];
+        let texto = armar(&e).para_mostrar().into_owned();
+        let fin = |id: &str| {
+            let linea = texto
+                .split('\n')
+                .find(|l| l.contains(&format!("] {id}")))
+                .unwrap_or_else(|| panic!("{id}"));
+            linea.split_once(&format!("] {id}")).unwrap().1.to_string()
+        };
+        assert_eq!(
+            fin("uno"),
+            format!(" · la fuente sostiene a {}", codigos[0])
+        );
+        assert_eq!(
+            fin("dos"),
+            format!(" · la fuente sostiene a {},{}", codigos[0], codigos[1])
+        );
+        assert_eq!(fin("tres"), " · la fuente no sostiene a ninguna");
+        assert_eq!(fin("cuatro"), "");
+        assert_eq!(fin("cinco"), "");
     }
 
     // PART-032 (D52.3, A6): con «Lo que se pegó» no queda la línea de integridad de entrega.

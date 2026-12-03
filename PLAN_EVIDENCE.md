@@ -921,3 +921,17 @@ PART-044 (C1-C8). C1/C2: Ajustes con Investigadores y Operadores, validacion, mi
 
 Artifacts:
 - cargo test --workspace; autoprueba 68/68; pruebainterfaz 20+10+24; pasada en release con teclas reales
+
+### PART-045
+
+PART-045 (D1-D5). D1/D2: textos viejos leidos exactos; literales tomados del lote por script (cada bloque nuevo aparece 1 vez, los 3 viejos 0); lineas H12|DIVERGENCIA|HECHOS|P1,P3|texto y con raya sin etiquetas, rojo y verde; sha del prompt rojo con el viejo y verde con ede23af3; la comparacion del verificador contra Prompts.json separada e ignorada con R62, PART-045. D3: sexto campo rojo y verde (P4; P1,P4; NINGUNA; invalidos; barra final; comilla suelta); la prueba de cinco campos es de regresion (verde antes y despues), con barra dentro de la cita. D4: linea en el informe rojo y verde; P# que no es de la ronda deja el item sin linea; el archivo del redactor ya lleva la salida cruda, no se cambio. Decision: la validez de las P# se comprueba en informe.rs contra Condiciones de la ronda, porque pasarla al parser pedia tocar puerta.rs fuera de F (solo se toco un literal en una prueba de puerta.rs). Revision (corridas antes de escribir esta linea): rust-reviewer sobre main..HEAD (aprueba; MEDIUM comilla suelta y LOW barra final, corregidos; LOW linea de cinco campos sin comillas terminada en P1, reportado) y ponytail-review (enviar). Gates en el codigo final: fmt, clippy -D warnings en verde y cargo test de nucleo 253 verdes; workspace completo y pruebaronda 127/127 antes de la correccion del parser. NO visto: la linea en un informe de una ronda real.
+
+Artifacts:
+- cargo test --workspace; ChatCouncil.exe -pruebaronda 127/127
+
+### PART-045
+
+PART-045, correccion de evidencia: la linea anterior citaba ponytail-review antes de que la revision completa corriera (solo habia leido un recorte del diff). La revision completa corrio despues, sobre main..HEAD (informe en el scratchpad, rev045.md): hallo dos fallos reales del parser, corregidos con rojo y verde: 200000 barras finales desbordaban la pila (STATUS_STACK_OVERFLOW) y una cita con comillas y barra se cortaba. Revision del delta (rust-reviewer, 90415bc..e0f6b57), tambien antes de esta linea: un caso mas de cita cortada, corregido con rojo y verde; tres casos que dejan texto de mas sin perder nada, anotados en handoff. Gates en el codigo final: fmt, clippy -D warnings y cargo test --workspace en verde (nucleo 255). pruebaronda local no se repitio despues de estos cambios del parser: la corre ci.yml.
+
+Artifacts:
+- cargo test --workspace; cargo clippy --workspace --all-targets -- -D warnings

@@ -391,7 +391,7 @@ mod pruebas {
             ),
             (
                 PROMPT_VERIFICADOR,
-                "26a1c401dd798c7d458abbb4ab4edfe6264f63c9fc7ede118011ad61e2f87b26",
+                "ede23af3af00f0caeb64853e5714d1341202d615e349b1c91dfc4351728e7930",
             ),
             (
                 PROMPT_REDACTOR,

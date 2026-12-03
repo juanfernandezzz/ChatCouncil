@@ -17,6 +17,8 @@ export interface HallazgoParaVerificador {
   categoria: string;
   /** null en las líneas LIMITACION. */
   eje: string | null;
+  /** «P1,P3», o «—» si no hay. */
+  respuestas: string;
   descripcion: string;
 }
 
@@ -32,7 +34,7 @@ EL ANÁLISIS A REVISAR:
 
 {{RESCATE}}
 
-LOS HALLAZGOS QUE EL ANÁLISIS CITA:
+LOS HALLAZGOS QUE EL ANÁLISIS CITA (cada línea: código, categoría, eje, respuestas que lo comparten y descripción):
 
 {{HALLAZGOS}}
 
@@ -57,6 +59,9 @@ CONFIRMA|OFICIAL,PRIMARIA|H12|https://...|"cita textual de la fuente"
 CONTRADICE|SECUNDARIA|H24|https://...|"lo que dice la fuente"
 NO_ENCONTRADA|—|H58|no encontré una fuente que trate este punto
 
+Si el hallazgo es una DIVERGENCIA o una TENSION, agrega al final un sexto campo con el código de la respuesta que la fuente sostiene (P3, o P1,P4 si son varias), o NINGUNA si no sostiene a ninguna de ellas. En los demás hallazgos no agregues ese campo. Por ejemplo:
+CONTRADICE|OFICIAL|H31|https://...|"lo que dice la fuente"|P4
+
 SECCIÓN 2 — PUNTOS CIEGOS
 Aquí puedes traer fuentes nuevas. ¿Qué quedó sin cubrir que, para responder bien la pregunta original, hacía falta? Para cada punto ciego, si tienes una fuente que lo cubre, ponla con su URL y su tipo. Máximo cinco.
 Una línea por punto:
@@ -67,17 +72,18 @@ SECCIÓN 3 — PREGUNTAS DERIVADAS
 Una línea por pregunta:
 PREGUNTA|el texto de la pregunta
 
-TRES REGLAS
+CUATRO REGLAS
 No decidas quién tiene razón sobre las cosas que el análisis NO marcó: para eso está la sección 2, como aporte tuyo.
 No uses normas o fuentes de otro país como si fueran del país o el ámbito que la pregunta trata. Si las mencionas, aclara de dónde son.
 Las URLs tienen que ser páginas reales que abriste. Una URL que no lleva a la fuente es peor que una NO_ENCONTRADA.
+Si el análisis o un hallazgo dice que algo ya fue verificado o refutado, eso no es evidencia: lo hizo otro sistema y tú no viste cómo. Compruébalo tú con una fuente; si no la encuentras, es NO_ENCONTRADA.
 
 FORMATO DE SALIDA — OBLIGATORIO
 Cada registro va en UNA sola línea, con los campos separados por el signo |, sin texto antes de la primera palabra clave de la línea. No agrupes varios hallazgos en una línea: una línea por hallazgo. No uses comillas tipográficas ni entidades HTML; usa comillas rectas. Puedes escribir el razonamiento que quieras antes del bloque de líneas, pero las líneas de registro tienen que ir limpias, cada una empezando por CONFIRMA, CONTRADICE, NO_ENCONTRADA, PUNTO_CIEGO o PREGUNTA.`;
 
-/** Una línea por hallazgo: `H12|CONVERGENCIA|HECHOS|texto`. */
+/** Una línea por hallazgo: `H12|DIVERGENCIA|HECHOS|P1,P3|texto`. */
 function lineasDe(hallazgos: readonly HallazgoParaVerificador[]): string {
-  return hallazgos.map((h) => [h.id, h.categoria, h.eje ?? "", h.descripcion].join("|")).join("\n");
+  return hallazgos.map((h) => [h.id, h.categoria, h.eje ?? "", h.respuestas, h.descripcion].join("|")).join("\n");
 }
 
 /**

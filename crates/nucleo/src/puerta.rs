@@ -6375,6 +6375,7 @@ mod pruebas {
     #[test]
     fn urls_el_tope_es_de_20_por_verificacion() {
         let cita = |correspondencia, url: &str| parseos::Correspondencia {
+            sostiene: None,
             correspondencia,
             tipos_fuente: Vec::new(),
             tipos_no_reconocidos: Vec::new(),

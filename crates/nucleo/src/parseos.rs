@@ -407,6 +407,9 @@ pub struct Correspondencia {
     /// La cita sin las comillas de afuera; en NO_ENCONTRADA, el motivo.
     pub texto: Texto,
     pub hallazgo_invalido: bool,
+    /// PART-045: el sexto campo de CONFIRMA y CONTRADICE, las respuestas que la fuente sostiene
+    /// (P#); vacío es NINGUNA y None, que no vino o no se entiende.
+    pub sostiene: Option<Vec<String>>,
     /// La línea venía como VERIFICADO / CONTRADICHO / NO_VERIFICADO, sin campo de tipo.
     pub formato_anterior: bool,
 }
@@ -699,6 +702,44 @@ fn campos_correspondencia(
     })
 }
 
+/// PART-045: separa de la cita el sexto campo, el de la última barra que queda fuera de las comillas.
+/// Un valor que no es NINGUNA ni una lista de P# se ignora.
+fn sexto_campo(resto: &U) -> (Texto, Option<Vec<String>>) {
+    let entera = || (sin_comillas(resto), None);
+    let Some(b) = resto.iter().rposition(|&c| c == BARRA) else {
+        return entera();
+    };
+    let cita = trim(&resto[..b]);
+    if cita.iter().filter(|&&c| c == COMILLA).count() % 2 != 0 {
+        return entera();
+    }
+    match respuestas_sostenidas(&resto[b + 1..]) {
+        Some(s) => (sin_comillas(cita), Some(s)),
+        // Con la cita ya cerrada, lo que sigue es el campo mal escrito y no parte de ella.
+        None if cita.last() == Some(&COMILLA) => (sin_comillas(cita), None),
+        None => entera(),
+    }
+}
+
+fn respuestas_sostenidas(campo: &U) -> Option<Vec<String>> {
+    let s = String::from_utf16(campo).ok()?;
+    let s = s
+        .trim()
+        .trim_matches(['*', '.'])
+        .trim()
+        .to_ascii_uppercase();
+    if s == "NINGUNA" {
+        return Some(Vec::new());
+    }
+    s.split(',')
+        .map(|c| {
+            let c = c.trim();
+            let n = c.strip_prefix('P')?;
+            (!n.is_empty() && n.bytes().all(|d| d.is_ascii_digit())).then(|| c.to_string())
+        })
+        .collect()
+}
+
 /// Parseos.ParsearVerificacion: `ids_validos` son los H## de la tabla de hallazgos de la ronda.
 pub fn parsear_verificacion<S: AsRef<str>>(salida: &Texto, ids_validos: &[S]) -> Verificacion {
     let mut r = Verificacion::default();
@@ -732,6 +773,12 @@ pub fn parsear_verificacion<S: AsRef<str>>(salida: &Texto, ids_validos: &[S]) ->
                 } else {
                     texto(trim(resto[1]))
                 };
+                // PART-045: solo CONFIRMA y CONTRADICE de hoy traen el sexto campo.
+                let (t, sostiene) = if con_url && anterior.is_none() {
+                    sexto_campo(resto[2])
+                } else {
+                    (t, None)
+                };
                 for id in ids_del_campo(resto[0]) {
                     r.correspondencias.push(Correspondencia {
                         correspondencia: corr,
@@ -741,6 +788,7 @@ pub fn parsear_verificacion<S: AsRef<str>>(salida: &Texto, ids_validos: &[S]) ->
                         hallazgo_id: texto(&id),
                         url: url.clone(),
                         texto: t.clone(),
+                        sostiene: sostiene.clone(),
                         formato_anterior: anterior.is_some(),
                     });
                 }
@@ -2190,6 +2238,53 @@ cuerpo")
             textos,
             vec![t("\"We're here\" - Anthropic, 2026"), t("solo la cita")]
         );
+    }
+
+    /// PART-045 (D3): el sexto campo opcional de CONFIRMA y CONTRADICE.
+    #[test]
+    fn parseos_la_verificacion_lee_que_respuesta_sostiene_la_fuente() {
+        let leer = |linea: &str| {
+            let r = parsear_verificacion(&t(linea), &["H1"]);
+            let c = &r.correspondencias[0];
+            (c.texto.clone(), c.sostiene.clone())
+        };
+        let si = |v: &[&str]| Some(v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        let base = "CONTRADICE|OFICIAL|H1|https://a.org|\"cita\"";
+        for (cola, sostiene) in [
+            ("|P4", si(&["P4"])),
+            ("|P1,P4", si(&["P1", "P4"])),
+            ("| p1, P4.", si(&["P1", "P4"])),
+            ("|NINGUNA", si(&[])),
+            ("|la segunda", None),
+            ("|P4 y más", None),
+            ("|", None),
+        ] {
+            assert_eq!(
+                leer(&format!("{base}{cola}")),
+                (t("cita"), sostiene),
+                "{cola}"
+            );
+        }
+    }
+
+    /// Las líneas de cinco campos se leen como antes, también con una barra dentro de la cita.
+    #[test]
+    fn parseos_la_verificacion_de_cinco_campos_se_lee_como_antes() {
+        for (linea, cita) in [
+            ("CONFIRMA|OFICIAL|H1|https://a.org|\"cita\"", "cita"),
+            ("CONFIRMA|OFICIAL|H1|https://a.org|\"a|b\"", "a|b"),
+            ("CONFIRMA|OFICIAL|H1|https://a.org|\"a|P1\"", "a|P1"),
+            ("CONFIRMA|OFICIAL|H1|https://a.org|a | b", "a | b"),
+            ("NO_ENCONTRADA|—|H1|no la hallé|P1", "no la hallé|P1"),
+        ] {
+            let r = parsear_verificacion(&t(linea), &["H1"]);
+            let c = &r.correspondencias[0];
+            assert_eq!(
+                (c.texto.clone(), c.sostiene.clone()),
+                (t(cita), None),
+                "{linea}"
+            );
+        }
     }
 
     #[test]

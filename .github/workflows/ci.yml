@@ -65,6 +65,18 @@ jobs:
       - run: rustup update stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p app
+      # PART-046: cada PR prueba la Ronda también con el binario release, igual que publicar.yml.
+      - name: pruebaronda con el binario release
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $datos = Join-Path $env:RUNNER_TEMP 'pruebaronda'
+          New-Item -ItemType Directory $datos | Out-Null
+          $salida = Join-Path $env:RUNNER_TEMP 'pruebaronda.txt'
+          $p = Start-Process .\target\release\ChatCouncil.exe -ArgumentList '-pruebaronda', $salida, '-datos', $datos -PassThru -Wait
+          if (Test-Path $salida) { Get-Content $salida -Encoding UTF8 } else { "No se escribió $salida" }
+          "Código de salida: $($p.ExitCode)"
+          exit $p.ExitCode
       - name: Inno Setup y los dos instaladores nuevos
         shell: pwsh
         run: |

@@ -65,7 +65,7 @@ pub const CONOCIDOS: [&str; 10] = [
 ];
 
 /// newConversationUrl de los diez en specs.json: la interfaz de cada proveedor.
-const DOMINIOS_PROPIOS: [&str; 10] = [
+const DOMINIOS_PROPIOS: [&str; 11] = [
     "chatgpt.com",
     "chat.z.ai",
     "claude.ai",
@@ -76,6 +76,8 @@ const DOMINIOS_PROPIOS: [&str; 10] = [
     "kimi.ai",
     "chat.deepseek.com",
     "perplexity.ai",
+    // PART-044 (C3): Muse investiga desde esta parte.
+    "muse.ai",
 ];
 
 fn u(s: &str) -> Vec<u16> {
@@ -389,6 +391,7 @@ fn fugas(t: &[u16]) -> Vec<Vec<u16>> {
                 && CONOCIDOS
                     .iter()
                     .any(|id| buscar(&query, &u(id), 0).is_some()))
+            || nombra_a_muse(&query)
         {
             fugas.push(url.to_vec());
         }
@@ -496,6 +499,14 @@ fn sin_prefijo_de_idioma(ruta: &[u16]) -> &[u16] {
         _ => false,
     };
     if es_idioma { &ruta[fin..] } else { ruta }
+}
+
+/// «muse» está dentro de palabras comunes (museum): en la query solo delata como valor entero.
+fn nombra_a_muse(query: &[u16]) -> bool {
+    partir(query, &u("&")).iter().any(|par| {
+        let valor = partir(par, &u("=")).pop().unwrap_or_default();
+        valor == u("muse") || valor == u("muse.ai")
+    })
 }
 
 fn query_de(url: &[u16]) -> Vec<u16> {
@@ -1400,6 +1411,21 @@ mod pruebas {
             ]);
             assert_eq!(obtenido, json_de(campo(caso, "esperado")));
         }
+    }
+
+    #[test]
+    fn revision_pares_las_urls_de_muse_delatan_como_las_de_los_demas() {
+        let f = |s: &str| fugas(&u(s)).len();
+        assert_eq!(f("https://muse.ai/thread/abc https://www.muse.ai/"), 2);
+        assert_eq!(
+            f("https://x.org/a?utm_source=muse https://x.org/a?r=muse.ai&b=1"),
+            2
+        );
+        // «muse» dentro de otra palabra no es el proveedor.
+        assert_eq!(
+            f("https://x.org/a?q=museum+of+amusement https://x.org/muse"),
+            0
+        );
     }
 
     #[test]

@@ -907,3 +907,10 @@ A1: PART-040 cerrado (ver su entrada). A2: diagnostico real, 323 eventos (2026-1
 
 Artifacts:
 - cargo check -p app; pruebaronda x3 de68577 y x10 9cb3519
+
+### PART-043
+
+PART-043 (B1-B7). B1: invocacion de skill ya escrita no impide pegar (rojo y verde: Rust, JS, Kimi y Gemini en perfil de prueba); tras la revision la comprobacion final exige invocacion+espacio+texto (CDP: escritura que la pierde daba ok true, ahora false). B2: alternativas sin idioma en Claude, Gemini, Mistral, Qwen (verificado con envio de Juan), GLM y Muse (sin medir en vivo); sin alternativa: submit Gemini y Perplexity, modelLabel Mistral y Qwen, canvas.cerrar Mistral, completion GLM y Claude. B3: GLM 20168 caracteres antes, 19170 despues; fallback para mensaje sin .chat-markdown; SVG no estan en el DOM sin clic; respuesta sin herramientas no medida. B4: Kimi sin cambio (4 href, contarEnlacesDeFuente 4, prueba de ExtraerCitas); CC-3 Kimi sin href, causa no conocida; Gemini NO cumplido (chips sin URL, pide clic). B5: sin causa nueva probada, no se toco. B6: linea Pegado a mano con prueba. B7: Grok 12 lineas sin cabecera con textoDelAsistente en vivo. Revision (corrida sobre el diff hasta 47a7437): rust-reviewer y ponytail-review sin bloqueantes; el commit f21fcfd no se re-reviso con agentes, si con el advisor previo. Gates: fmt, clippy -D warnings, cargo test --workspace verdes; release f21fcfd -pruebaronda 126/126; autoprueba y pruebainterfaz en ci.yml.
+
+Artifacts:
+- cargo test --workspace; ChatCouncil.exe -pruebaronda 126/126

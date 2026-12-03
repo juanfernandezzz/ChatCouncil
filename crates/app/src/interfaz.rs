@@ -21,7 +21,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use crate::actualizador;
 use crate::diagnostico::J;
 use crate::hilo::HiloNucleo;
-use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Marca, Renglon, Ventana};
+use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Plaza, Renglon, Ventana};
 
 /// IFZ-016: los crates enlazados y su licencia, de `cargo tree -p app -e normal`.
 const LICENCIAS: &str = include_str!("licencias.txt");
@@ -293,7 +293,9 @@ pub struct Interfaz {
     al_aceptar: RefCell<Option<Accion>>,
     yo: RefCell<Weak<Interfaz>>,
     primer_arranque: Cell<bool>,
-    pub marcas: Rc<VecModel<Marca>>,
+    /// PART-044 (C1): los siete Elegir de investigadores; 0 es «Ninguno» y n es `ids_inv[n - 1]`.
+    pub plazas: Rc<VecModel<Plaza>>,
+    pub ids_inv: Vec<String>,
     pub cuentas: Rc<VecModel<Cuenta>>,
     pub filas: Rc<VecModel<Fila>>,
     paginas_cuenta: RefCell<HashMap<String, Rc<Panel>>>,
@@ -474,6 +476,17 @@ fn hay_portapapeles() -> bool {
     unsafe { IsClipboardFormatAvailable(13).is_ok() }
 }
 
+fn plazas_de(ids_inv: &[String], ids: &[&str]) -> Vec<Plaza> {
+    (0..ronda::MAX_INVESTIGADORES)
+        .map(|n| Plaza {
+            indice: ids
+                .get(n)
+                .and_then(|id| ids_inv.iter().position(|x| x == id))
+                .map_or(0, |p| p as i32 + 1),
+        })
+        .collect()
+}
+
 /// El menú nativo, con los textos de Windows; 0 si se cierra sin elegir. junto: el punto en píxeles de la
 /// ventana donde abrirlo (A2, con el teclado); sin él, junto al puntero.
 fn mostrar_menu_de_edicion(activos: [bool; 6], junto: Option<(i32, i32)>) -> i32 {
@@ -588,21 +601,12 @@ impl Interfaz {
         let contenido = leer(&o.datos.join(ronda::ARCHIVO_SELECCION));
         let primer_arranque = !o.datos.join(ronda::ARCHIVO_SELECCION).exists();
         let c = refs(&conocidos);
-        let activos =
-            ronda::leer_seleccion(contenido.as_deref(), &c).unwrap_or_else(|| conocidos.clone());
         let s: Vec<&str> = refs(&solo_panel);
         let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &s);
-
-        let marcas = Rc::new(VecModel::from(
-            conocidos
-                .iter()
-                .map(|id| Marca {
-                    id: texto(id),
-                    nombre: texto(&nombre_proveedor(id)),
-                    marcado: activos.contains(id),
-                })
-                .collect::<Vec<_>>(),
-        ));
+        let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+        let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
+        let ids_inv = datos::ids_en_orden_del_archivo(&specs);
+        let plazas = Rc::new(VecModel::from(plazas_de(&ids_inv, &refs(&investigadores))));
         let i = Interfaz {
             ui,
             datos: o.datos,
@@ -615,7 +619,8 @@ impl Interfaz {
             al_aceptar: RefCell::default(),
             yo: RefCell::default(),
             primer_arranque: Cell::new(primer_arranque),
-            marcas,
+            plazas,
+            ids_inv,
             cuentas: Rc::new(VecModel::default()),
             filas: Rc::new(VecModel::default()),
             paginas_cuenta: RefCell::default(),
@@ -644,7 +649,12 @@ impl Interfaz {
         }));
         ui.set_bienvenida(texto(ajustes::BIENVENIDA));
         i.mostrar_paso(if primer_arranque { 1 } else { 0 });
-        ui.set_marcas(modelo(&i.marcas));
+        ui.set_plazas(modelo(&i.plazas));
+        ui.set_nombres_investigador(ModelRc::new(VecModel::from(
+            std::iter::once(texto("Ninguno"))
+                .chain(i.ids_inv.iter().map(|id| texto(&nombre_proveedor(id))))
+                .collect::<Vec<SharedString>>(),
+        )));
         let nombres: Vec<SharedString> = i
             .conocidos
             .iter()
@@ -836,14 +846,25 @@ impl Interfaz {
             .unwrap_or_default()
     }
 
+    /// Los investigadores elegidos en Ajustes, en su orden.
+    pub fn investigadores_elegidos(&self) -> Vec<String> {
+        self.plazas
+            .iter()
+            .filter_map(|p| usize::try_from(p.indice - 1).ok())
+            .filter_map(|n| self.ids_inv.get(n).cloned())
+            .collect()
+    }
+
+    /// Para las pruebas internas: pone estos investigadores en los siete Elegir.
+    pub fn poner_investigadores(&self, ids: &[&str]) {
+        for (n, p) in plazas_de(&self.ids_inv, ids).into_iter().enumerate() {
+            self.plazas.set_row_data(n, p);
+        }
+    }
+
     /// AJU-002: valida con las reglas de nucleo::ronda; si pasan, escribe el archivo de selección.
     pub fn guardar(&self) {
-        let marcados: Vec<String> = self
-            .marcas
-            .iter()
-            .filter(|m| m.marcado)
-            .map(|m| m.id.to_string())
-            .collect();
+        let investigadores = self.investigadores_elegidos();
         let ui = &self.ui;
         let roles = RolesElegidos::new(
             &self.id_de_rol(ui.get_idx_integrador()),
@@ -855,7 +876,7 @@ impl Interfaz {
         match ajustes::guardar_seleccion_con(
             &self.datos,
             &refs(&self.conocidos),
-            &refs(&marcados),
+            &refs(&investigadores),
             &roles,
             &ahora,
             &refs(&self.solo_panel),
@@ -868,7 +889,11 @@ impl Interfaz {
                 let (mensaje, paso) = ajustes::tras_guardar(self.primer_arranque.get());
                 ui.set_mensaje(texto(mensaje));
                 ui.set_mensaje_problema(false);
-                self.armar_cuentas(&marcados);
+                self.armar_cuentas(&ronda::consejo(
+                    &refs(&self.conocidos),
+                    &refs(&investigadores),
+                    &roles,
+                ));
                 self.mostrar_paso(paso);
             }
         }
@@ -1234,22 +1259,17 @@ impl Interfaz {
 
     // ---------------------------------------------------------------- ronda
 
-    /// El consejo del archivo de selección (o todos con los roles por defecto) y la ronda activa del registro.
+    /// El consejo del archivo de selección (o el de defecto) y la ronda activa del registro.
     fn armar_ronda(&self) {
         // Un diálogo abierto era de la ronda anterior: su acción no pasa a la nueva.
         self.cerrar_capa();
         let contenido = leer(&self.datos.join(ronda::ARCHIVO_SELECCION));
         let c = refs(&self.conocidos);
-        let activos = ronda::leer_seleccion(contenido.as_deref(), &c)
-            .unwrap_or_else(|| self.conocidos.clone());
         let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &refs(&self.solo_panel));
-        let pool = ronda::pool_de_investigadores(&c, &roles);
-        // La pregunta va solo a los investigadores cargados, nunca a los roles (historia 26).
-        let investigadores: Vec<String> = pool
-            .iter()
-            .filter(|id| activos.contains(id))
-            .cloned()
-            .collect();
+        // La pregunta va solo a los investigadores, nunca a los roles (historia 26); su orden es el de los P#.
+        let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+        let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
+        let pool = investigadores.clone();
         let funciones = ronda::funciones_de_roles(&roles);
         let nucleo = HiloNucleo::con_consejo(self.datos.clone(), activos, roles.clone(), pool);
         let r = Rc::new(Ronda {

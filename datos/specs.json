@@ -434,8 +434,7 @@
     "muse": {
       "nombre": "Muse",
       "newConversationUrl": "https://muse.ai/",
-      "enLaRonda": false,
-      "_notaEnLaRonda": "Solo panel: no entra en la seleccion, los roles ni el pool de la ronda CC-2 (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",
+      "_notaEnLaRonda": "Entra en la ronda desde PART-044: puede ser investigador u operador y es investigador por defecto. Antes era solo panel (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",
       "_notaMemoria": "Según la ayuda oficial de Meta (consultada el 2026-11-25), Muse \"stays aware across the main chat and side chats\". Se mide en PART-030 antes de darle un rol (D47).",
       "_notaSkills": "La app de consumo no permite subir skills propias (fuentes secundarias, 2026-11-25). No usa research-protocol.",
       "_notaSelectores": "Medidos por CDP el 2026-11-26 en un perfil de prueba (PART-030, Parte 2), con la cuenta de Juan en espanol y muse.ai ('Muse, Your Personal AI Agent from Meta'). Todos van por atributos que no cambian con el idioma: data-message-role, data-pel-click y data-hatch-*. El composer (textarea) solo tiene aria-label=Mensaje, que si es localizado: si la cuenta cambia de idioma, hay que volver a medirlo. Hay un input[type=file] (sr-only) y un boton 'Adjuntar archivo' (data-pel-click=chat_tap_attachment); no se probo subir archivos.",

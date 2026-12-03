@@ -8,7 +8,7 @@ use crate::texto::Texto;
 use std::collections::HashMap;
 
 /// Términos que identifican proveedor, modelo o empresa.
-pub const TERMINOS_BLOQUEADOS: [&str; 30] = [
+pub const TERMINOS_BLOQUEADOS: [&str; 32] = [
     "Anthropic",
     "Claude",
     "Sonnet",
@@ -39,6 +39,9 @@ pub const TERMINOS_BLOQUEADOS: [&str; 30] = [
     "Alibaba",
     "Kimi",
     "Moonshot",
+    // PART-044 (C3): Muse entra en la ronda; «Meta» sola no, es una palabra común.
+    "Muse",
+    "Meta AI",
 ];
 
 /// Token uniforme: no insinúa el largo ni la inicial del término tapado.
@@ -1356,7 +1359,10 @@ mod pruebas {
 
     #[test]
     fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
-        assert_eq!(strs(&vector("TerminosBloqueados")), TERMINOS_BLOQUEADOS);
+        // PART-044 (C3): los 30 de la Unity y, al final, los dos de Muse.
+        let mut terminos = strs(&vector("TerminosBloqueados"));
+        terminos.extend(["Muse".into(), "Meta AI".into()]);
+        assert_eq!(terminos, TERMINOS_BLOQUEADOS);
         assert_eq!(str_de(&vector("TokenRedaccion")), TOKEN_REDACCION);
         assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
     }
@@ -1394,6 +1400,18 @@ mod pruebas {
             ]);
             assert_eq!(obtenido, json_de(campo(caso, "esperado")));
         }
+    }
+
+    #[test]
+    fn revision_pares_muse_y_meta_ai_se_tapan_como_palabra_entera() {
+        let (s, cuenta) = tapar(&u("Muse y META AI; el Museo, museum, la meta y Meta AIs"));
+        assert_eq!(
+            (mostrar(&s), cuenta),
+            (
+                "▮▮▮ y ▮▮▮; el Museo, museum, la meta y Meta AIs".to_string(),
+                2
+            )
+        );
     }
 
     #[test]

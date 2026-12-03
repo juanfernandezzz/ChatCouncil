@@ -88,6 +88,15 @@ pub fn ids_de_la_ronda(specs: &str) -> Vec<String> {
     v
 }
 
+/// PART-044 (C1): los de la ronda en el orden en que están escritos en las specs (los desplegables de Ajustes).
+pub fn ids_en_orden_del_archivo(specs: &str) -> Vec<String> {
+    specs_de(specs)
+        .iter()
+        .filter_map(|(k, _)| k.como_str().map(str::to_string))
+        .filter(|id| en_la_ronda(specs, id))
+        .collect()
+}
+
 /// Los que son solo panel, en el orden de las specs.
 pub fn ids_solo_panel(specs: &str) -> Vec<String> {
     let mut v = ids_de_specs(specs);
@@ -141,18 +150,36 @@ mod pruebas {
 
     #[test]
     fn los_proveedores_salen_de_las_specs_en_el_orden_del_pool() {
-        // Muse es el proveedor 11, solo panel (PART-030): sale de las specs pero no entra en la ronda.
+        // Muse es el proveedor 11; desde PART-044 entra en la ronda como los demás.
         let mut todos = crate::revision_pares::CONOCIDOS.map(String::from).to_vec();
         todos.push("muse".into());
         assert_eq!(ids_de_specs(SPECS_JSON), todos);
-        assert_eq!(
-            ids_de_la_ronda(SPECS_JSON),
-            crate::revision_pares::CONOCIDOS
-        );
-        assert_eq!(ids_solo_panel(SPECS_JSON), ["muse"]);
+        assert_eq!(ids_de_la_ronda(SPECS_JSON), todos);
+        assert!(ids_solo_panel(SPECS_JSON).is_empty());
+        let panel = r#"{"specs":{"x":{"enLaRonda":false},"glm":{}}}"#;
+        assert_eq!(ids_de_la_ronda(panel), ["glm"]);
+        assert_eq!(ids_solo_panel(panel), ["x"]);
         let otra = r#"{"specs":{"nuevo":{},"glm":{},"chatgpt":{}}}"#;
         assert_eq!(ids_de_specs(otra), ["chatgpt", "glm", "nuevo"]);
         assert!(ids_de_specs("no").is_empty());
+        assert_eq!(
+            ids_en_orden_del_archivo(SPECS_JSON),
+            [
+                "chatgpt",
+                "glm",
+                "claude",
+                "gemini",
+                "grok",
+                "mistral",
+                "qwen",
+                "kimi",
+                "deepseek",
+                "perplexity",
+                "muse"
+            ]
+        );
+        let panel = r#"{"specs":{"x":{"enLaRonda":false},"nuevo":{},"glm":{}}}"#;
+        assert_eq!(ids_en_orden_del_archivo(panel), ["nuevo", "glm"]);
     }
 
     #[test]
@@ -320,7 +347,7 @@ mod pruebas {
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "12a1c9efcc6ed87a3f3354a5983395311aef9bbe65c990274e33fea1d0a6c95a"
+            "8c179851c98f4b12b7b601491de2461d2f5857075c7abbbc27b6cf796a126d7b"
         );
     }
 

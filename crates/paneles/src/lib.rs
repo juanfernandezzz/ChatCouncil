@@ -883,11 +883,16 @@ impl Panel {
     pub fn sacar(&self, ancho: f64, alto: f64) -> Result<(), String> {
         self.a_la_vista.set(false);
         let tenia = windows::con_teclado(self.contenedor);
-        self.rect(-ancho - 100.0, 0.0, ancho, alto)?;
+        // El teclado vuelve aunque no se haya podido mover: ya no está a la vista.
+        let movido = self.rect(-ancho - 100.0, 0.0, ancho, alto);
         if tenia {
             self.webview.focus_parent().map_err(|e| e.to_string())?;
         }
-        Ok(())
+        movido
+    }
+
+    pub fn a_la_vista(&self) -> bool {
+        self.a_la_vista.get()
     }
 
     #[cfg(windows)]

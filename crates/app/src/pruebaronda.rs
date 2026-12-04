@@ -310,6 +310,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     );
     menu_de_edicion_con_teclado(a, i).await?;
     panel_oculto_no_toma_el_teclado(a, i).await?;
+    la_cuenta_abierta_recibe_el_teclado(a, i).await?;
 
     ui.invoke_paso();
     hasta(5, || !resultado().is_empty()).await;
@@ -2869,6 +2870,33 @@ async fn panel_oculto_no_toma_el_teclado(a: &mut Anotador, i: &Interfaz) -> Resu
     esperar(300).await;
     i.region.set(None);
     i.ui.set_pregunta(slint::SharedString::new());
+    Ok(())
+}
+
+/// La página de una cuenta se abre a la vista: recibe el teclado, y «Volver» lo devuelve a la app.
+async fn la_cuenta_abierta_recibe_el_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let w = lector::hwnd_de(i.ui.window()).ok_or("sin el HWND de la ventana")?;
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
+    let id = r.visible.borrow().clone().ok_or("sin panel visible")?;
+    i.ui.invoke_ir("ajustes".into());
+    esperar(700).await;
+    let en_la_app = lector::al_frente(w) && lector::foco() == w;
+    i.ui.invoke_entrar(id.as_str().into());
+    esperar(3000).await;
+    let foco = lector::foco();
+    let entro = foco != 0 && foco != w;
+    i.ui.invoke_volver();
+    esperar(700).await;
+    let volvio = lector::foco() == w;
+    i.ui.invoke_ir("ronda".into());
+    esperar(700).await;
+    a.anotar(
+        en_la_app && entro && volvio,
+        "la página de una cuenta recibe el teclado al abrirse",
+        &format!(
+            "{id}: antes en la app {en_la_app}; al abrirse entró {entro}; al volver lo devolvió {volvio}"
+        ),
+    );
     Ok(())
 }
 

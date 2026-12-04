@@ -1014,6 +1014,12 @@ impl Interfaz {
             .borrow_mut()
             .insert(id.to_string(), p.clone());
         self.ubicar_cuenta();
+        // PART-046: la página que se abre a la vista recibe el teclado; antes se lo daba wry al crearla.
+        if p.a_la_vista()
+            && let Err(e) = p.foco()
+        {
+            eprintln!("La página de {id} no recibió el teclado: {e}");
+        }
         let r = p.navegar(&self.url_de(id, 0)).await;
         if r.is_err() {
             self.paginas_cuenta.borrow_mut().remove(id);

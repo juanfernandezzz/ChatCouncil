@@ -942,3 +942,10 @@ PART-046. CAUSA: wry 0.57.2 da el teclado a cada webview al crearlo (webview2/mo
 
 Artifacts:
 - corridas46/sec4: 20 release + 5 debug; cargo test --workspace; ci run 47300975378
+
+### PART-046
+
+PART-046, correccion de evidencia: la linea anterior trata rel-04 como ajena al lote; no esta probado. El PR #33 (run 47370334291, pull_request, 1dc8e2f) fallo en autoprueba 65/68: tras Page.crash no llego ProcessFailed en 30 s; el run push del mismo sha paso. Hay tres casos de un aviso o respuesta de WebView2 que no llego a tiempo, todos sobre binarios posteriores al cambio: sec2/rel-02 (ClearBrowsingData, 90 s), sec4/rel-04 (cabecera tras la caida) y este. El manejador GotFocus nuevo esta activo en el panel de autoprueba (nunca pasa por frente()). Relacion causal sin probar. Linea base anterior: 14 runs verdes con la caida en OK. Sin merge, sin relanzar, sin push.
+
+Artifacts:
+- gh run view 47370334291 --log-failed

@@ -10,7 +10,13 @@
 - Tema claro: borde #006B6B (6,07:1 contra #FAFAFA). En oscuro la fila actual mide 2,33:1 (WCAG 1.4.11 pide 3:1); no se cambió.
 - Muse: conversación https://muse.ai/thread/<uuid>, ya cubierta por la guarda; no ofrece enlace compartido en el hilo. El botón «Invitar» del chat principal no se examinó.
 
-## Intermitentes vistas, sin arreglar (riesgo en ci.yml y publicar)
+## PR #33 DETENIDO: CI en rojo, sin merge y sin relanzar
+- Run 47370334291 (pull_request, 1dc8e2f): job rust, paso autoprueba, 65/68: tras Page.crash no llegó ProcessFailed en 30 s (fallos.log sin líneas, caídas 0 → 0, el panel no respondió) y la carpeta temporal quedó tomada. El run push del mismo sha (47370322276) pasó entero. Comprobación: gh run view 47370334291 --log-failed.
+- Los tiempos medidos hasta Page.crash son parecidos a los del run bueno; el atasco empieza en la caída.
+- El panel de esa prueba nunca pasa por frente(): el manejador GotFocus de PART-046 está activo en él (a_la_vista false). Que cause la falla es una HIPÓTESIS sin probar.
+- Línea base de código anterior: 14 runs verdes de ci/publicar con la caída en OK; las 22 corridas fallidas revisadas no tienen fallas de caída.
+
+## Intermitentes vistas, sin arreglar (corrige lo dicho antes: no se puede afirmar que sean ajenas a PART-046)
 - «la cabecera avisa la caída del renderer»: 1 falla en 122 corridas locales guardadas (corridas46/sec4/rel-04). La corrida duró unos 20 s más; lectura: el ProcessFailed de WebView2 llegó al final de la espera de 20 s.
 - «Mayús+F10 y la tecla de menú…»: 1 falla en 33 corridas release del binario final (sec3/rel-13): la app no estaba al frente en el primer intento. No se sabe qué ventana lo tenía. En publicar el síntoma era otro (campo None).
 - autoprueba «perfiles»: 1 vez 67/68, «No se pudo borrar los datos del perfil: sin respuesta en 90 s» (sec2/rel-02).

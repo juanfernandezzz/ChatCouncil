@@ -10,6 +10,9 @@
 - Tema claro: borde #006B6B (6,07:1 contra #FAFAFA). En oscuro la fila actual mide 2,33:1 (WCAG 1.4.11 pide 3:1); no se cambió.
 - Muse: conversación https://muse.ai/thread/<uuid>, ya cubierta por la guarda; no ofrece enlace compartido en el hilo. El botón «Invitar» del chat principal no se examinó.
 
+## EXIGENCIA DE JUAN (2026-12-04): primero los errores
+«Estos errores deben corregirse sí o sí en vez de seguir solo haciendo las build.» El próximo lote corrige los errores de abajo antes de sumar funciones o publicar otra build.
+
 ## PR #33 DETENIDO: CI en rojo, sin merge y sin relanzar
 - Run 47370334291 (pull_request, 1dc8e2f): job rust, paso autoprueba, 65/68: tras Page.crash no llegó ProcessFailed en 30 s (fallos.log sin líneas, caídas 0 → 0, el panel no respondió) y la carpeta temporal quedó tomada. El run push del mismo sha (47370322276) pasó entero. Comprobación: gh run view 47370334291 --log-failed.
 - Los tiempos medidos hasta Page.crash son parecidos a los del run bueno; el atasco empieza en la caída.

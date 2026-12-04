@@ -1,26 +1,30 @@
 # HANDOFF PARA EL PRÓXIMO LOTE
-(Hechos comprobados hasta antes del merge de PART-045; lo posterior al merge va en el informe.)
-- Rama part-045 sobre main 521d39b (PART-044, PR #31). Antes: PART-043 e36d785 (PR #30), PART-042 39147aa (PR #29). Comprobación: git log --oneline -12.
+(Hechos comprobados hasta antes del merge de PART-046; lo posterior al merge va en el informe.)
+- Rama part-046 sobre main 32fa383 (PR #32, PART-045). Commits: 688f18c, 2570799, d558701, c75eb9a y el de evidencia. Comprobación: git log --oneline -8.
 
-## PART-045 (el verificador)
-- Cada hallazgo llega al verificador como H##|CATEGORIA|EJE|P#,P#|DESCRIPCION («—» sin respuestas). Textos nuevos literales; «CUATRO REGLAS». sha de prompt-verificador.ts ede23af3…e7930.
-- Sexto campo opcional en CONFIRMA y CONTRADICE (P# o NINGUNA). El parser mira la forma; el informe descarta el valor entero si alguna P# no está en «Condiciones de la ronda» (la lista de P# válidas no llega al parser sin tocar puerta.rs).
-- Informe: « · la fuente sostiene a P1,P3» o « · la fuente no sostiene a ninguna», al final de la primera línea del ítem. El archivo del redactor ya lleva la salida cruda del verificador (anonimizar_verificaciones), con el sexto campo: no se cambió.
-- La prueba contra Prompts.json del verificador quedó ignorada («R62, PART-045»). Una línea de cinco campos sin comillas que termine en «| P1» se lee como sexto campo.
-- Casos raros que dejan texto de más en la cita sin perder nada (revisión del delta): un valor inválido con barra de cierre, un valor entre comillas y una cita sin comillas envolventes con una comilla suelta.
-- SIN VER: la línea en un informe de una ronda real con un verificador que escriba el sexto campo.
+## PART-046 (foco, release en cada PR, correcciones de PART-044)
+- Causa: wry 0.57.2 le daba el teclado a cada webview al crearlo, también a los paneles ocultos. Que esto explique las dos fallas de publicar es una inferencia: no se reprodujeron en 40 corridas locales de 32fa383.
+- Arreglo (crates/paneles): with_focused(false); GotFocus devuelve el teclado a la ventana si el panel no está a la vista; sacar() lo devuelve al sacarlo. La cuenta abierta con «Entrar» pide el teclado (interfaz.rs, abrir_cuenta).
+- Pruebas nuevas en pruebaronda: «un panel oculto no se queda con el teclado» y «la página de una cuenta recibe el teclado al abrirse». Total 129. ci.yml la corre en debug y en release.
+- Si un panel oculto toma el foco, vuelve a la ventana de la app, no a la página visible (así lo pide el lote). Sin medir: si hoy el script de una página puede tomar el foco del controlador; las emergentes.
+- Tema claro: borde #006B6B (6,07:1 contra #FAFAFA). En oscuro la fila actual mide 2,33:1 (WCAG 1.4.11 pide 3:1); no se cambió.
+- Muse: conversación https://muse.ai/thread/<uuid>, ya cubierta por la guarda; no ofrece enlace compartido en el hilo. El botón «Invitar» del chat principal no se examinó.
 
-## Sigue abierto de PART-044
-- publicar del merge 521d39b FALLÓ (run 47093896002): pruebaronda 125/127 en el CI, y no salió Release para esa versión (0.2.48); ci del mismo merge, en verde. Fallaron «Mayús+F10 y la tecla de menú abren el menú de edición del campo» (clic en el campo false) y «enviar a todos: lector, Esc es «No» y el foco vuelve al botón» (foco después vacío). Las dos son de foco; la causa no se investigó. No se relanzó ni se tocó el gate. Comprobación: gh run view 47093896002 --log-failed.
-- Muse: sin medir la forma de la URL de una conversación y de un enlace compartido (pide login), ni el compositor en vivo, ni si Enviar se deshabilita vacío. muse.ai (host) y la query con muse, muse.ai o muse-* sí cuentan como fuga.
-- En tema claro #00FFFF contra el fondo da 1,25:1 (WCAG 1.4.11 pide 3:1) y la fila actual casi no se ve. Siguen con el acento de Windows la selección en LineEdit/TextEdit estándar y la barra del desplegable.
+## Intermitentes vistas, sin arreglar (riesgo en ci.yml y publicar)
+- «la cabecera avisa la caída del renderer»: 1 falla en 122 corridas locales guardadas (corridas46/sec4/rel-04). La corrida duró unos 20 s más; lectura: el ProcessFailed de WebView2 llegó al final de la espera de 20 s.
+- «Mayús+F10 y la tecla de menú…»: 1 falla en 33 corridas release del binario final (sec3/rel-13): la app no estaba al frente en el primer intento. No se sabe qué ventana lo tenía. En publicar el síntoma era otro (campo None).
+- autoprueba «perfiles»: 1 vez 67/68, «No se pudo borrar los datos del perfil: sin respuesta en 90 s» (sec2/rel-02).
+- pruebainterfaz fase 3 «Más… lleva el nombre del panel»: 1 de 10 en una tanda anterior (pubsec).
+
+## Pendiente
+- Copias del perfil del navegador bajo C:\cc-target\tmp: 108 carpetas, 2489,7 MB. Nada borrado; falta que Juan escriba «borra» o «deja».
+- Actualización de la app real: después del Release, solo con «actualiza».
+
+## Sigue abierto de antes
 - La migración de seleccion-proveedores.json puede dejar fuera un octavo investigador, y la ronda CC-2 pausada en etapa 3 podría fallar con «el sello ya persistido ... no coincide». validar_consejo acepta un operador vacío si specs.json no trajera el de por defecto.
-- Texto de Ayuda «Investigadores: los proveedores sin rol…» inexacto; _notaSkills de muse contradice el README.
-
-## Sigue abierto de PART-042 y PART-043
-- Fuentes de Gemini (B4): sin cumplir; las URL de los chips piden un clic. La respuesta de Kimi de CC-3 no trae href, causa no conocida.
-- Causas 3 y 4 sin eventos suficientes (3: ninguno; 4: 2 de 9). Pruebas de foco intermitentes en local (última corrida completa de PART-045: 127/127).
+- Selección en LineEdit/TextEdit estándar y barra del desplegable siguen con el acento de Windows. Muse: sin medir el compositor en vivo ni si Enviar se deshabilita vacío.
+- PART-045: la línea del sexto campo no se vio en un informe de una ronda real; una línea de cinco campos sin comillas terminada en «| P1» se lee como sexto campo; casos raros que dejan texto de más en la cita. La prueba contra Prompts.json del verificador sigue ignorada (R62).
+- Fuentes de Gemini (B4): sin cumplir. La respuesta de Kimi de CC-3 no trae href. Causas 3 y 4 de PART-042 sin eventos suficientes.
 - Selectores sin alternativa sin idioma: submit de Gemini y Perplexity, modelLabel de Mistral y Qwen, canvas.cerrar de Mistral, completion de GLM y Claude. GLM lee solo el último .chat-markdown.
 - Captura de imágenes y archivos: fuera de esta build (3B).
-- openspec desactualizado: DAT-001, DAT-002, VER-001, IFZ-022.
 - Pendiente de Juan en memoria: botón para mostrar los paneles de los roles.

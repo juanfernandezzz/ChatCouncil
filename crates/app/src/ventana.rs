@@ -341,8 +341,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         callback activar(string);
         min-height: 48px;
         background: fila.actual ? Enfasis.fondo.transparentize(70%) : transparent;
-        border-width: fila.actual ? Enfasis.borde : 0px;
-        border-color: Enfasis.color-borde;
+        // PART-047: en oscuro el cian al 30 % da 2,33:1 contra el fondo; el borde #00FFFF la delimita (WCAG 1.4.11).
+        border-width: fila.actual ? 1px : 0px;
+        border-color: Palette.color-scheme == ColorScheme.dark ? Enfasis.fondo : Enfasis.color-borde;
         border-radius: 6px;
         // IFZ-020 y 021: la fila es un botón para el lector, con el proveedor y el estado unidos con «, ».
         accessible-role: button;

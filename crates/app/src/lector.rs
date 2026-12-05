@@ -5,6 +5,9 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationTogglePattern, ToggleState_On, UIA_InvokePatternId, UIA_TogglePatternId,
@@ -15,8 +18,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, SetCursorPos, SetForegroundWindow,
+    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowTextW,
+    GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow,
 };
+use windows::core::PWSTR;
 
 pub const BOTON: i32 = 50000;
 pub const CASILLA: i32 = 50002;
@@ -174,6 +179,43 @@ pub fn al_frente(ventana: isize) -> bool {
     unsafe {
         let _ = SetForegroundWindow(HWND(ventana as *mut _));
         GetForegroundWindow().0 as isize == ventana
+    }
+}
+
+/// PART-047 (E-3): la ventana que tiene el frente, con su proceso, título y clase, para decir quién lo tenía
+/// cuando la app no pudo pasar adelante.
+pub fn quien_al_frente() -> String {
+    // SAFETY: los búferes son locales y se pasan con su largo; el handle del proceso se cierra al soltarse.
+    unsafe {
+        let h = GetForegroundWindow();
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let (mut titulo, mut clase) = ([0u16; 256], [0u16; 256]);
+        let t = usize::try_from(GetWindowTextW(h, &mut titulo)).unwrap_or(0);
+        let c = usize::try_from(GetClassNameW(h, &mut clase)).unwrap_or(0);
+        let exe = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            .ok()
+            .and_then(|p| {
+                let mut ruta = [0u16; 512];
+                let mut largo = ruta.len() as u32;
+                let r = QueryFullProcessImageNameW(
+                    p,
+                    PROCESS_NAME_WIN32,
+                    PWSTR(ruta.as_mut_ptr()),
+                    &mut largo,
+                );
+                let _ = windows::Win32::Foundation::CloseHandle(p);
+                r.ok()
+                    .map(|()| String::from_utf16_lossy(&ruta[..largo as usize]))
+            })
+            .unwrap_or_default();
+        let exe = exe.rsplit('\\').next().unwrap_or_default();
+        format!(
+            "hwnd {} pid {pid} ({exe}) «{}» clase {}",
+            h.0 as isize,
+            String::from_utf16_lossy(&titulo[..t]),
+            String::from_utf16_lossy(&clase[..c])
+        )
     }
 }
 

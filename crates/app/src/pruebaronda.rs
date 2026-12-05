@@ -2590,11 +2590,19 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         .panel_de(&id)
         .ok_or("sin el panel a la vista".to_string())?;
     let antes = p.caidas();
+    let tumbado = Instant::now();
     drop(p.devtools("Page.crash", "{}"));
     let esperado = format!(
         "La página de {} se cerró sola y se volvió a abrir.",
         nucleo::dominio::nombre_proveedor(&id)
     );
+    // PART-047 (E-1): ProcessFailed llega después de que WebView2 escribe el volcado, que tarda lo que tarde
+    // en cada máquina; se espera el aviso con el techo de las operaciones y desde ahí corren los 20 s.
+    hasta(paneles::TECHO_EJECUTAR.as_secs(), || p.caidas() > antes).await;
+    a.medido(&format!(
+        "de Page.crash al aviso de la caída: {} ms",
+        tumbado.elapsed().as_millis()
+    ));
     let avisa = hasta(20, || ui.get_cabecera_problema() == esperado.as_str()).await;
     a.anotar(
         avisa && p.caidas() == antes + 1,
@@ -2770,7 +2778,14 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
         ("Mayús+F10", &[MAYUS, F10][..]),
         ("tecla de menú", &[MENU][..]),
     ] {
-        let en_campo = campo.is_some_and(|(x, y)| lector::al_frente(w) && lector::clic(w, x, y));
+        // E-3: si la app no pasa al frente, queda anotado quién lo tenía.
+        let frente = lector::al_frente(w);
+        let quien = if frente {
+            String::new()
+        } else {
+            format!(" (frente: {})", lector::quien_al_frente())
+        };
+        let en_campo = campo.is_some_and(|(x, y)| frente && lector::clic(w, x, y));
         esperar(300).await;
         let vigia = std::thread::spawn(move || Ok(lector::cerrar_menu_emergente(w, 5000)));
         let tecla = lector::al_frente(w) && lector::teclas(w, vks);
@@ -2778,7 +2793,7 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
         esperar(300).await;
         abre &= en_campo && tecla && visto;
         vistos.push(format!(
-            "{cual}: clic en el campo {en_campo}, tecla {tecla}, menú {visto}"
+            "{cual}: clic en el campo {en_campo}{quien}, tecla {tecla}, menú {visto}"
         ));
     }
     a.anotar(

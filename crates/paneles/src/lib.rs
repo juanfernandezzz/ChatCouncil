@@ -41,7 +41,7 @@ pub const SWITCHES: [&str; 3] = [
 pub const HOSTS_DE_PRUEBA: [&str; 2] = ["cc-prueba.test", "cc-otro.test"];
 
 /// Techo de una ejecución de script y de una operación del script de página, como en la Unity.
-const TECHO_EJECUTAR: Duration = Duration::from_secs(90);
+pub const TECHO_EJECUTAR: Duration = Duration::from_secs(90);
 /// La espera de una navegación (Paneles.EsperaMs) y, por defecto, de una revisión de pares del script de página.
 const ESPERA: Duration = Duration::from_secs(30);
 pub const ESPERA_CORRER: Duration = ESPERA;

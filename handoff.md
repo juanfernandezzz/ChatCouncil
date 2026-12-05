@@ -1,39 +1,22 @@
 # HANDOFF PARA EL PRÓXIMO LOTE
-(Hechos comprobados hasta antes del merge de PART-046; lo posterior al merge va en el informe.)
-- Rama part-046 sobre main 32fa383 (PR #32, PART-045). Commits: 688f18c, 2570799, d558701, c75eb9a y el de evidencia. Comprobación: git log --oneline -8.
+(Hechos comprobados en la rama part-046 hasta el commit de este archivo. PART-047 queda DETENIDO por su criterio de cierre: sin merge, sin publicar, sin actualizar.)
+- Commits de PART-047: e654011 (plan), 54df570 y f3ebfbd (repeticion.yml), 9e8a50e (E-1), fb054cd (E-5, diagnóstico), 2fd09ec (fila oscura) y el de este handoff. Comprobación: git log --oneline main..HEAD.
 
-## PART-046 (foco, release en cada PR, correcciones de PART-044)
-- Causa: wry 0.57.2 le daba el teclado a cada webview al crearlo, también a los paneles ocultos. Que esto explique las dos fallas de publicar es una inferencia: no se reprodujeron en 40 corridas locales de 32fa383.
-- Arreglo (crates/paneles): with_focused(false); GotFocus devuelve el teclado a la ventana si el panel no está a la vista; sacar() lo devuelve al sacarlo. La cuenta abierta con «Entrar» pide el teclado (interfaz.rs, abrir_cuenta).
-- Pruebas nuevas en pruebaronda: «un panel oculto no se queda con el teclado» y «la página de una cuenta recibe el teclado al abrirse». Total 129. ci.yml la corre en debug y en release.
-- Si un panel oculto toma el foco, vuelve a la ventana de la app, no a la página visible (así lo pide el lote). Sin medir: si hoy el script de una página puede tomar el foco del controlador; las emergentes.
-- Tema claro: borde #006B6B (6,07:1 contra #FAFAFA). En oscuro la fila actual mide 2,33:1 (WCAG 1.4.11 pide 3:1); no se cambió.
-- Muse: conversación https://muse.ai/thread/<uuid>, ya cubierta por la guarda; no ofrece enlace compartido en el hilo. El botón «Invitar» del chat principal no se examinó.
+## Cerrados
+- E-1, caída del renderer: CAUSA de la prueba, no de la app. WebView2 escribe el volcado y recién después avisa ProcessFailed (doc. process-related-events). ABAB 30+30 con y sin GotFocus: de 2,6 a 10,9 s desde Page.crash, 0 tardías en los dos lados; GotFocus con panel oculto 0 veces. Las pruebas esperaban 20 s fijos. ARREGLO (9e8a50e): autoprueba y pruebaronda esperan el aviso con TECHO_EJECUTAR (90 s, ahora pub) y anotan MEDIDO; aserciones iguales. ROJO con el volcado demorado 40 s (procesos hijos de WebView2 suspendidos): autoprueba vieja 66/68, pruebaronda vieja 128/129. VERDE: 68/68 (aviso a 42.802 ms) y 129/129 (43.854 ms). Tanda: 30/30.
+- Fila actual en oscuro (2fd09ec): borde 1 px #00FFFF, 13,59:1 contra #1C1C1C medido en la captura; en claro 0 píxeles distintos. Capturas: C:\cc-target\corridas47\tema.
 
-## EXIGENCIA DE JUAN (2026-12-04): primero los errores
-«Estos errores deben corregirse sí o sí en vez de seguir solo haciendo las build.» El próximo lote corrige los errores de abajo antes de sumar funciones o publicar otra build.
+## Sin causa (por esto no hay merge)
+- E-2 (foco en publicar: Mayús+F10 «campo None» y «enviar a todos: lector… foco después «»»): repeticion.yml 0/20 sobre 32fa383 (run 47476466911) y 0/20 sobre f3ebfbd (run 47476494731). Tanda local: 30/30 OK en las dos.
+- E-3 (Mayús+F10, la app no al frente): la prueba ahora anota quién tenía el frente (lector::quien_al_frente). No se repitió en 30 secuencias release.
+- E-4 (autoprueba «perfiles», borrar datos sin respuesta en 90 s): no se repitió en 30 release ni en 60 debug. Borrado: 190 a 6.945 ms (release) y 0,2 a 17 s (debug). En el borrado de 6,9 s Defender (MsMpEng) estaba en 160 % de CPU; en el de 1,6 s, no (44 %); Defender pasa de 100 % en 4 % de las muestras. Correlación, no causa. Sin determinar si a los 90 s el borrado era lento o se perdió el aviso. Registro del evento: nada de Defender ni de disco en la ventana de sec2/rel-02.
+- E-5 («Más… lleva el nombre del panel»): mismo título en la falla y en 63 aciertos («Gemini · Por pegar»). La prueba ahora dice qué leyó el lector. No se repitió en 30. Hipótesis sin probar: el lector lee justo después de achicar la ventana de 4000 a 800 px.
 
-## PR #33 DETENIDO: CI en rojo, sin merge y sin relanzar
-- Run 47370334291 (pull_request, 1dc8e2f): job rust, paso autoprueba, 65/68: tras Page.crash no llegó ProcessFailed en 30 s (fallos.log sin líneas, caídas 0 → 0, el panel no respondió) y la carpeta temporal quedó tomada. El run push del mismo sha (47370322276) pasó entero. Comprobación: gh run view 47370334291 --log-failed.
-- Los tiempos medidos hasta Page.crash son parecidos a los del run bueno; el atasco empieza en la caída.
-- El panel de esa prueba nunca pasa por frente(): el manejador GotFocus de PART-046 está activo en él (a_la_vista false). Que cause la falla es una HIPÓTESIS sin probar.
-- Línea base de código anterior: 14 runs verdes de ci/publicar con la caída en OK; las 22 corridas fallidas revisadas no tienen fallas de caída.
-
-## Intermitentes vistas, sin arreglar (corrige lo dicho antes: no se puede afirmar que sean ajenas a PART-046)
-- «la cabecera avisa la caída del renderer»: 1 falla en 122 corridas locales guardadas (corridas46/sec4/rel-04). La corrida duró unos 20 s más; lectura: el ProcessFailed de WebView2 llegó al final de la espera de 20 s.
-- «Mayús+F10 y la tecla de menú…»: 1 falla en 33 corridas release del binario final (sec3/rel-13): la app no estaba al frente en el primer intento. No se sabe qué ventana lo tenía. En publicar el síntoma era otro (campo None).
-- autoprueba «perfiles»: 1 vez 67/68, «No se pudo borrar los datos del perfil: sin respuesta en 90 s» (sec2/rel-02).
-- pruebainterfaz fase 3 «Más… lleva el nombre del panel»: 1 de 10 en una tanda anterior (pubsec).
+## Para medir
+- Instrumentación sin commit: C:\cc-target\corridas47\ab3.patch (ab_log con CC_AB_LOG: borrado pedido/completo, que sigue anotando después de los 90 s; ProcessFailed; marcas de perfiles). Tanda: powershell -File tanda47.ps1 (scratchpad de la sesión) escribe resumen.txt y muestras.csv (ms, cpu, disco libre, MsMpEng, webviews).
+- Tanda combinada: C:\cc-target\corridas47\t1 (30 secuencias, binario instrumentado sha 8441DB82…).
 
 ## Pendiente
-- Copias del perfil del navegador bajo C:\cc-target\tmp: 108 carpetas, 2489,7 MB. Nada borrado; falta que Juan escriba «borra» o «deja».
-- Actualización de la app real: después del Release, solo con «actualiza».
-
-## Sigue abierto de antes
-- La migración de seleccion-proveedores.json puede dejar fuera un octavo investigador, y la ronda CC-2 pausada en etapa 3 podría fallar con «el sello ya persistido ... no coincide». validar_consejo acepta un operador vacío si specs.json no trajera el de por defecto.
-- Selección en LineEdit/TextEdit estándar y barra del desplegable siguen con el acento de Windows. Muse: sin medir el compositor en vivo ni si Enviar se deshabilita vacío.
-- PART-045: la línea del sexto campo no se vio en un informe de una ronda real; una línea de cinco campos sin comillas terminada en «| P1» se lee como sexto campo; casos raros que dejan texto de más en la cita. La prueba contra Prompts.json del verificador sigue ignorada (R62).
-- Fuentes de Gemini (B4): sin cumplir. La respuesta de Kimi de CC-3 no trae href. Causas 3 y 4 de PART-042 sin eventos suficientes.
-- Selectores sin alternativa sin idioma: submit de Gemini y Perplexity, modelLabel de Mistral y Qwen, canvas.cerrar de Mistral, completion de GLM y Claude. GLM lee solo el último .chat-markdown.
-- Captura de imágenes y archivos: fuera de esta build (3B).
-- Pendiente de Juan en memoria: botón para mostrar los paneles de los roles.
+- Ramas remotas repeticion/32fa383 y repeticion/f3ebfbd, y el worktree C:\cc-target\wt-32fa383: siguen; borrarlos pide la aprobación de Juan.
+- Copias del perfil bajo C:\cc-target\tmp: 108 carpetas, 2.489,7 MB; esperan «borra» o «deja».
+- La app real no se actualizó.

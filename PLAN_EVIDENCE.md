@@ -949,3 +949,10 @@ PART-046, correccion de evidencia: la linea anterior trata rel-04 como ajena al 
 
 Artifacts:
 - gh run view 47370334291 --log-failed
+
+### PART-047
+
+PART-047, DETENIDO sin merge por el criterio de cierre (E-2 a E-5 sin causa tras medirlos). E-1: causa en la prueba (ProcessFailed llega después del volcado, 2,6 a 10,9 s en ABAB 30+30 con y sin GotFocus); rojo con el volcado demorado 40 s: autoprueba 66/68 y pruebaronda 128/129; verde 68/68 y 129/129; arreglo 9e8a50e. Fila oscura: borde #00FFFF 13,59:1, claro 0 pixeles distintos (2fd09ec). E-2: repeticion.yml 0/20 en 32fa383 (47476466911) y 0/20 en f3ebfbd (47476494731). Tanda combinada de 30 secuencias release (binario instrumentado 8441DB82...): auto 68/68, pi 20/10/24, pruebaronda 129/129 las 30; E-3, E-4 y E-5 no se repitieron. E-4: borrado 190-6945 ms; Defender a 160 % en el lento, correlacion sin causa. Gates en el arbol final: fmt, clippy -D warnings, cargo test --workspace en verde.
+
+Artifacts:
+- C:\cc-target\corridas47\t1\resumen.txt; corridas47\rojo; corridas47\tema; corridas47\rep

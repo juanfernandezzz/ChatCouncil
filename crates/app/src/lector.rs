@@ -185,7 +185,7 @@ pub fn al_frente(ventana: isize) -> bool {
 /// PART-047 (E-3): la ventana que tiene el frente, con su proceso, título y clase, para decir quién lo tenía
 /// cuando la app no pudo pasar adelante.
 pub fn quien_al_frente() -> String {
-    // SAFETY: los búferes son locales y se pasan con su largo; el handle del proceso se cierra al soltarse.
+    // SAFETY: los búferes son locales y se pasan con su largo; el handle del proceso se cierra con CloseHandle explícito.
     unsafe {
         let h = GetForegroundWindow();
         let mut pid = 0u32;

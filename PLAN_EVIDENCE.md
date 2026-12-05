@@ -956,3 +956,10 @@ PART-047, DETENIDO sin merge por el criterio de cierre (E-2 a E-5 sin causa tras
 
 Artifacts:
 - C:\cc-target\corridas47\t1\resumen.txt; corridas47\rojo; corridas47\tema; corridas47\rep
+
+#### Cierre de PART-047 (D71.5), 2026-12-05: DETENIDO
+- ponytail-review del diff main..part-046 (después de la revisión): sin hallazgos. Revisé E-1 en autoprueba y pruebaronda, quien_al_frente, a_la_vista/sacar/GotFocus en paneles, las pruebas nuevas de teclado, repeticion.yml y ci.yml. frente/sacar/rect_real son solo de Windows y se llaman sin cfg, pero eso ya pasaba en main con frente.
+- a6ce473: el comentario SAFETY de quien_al_frente dice CloseHandle explícito.
+- Binario release a6ce473: sha256 C683558761F10DB32ACF6F8DC8C10016FAD33B498FB00063B04E31A64AC55851.
+- Tanda local (C:\cc-target\corridas47\final): 17 secuencias completas en verde; detenida en la 18 (auto 68/68, pi1 20/20, pi2 10/10).
+- repeticion.yml sobre a6ce473, run 47519308486: 19/20. Corrida 16: «FALLA Mayús+F10 y la tecla de menú abren el menú de edición del campo: campo None (error None); Mayús+F10: clic en el campo false, tecla true, menú false; tecla de menú: clic en el campo false, tecla true, menú false». Es E-2: no hay merge ni publicación. Detalle en handoff.md.

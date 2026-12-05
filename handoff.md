@@ -26,6 +26,7 @@
 - Instrumentación sin commit: C:\cc-target\corridas47\ab3.patch. Tanda: tanda47f.ps1 (scratchpad de la sesión) se detiene en la primera falla.
 
 ## Pendiente
-- Ramas remotas repeticion/32fa383, repeticion/f3ebfbd y repeticion/a6ce473, y el worktree C:\cc-target\wt-32fa383: siguen (aprobado borrarlos; quedaron por la parada).
+- Worktree C:\cc-target\wt-32fa383: borrado (git worktree remove).
+- Ramas remotas repeticion/32fa383, repeticion/f3ebfbd y repeticion/a6ce473: siguen; el hook block-dangerous-git bloqueó el borrado. Lo corre Juan: git -C C:\cc-repo push origin --delete repeticion/32fa383 repeticion/f3ebfbd repeticion/a6ce473
 - Copias del perfil bajo C:\cc-target\tmp: se dejan (Juan, «deja»).
 - La app real sigue en 0.2.45 con specs.json y diagnostico.on.

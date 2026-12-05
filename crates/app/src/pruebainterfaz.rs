@@ -853,7 +853,16 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
             && tiene(&mas, &format!("Más acciones del panel {titulo_fila}"))
             && tiene(&mas, "Ronda"),
         "«Más…» lleva el nombre del panel y está junto a «Ronda…» en la fila de la guía",
-        &format!("título «{titulo_fila}»"),
+        // E-5: lo que leyó el lector y el título después de leerlo, para ver cuál de los dos cambió.
+        &format!(
+            "título «{titulo_fila}»; después «{}»; {} nombres; Ronda {}; {:?}",
+            ui.get_cabecera_titulo(),
+            mas.len(),
+            tiene(&mas, "Ronda"),
+            mas.iter()
+                .filter(|n| n.starts_with("Más"))
+                .collect::<Vec<_>>()
+        ),
     );
 
     // El problema del panel se ve en la columna de la frase y desaparece cuando se vacía.

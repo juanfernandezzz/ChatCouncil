@@ -41,7 +41,7 @@ pub const SWITCHES: [&str; 3] = [
 pub const HOSTS_DE_PRUEBA: [&str; 2] = ["cc-prueba.test", "cc-otro.test"];
 
 /// Techo de una ejecución de script y de una operación del script de página, como en la Unity.
-const TECHO_EJECUTAR: Duration = Duration::from_secs(90);
+pub const TECHO_EJECUTAR: Duration = Duration::from_secs(90);
 /// La espera de una navegación (Paneles.EsperaMs) y, por defecto, de una revisión de pares del script de página.
 const ESPERA: Duration = Duration::from_secs(30);
 pub const ESPERA_CORRER: Duration = ESPERA;
@@ -304,7 +304,9 @@ impl Navegador {
         let emergente = Rc::default();
         let mut contexto = self.contexto.borrow_mut();
         let constructor = WebViewBuilder::new_with_web_context(&mut contexto)
-            .with_bounds(rectangulo(x, y, ancho, alto));
+            .with_bounds(rectangulo(x, y, ancho, alto))
+            // PART-046: wry le da el teclado a cada webview al crearlo; un panel nace sin ser el visible.
+            .with_focused(false);
         let webview = preparar(constructor, &comun, &emergente)
             .build_as_child(ventana)
             .map_err(|e| e.to_string())?;
@@ -377,13 +379,15 @@ fn enganchar(
 ) -> Result<Panel, String> {
     let nav = Rc::<RefCell<Navegaciones>>::default();
     let caidas = Rc::<Caidas>::default();
+    // Una emergente vive en su ventana propia y siempre está a la vista; un panel, solo desde que pasa al frente.
+    let a_la_vista = Rc::new(Cell::new(ventana.is_some()));
     #[cfg(windows)]
     let marcos = windows::seguir_marcos(&webview)?;
     #[cfg(windows)]
     let contenedor = {
         windows::seguir_navegaciones(&webview, &nav)?;
         windows::al_fallar(&webview, comun.al_fallar.clone(), caidas.clone())?;
-        windows::teclado(&webview, comun.padre)?;
+        windows::teclado(&webview, comun.padre, a_la_vista.clone())?;
         if let Some(v) = &ventana {
             windows::cerrar_con_la_pagina(&webview, v)?;
         }
@@ -400,6 +404,7 @@ fn enganchar(
         siguiente_id: Cell::new(1),
         emergente,
         contenedor,
+        a_la_vista,
         de_prueba: comun.paginas_de_prueba.is_some(),
         caidas,
         #[cfg(windows)]
@@ -534,6 +539,8 @@ pub struct Panel {
     emergente: Emergente,
     /// La ventana hija donde wry pone el webview: con ella se apila, se mide y se sabe si sigue abierto.
     contenedor: isize,
+    /// Si es el que se ve. Un panel que no se ve no se queda con el teclado (PART-046).
+    a_la_vista: Rc<Cell<bool>>,
     /// Abierto con las páginas de prueba: solo así se puede borrar el perfil entero.
     de_prueba: bool,
     /// D27, A2: las veces que cayó el proceso de su página y si cayó el del navegador entero.
@@ -867,7 +874,25 @@ impl Panel {
     /// Los paneles se apilan en el mismo rectángulo: el activo pasa arriba, sin ocultar los demás.
     #[cfg(windows)]
     pub fn frente(&self) {
+        self.a_la_vista.set(true);
         windows::apilar(self.contenedor, true);
+    }
+
+    /// Saca la página fuera de la ventana con ese tamaño; si tenía el teclado, vuelve a la app.
+    #[cfg(windows)]
+    pub fn sacar(&self, ancho: f64, alto: f64) -> Result<(), String> {
+        self.a_la_vista.set(false);
+        let tenia = windows::con_teclado(self.contenedor);
+        // El teclado vuelve aunque no se haya podido mover: ya no está a la vista.
+        let movido = self.rect(-ancho - 100.0, 0.0, ancho, alto);
+        if tenia {
+            self.webview.focus_parent().map_err(|e| e.to_string())?;
+        }
+        movido
+    }
+
+    pub fn a_la_vista(&self) -> bool {
+        self.a_la_vista.get()
     }
 
     #[cfg(windows)]
@@ -1334,7 +1359,7 @@ mod windows {
     use ::windows::Win32::UI::WindowsAndMessaging::{
         CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDFIRST, GW_HWNDNEXT,
         GetClassNameW, GetParent, GetWindow, GetWindowRect, HWND_BOTTOM, HWND_TOP, IDC_ARROW,
-        IsWindow, LoadCursorW, PostMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE,
+        IsChild, IsWindow, LoadCursorW, PostMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE,
         SWP_NOSIZE, SWP_SHOWWINDOW, SetWindowPos, WINDOW_EX_STYLE, WM_CLOSE, WM_LBUTTONDOWN,
         WM_MBUTTONDOWN, WM_POINTERDOWN, WM_RBUTTONDOWN, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     };
@@ -1348,8 +1373,8 @@ mod windows {
     };
     use webview2_com::{
         AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler,
-        ClearBrowsingDataCompletedHandler, ExecuteScriptCompletedHandler, FrameCreatedEventHandler,
-        FrameDestroyedEventHandler, FrameNavigationStartingEventHandler,
+        ClearBrowsingDataCompletedHandler, ExecuteScriptCompletedHandler, FocusChangedEventHandler,
+        FrameCreatedEventHandler, FrameDestroyedEventHandler, FrameNavigationStartingEventHandler,
         MoveFocusRequestedEventHandler, NavigationCompletedEventHandler,
         NavigationStartingEventHandler, ProcessFailedEventHandler,
         WindowCloseRequestedEventHandler,
@@ -1619,6 +1644,15 @@ mod windows {
         (r.left, r.top, r.right - r.left, r.bottom - r.top)
     }
 
+    /// Si el teclado está en la ventana del panel o en una de las suyas.
+    pub(crate) fn con_teclado(contenedor: isize) -> bool {
+        // SAFETY: ninguna de las dos toma punteros; con una ventana que ya no existe responden que no.
+        unsafe {
+            let h = GetFocus();
+            h == hwnd(contenedor) || IsChild(hwnd(contenedor), h).as_bool()
+        }
+    }
+
     pub(crate) fn existe(contenedor: isize) -> bool {
         // SAFETY: IsWindow acepta cualquier valor y solo responde si es una ventana viva.
         unsafe { IsWindow(Some(hwnd(contenedor))).as_bool() }
@@ -1626,8 +1660,22 @@ mod windows {
 
     /// PAN-012, como panel.cpp: el Tab que sale de la página devuelve el foco a la app, y F1 a F5 se le
     /// entregan como teclas de verdad. Alt+F4 llega como tecla de sistema y sigue su camino.
-    pub(crate) fn teclado(webview: &WebView, padre: isize) -> Result<(), String> {
+    pub(crate) fn teclado(
+        webview: &WebView,
+        padre: isize,
+        a_la_vista: Rc<Cell<bool>>,
+    ) -> Result<(), String> {
         let controlador = webview.controller();
+        // PART-046: una página que no se ve y toma el foco (al cargar o por script) lo devuelve a la app.
+        let toma = FocusChangedEventHandler::create(Box::new(move |_, _| {
+            if !a_la_vista.get() {
+                // SAFETY: SetFocus no toma punteros; padre es la ventana de la app.
+                unsafe {
+                    let _ = SetFocus(Some(hwnd(padre)));
+                }
+            }
+            Ok(())
+        }));
         let sale = MoveFocusRequestedEventHandler::create(Box::new(move |_, args| {
             if let Some(args) = args {
                 // SAFETY: SetFocus no toma punteros; args es válido mientras dura el evento.
@@ -1685,6 +1733,7 @@ mod windows {
         unsafe {
             controlador
                 .add_MoveFocusRequested(&sale, &mut token)
+                .and_then(|()| controlador.add_GotFocus(&toma, &mut token))
                 .and_then(|()| controlador.add_AcceleratorKeyPressed(&tecla, &mut token))
         }
         .map_err(|e| e.to_string())

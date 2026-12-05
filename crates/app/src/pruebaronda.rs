@@ -309,6 +309,8 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("\"{}\", campo de la pregunta a la vista", paso()),
     );
     menu_de_edicion_con_teclado(a, i).await?;
+    panel_oculto_no_toma_el_teclado(a, i).await?;
+    la_cuenta_abierta_recibe_el_teclado(a, i).await?;
 
     ui.invoke_paso();
     hasta(5, || !resultado().is_empty()).await;
@@ -2588,11 +2590,19 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         .panel_de(&id)
         .ok_or("sin el panel a la vista".to_string())?;
     let antes = p.caidas();
+    let tumbado = Instant::now();
     drop(p.devtools("Page.crash", "{}"));
     let esperado = format!(
         "La página de {} se cerró sola y se volvió a abrir.",
         nucleo::dominio::nombre_proveedor(&id)
     );
+    // PART-047 (E-1): ProcessFailed llega después de que WebView2 escribe el volcado, que tarda lo que tarde
+    // en cada máquina; se espera el aviso con el techo de las operaciones y desde ahí corren los 20 s.
+    hasta(paneles::TECHO_EJECUTAR.as_secs(), || p.caidas() > antes).await;
+    a.medido(&format!(
+        "de Page.crash al aviso de la caída: {} ms",
+        tumbado.elapsed().as_millis()
+    ));
     let avisa = hasta(20, || ui.get_cabecera_problema() == esperado.as_str()).await;
     a.anotar(
         avisa && p.caidas() == antes + 1,
@@ -2768,7 +2778,14 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
         ("Mayús+F10", &[MAYUS, F10][..]),
         ("tecla de menú", &[MENU][..]),
     ] {
-        let en_campo = campo.is_some_and(|(x, y)| lector::al_frente(w) && lector::clic(w, x, y));
+        // E-3: si la app no pasa al frente, queda anotado quién lo tenía.
+        let frente = lector::al_frente(w);
+        let quien = if frente {
+            String::new()
+        } else {
+            format!(" (frente: {})", lector::quien_al_frente())
+        };
+        let en_campo = campo.is_some_and(|(x, y)| frente && lector::clic(w, x, y));
         esperar(300).await;
         let vigia = std::thread::spawn(move || Ok(lector::cerrar_menu_emergente(w, 5000)));
         let tecla = lector::al_frente(w) && lector::teclas(w, vks);
@@ -2776,7 +2793,7 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
         esperar(300).await;
         abre &= en_campo && tecla && visto;
         vistos.push(format!(
-            "{cual}: clic en el campo {en_campo}, tecla {tecla}, menú {visto}"
+            "{cual}: clic en el campo {en_campo}{quien}, tecla {tecla}, menú {visto}"
         ));
     }
     a.anotar(
@@ -2785,6 +2802,114 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
         &format!(
             "campo {campo:?} (error {error_campo:?}); {}",
             vistos.join("; ")
+        ),
+    );
+    Ok(())
+}
+
+/// PART-046: crear y cargar la página de un panel que no es el visible no le quita el teclado a la app: lo
+/// que se está escribiendo en «Tu pregunta» sigue ahí y no llega a esa página. Clic y teclas de verdad.
+async fn panel_oculto_no_toma_el_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let w = lector::hwnd_de(i.ui.window()).ok_or("sin el HWND de la ventana")?;
+    let buscar = |u: &lector::Uia| -> Result<Option<(i32, i32)>, String> {
+        Ok(u.nodos()?
+            .into_iter()
+            .find(|n| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta")
+            .map(|n| n.centro))
+    };
+    let campo = uia(w, buscar).await?;
+    let al_campo = || campo.is_some_and(|(x, y)| lector::al_frente(w) && lector::clic(w, x, y));
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
+    let visible = r.visible.borrow().clone().ok_or("sin panel visible")?;
+    let oculto = r
+        .en_la_vista()
+        .into_iter()
+        .find(|id| *id != visible)
+        .ok_or("un solo panel en la vista")?;
+
+    // Crear y cargar la página de un panel oculto mientras se escribe.
+    let clic = al_campo();
+    esperar(300).await;
+    i.crear_panel_de(&r, &oculto).await?;
+    esperar(500).await;
+    en(
+        i,
+        &oculto,
+        "window.teclasRecibidas = ''; addEventListener('keydown', (e) => window.teclasRecibidas += e.key, true); 'ok'",
+    )
+    .await?;
+    // Solo se anota: lo que ve un lector justo después, para compararlo con las fallas de publicar.
+    let lector_ve = uia(w, move |u| {
+        let campo = buscar(u)?;
+        let n = u.enfocado()?;
+        Ok(format!(
+            "campo {campo:?}; foco del lector «{}» tipo {}",
+            n.nombre, n.tipo
+        ))
+    })
+    .await;
+    let en_la_app = lector::foco() == w;
+    // Sin al_frente: traer la ventana al frente le devolvería el teclado y taparía la falla.
+    let tecla = lector::teclas(w, &[0x41, 0x42, 0x43]);
+    esperar(500).await;
+    let escrito = i.ui.get_pregunta().to_string();
+    let en_la_pagina = en(i, &oculto, "window.teclasRecibidas").await?;
+    let al_crear = clic && tecla && en_la_app && escrito == "abc" && en_la_pagina == "\"\"";
+
+    // Un panel oculto que pide el foco lo devuelve.
+    let antes_b = al_campo();
+    esperar(300).await;
+    let pedido = i.panel_de(&oculto).ok_or("sin el panel oculto")?.foco();
+    esperar(700).await;
+    let al_pedir = antes_b && pedido.is_ok() && lector::foco() == w;
+
+    // Un panel con el foco que sale del área lo devuelve.
+    al_campo();
+    esperar(300).await;
+    let entro = entrar_a_la_pagina(i, &visible).await && lector::foco() != w;
+    i.ui.invoke_ir("historial".into());
+    esperar(700).await;
+    let al_salir = lector::foco() == w;
+    i.ui.invoke_ir("ronda".into());
+    esperar(700).await;
+
+    a.anotar(
+        al_crear && al_pedir && entro && al_salir,
+        "un panel oculto no se queda con el teclado",
+        &format!(
+            "{oculto}: al crearse {al_crear} (clic {clic}, tecla {tecla}, teclado en la app {en_la_app}; campo «{escrito}»; la página recibió {en_la_pagina}; {lector_ve:?}); al pedir el foco {al_pedir}; {visible} entró {entro} y al salir del área lo devolvió {al_salir}"
+        ),
+    );
+    // El teclado vuelve a la app aunque la prueba haya fallado: las siguientes no dependen de esta.
+    al_campo();
+    esperar(300).await;
+    i.region.set(None);
+    i.ui.set_pregunta(slint::SharedString::new());
+    Ok(())
+}
+
+/// La página de una cuenta se abre a la vista: recibe el teclado, y «Volver» lo devuelve a la app.
+async fn la_cuenta_abierta_recibe_el_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let w = lector::hwnd_de(i.ui.window()).ok_or("sin el HWND de la ventana")?;
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
+    let id = r.visible.borrow().clone().ok_or("sin panel visible")?;
+    i.ui.invoke_ir("ajustes".into());
+    esperar(700).await;
+    let en_la_app = lector::al_frente(w) && lector::foco() == w;
+    i.ui.invoke_entrar(id.as_str().into());
+    esperar(3000).await;
+    let foco = lector::foco();
+    let entro = foco != 0 && foco != w;
+    i.ui.invoke_volver();
+    esperar(700).await;
+    let volvio = lector::foco() == w;
+    i.ui.invoke_ir("ronda".into());
+    esperar(700).await;
+    a.anotar(
+        en_la_app && entro && volvio,
+        "la página de una cuenta recibe el teclado al abrirse",
+        &format!(
+            "{id}: antes en la app {en_la_app}; al abrirse entró {entro}; al volver lo devolvió {volvio}"
         ),
     );
     Ok(())

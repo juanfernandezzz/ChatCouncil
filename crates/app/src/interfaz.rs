@@ -1014,6 +1014,12 @@ impl Interfaz {
             .borrow_mut()
             .insert(id.to_string(), p.clone());
         self.ubicar_cuenta();
+        // PART-046: la página que se abre a la vista recibe el teclado; antes se lo daba wry al crearla.
+        if p.a_la_vista()
+            && let Err(e) = p.foco()
+        {
+            eprintln!("La página de {id} no recibió el teclado: {e}");
+        }
         let r = p.navegar(&self.url_de(id, 0)).await;
         if r.is_err() {
             self.paginas_cuenta.borrow_mut().remove(id);
@@ -1376,7 +1382,7 @@ impl Interfaz {
                 p.rect(x, y, w, h).map(|()| p.frente())
             } else {
                 // Fuera de la ventana con su tamaño, no a 0×0: así una SPA sigue montando (PantallaRonda.Ubicar).
-                p.rect(-ancho - 100.0, 0.0, ancho, alto)
+                p.sacar(ancho, alto)
             };
             if let Err(e) = res {
                 eprintln!("No se pudo reacomodar el panel de {id}: {e}");
@@ -3050,7 +3056,7 @@ impl Interfaz {
     }
 
     /// Una página nueva para ese panel, con su URL cargada.
-    async fn crear_panel_de(&self, r: &Rc<Ronda>, id: &str) -> Result<(), String> {
+    pub(crate) async fn crear_panel_de(&self, r: &Rc<Ronda>, id: &str) -> Result<(), String> {
         let nav = self.navegador()?;
         self.paginas_de_rol_creadas
             .set(self.paginas_de_rol_creadas.get() + 1);
@@ -4416,7 +4422,7 @@ fn apartar(p: &Panel) -> Result<(), String> {
         if ancho > 0 { f64::from(ancho) } else { 1000.0 },
         if alto > 0 { f64::from(alto) } else { 700.0 },
     );
-    p.rect(-ancho - 100.0, 0.0, ancho, alto)
+    p.sacar(ancho, alto)
 }
 
 fn terminado(estado: &str) -> bool {

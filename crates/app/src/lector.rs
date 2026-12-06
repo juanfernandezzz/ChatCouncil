@@ -122,9 +122,10 @@ impl Uia {
         }
     }
 
-    /// PART-048 (E-2, E-5): recorre hasta que `listo` se cumple. Si el primer recorrido no lo cumple, anota lo
-    /// que listó (máximo 60 nodos) y los errores, y vuelve a recorrer cada 50 ms hasta 5 s; `desde` es el
-    /// cambio de la interfaz que la prueba espera ver.
+    /// PART-049 (D74): espera la condición previa de una lectura. Recorre cada 50 ms hasta que `listo` se cumple o
+    /// hasta 5000 ms; `desde` es el cambio de la interfaz que la prueba espera ver. Devuelve los nodos del recorrido
+    /// que la cumplió (o del último) y «MEDIDO <n> ms <nombres nuevos>»; si llegó al techo, también lo que listó
+    /// el primer recorrido (PART-048) y « · esperó 5000 ms».
     pub fn esperar_nodos(
         &self,
         listo: impl Fn(&[Nodo]) -> bool,
@@ -132,47 +133,46 @@ impl Uia {
     ) -> Result<Espera, String> {
         let inicio = std::time::Instant::now();
         let mut errores = Vec::new();
-        let primeros = self.recorrido(&mut errores)?;
-        if listo(&primeros) {
-            return Ok(Espera {
-                primeros,
-                medido: String::new(),
-            });
+        let mut v = self.recorrido(&mut errores)?;
+        let primeros: Vec<(i32, String)> = v.iter().map(|n| (n.tipo, n.nombre.clone())).collect();
+        let mut recorridos = 1;
+        while !listo(&v) && inicio.elapsed() < std::time::Duration::from_millis(5000) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            v = self.recorrido(&mut Vec::new())?;
+            recorridos += 1;
         }
-        let lista: Vec<String> = primeros
+        let encontrado = listo(&v);
+        let nuevos: Vec<&str> = v
             .iter()
-            .take(60)
-            .map(|n| format!("{} «{}»", n.tipo, n.nombre))
+            .map(|n| n.nombre.as_str())
+            .filter(|n| !n.is_empty() && !primeros.iter().any(|(_, p)| p == n))
+            .take(10)
             .collect();
         let mut medido = format!(
-            "MEDICIÓN primer recorrido: {} nodos en {} ms, a {} ms del cambio; errores de UIA {:?}; nodos {:?}",
-            primeros.len(),
-            inicio.elapsed().as_millis(),
-            inicio.duration_since(desde).as_millis(),
-            errores
-                .iter()
-                .map(|c| format!("{c:#010x}"))
-                .collect::<Vec<_>>(),
-            lista
+            "MEDIDO {} ms {nuevos:?} ({recorridos} recorridos)",
+            desde.elapsed().as_millis()
         );
-        let mut recorridos = 0;
-        while inicio.elapsed() < std::time::Duration::from_secs(5) {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            recorridos += 1;
-            let mut errores = Vec::new();
-            let v = self.recorrido(&mut errores)?;
-            if listo(&v) {
-                medido += &format!(
-                    "; apareció a los {} ms del primer recorrido ({} ms del cambio), recorrido {recorridos}, {} nodos",
-                    inicio.elapsed().as_millis(),
-                    desde.elapsed().as_millis(),
-                    v.len()
-                );
-                return Ok(Espera { primeros, medido });
-            }
+        if !encontrado {
+            medido += &format!(
+                "; MEDICIÓN primer recorrido: {} nodos; errores de UIA {:?}; nodos {:?} · esperó 5000 ms",
+                primeros.len(),
+                errores
+                    .iter()
+                    .filter(|c| **c != 0)
+                    .map(|c| format!("{c:#010x}"))
+                    .collect::<Vec<_>>(),
+                primeros
+                    .iter()
+                    .take(60)
+                    .map(|(t, n)| format!("{t} «{n}»"))
+                    .collect::<Vec<_>>()
+            );
         }
-        medido += &format!("; no apareció en 5 s ({recorridos} recorridos)");
-        Ok(Espera { primeros, medido })
+        Ok(Espera {
+            primeros: v,
+            medido,
+            encontrado,
+        })
     }
 
     /// El nodo que tiene el foco para el lector (el que Narrador lee).
@@ -189,11 +189,14 @@ impl Uia {
     }
 }
 
-/// Lo que vio esperar_nodos: el primer recorrido y la medición.
+/// Lo que vio esperar_nodos.
 pub struct Espera {
+    /// Los nodos del recorrido que cumplió la condición, o del último si llegó al techo. Conserva el nombre de
+    /// PART-048 porque pruebainterfaz.rs lo lee y queda fuera de PART-049.
     pub primeros: Vec<Nodo>,
-    /// Vacío si el primer recorrido ya cumplía.
+    /// «MEDIDO <n> ms …»; con la anotación de PART-048 y « · esperó 5000 ms» si no se cumplió.
     pub medido: String,
+    pub encontrado: bool,
 }
 
 fn nodo(e: IUIAutomationElement) -> Result<Nodo, String> {

@@ -983,3 +983,17 @@ Notes:
 - Slint 1.18.1 (i-slint-backend-winit-1.18.1/accesskit.rs): reload_tree y rebuild_tree_of_dirty_nodes se publican con Timer::single_shot(0), en una vuelta posterior del bucle; el campo es un componente condicional (ventana.rs:714, if root.etapa-pregunta && root.ancha). La propiedad se pone en true antes de que el árbol de AccessKit tenga el campo. Explica que pueda faltar un instante; sin la falla medida, el retraso real no está medido.
 - 0/60 no cierra E-2: su tasa previa en el runner era 1 en 60 (0/20 sobre 32fa383, 0/20 sobre f3ebfbd, 1/20 sobre a6ce473); con esa tasa, 0 en 60 pasa una vez de cada tres. E-4 («perfiles») está en autoprueba: 0/45 locales y 9 corridas de ci, no en repeticion.yml.
 - No hecho: medición en uso normal (10 veces), rojo provocado, arreglo, tanda final, gates completos, revisión, merge, publicar, actualización.
+
+### PART-047
+
+PART-047 DETENIDO (D71.5), sin merge: E-1 cerrado por su causa (arreglo 9e8a50e, rojo 66/68 y 128/129, verde 68/68 y 129/129) y fila oscura 13,59:1 (2fd09ec); E-2 volvió en repeticion.yml run 47519308486 corrida 16 («campo None (error None)»); E-3 a E-5 sin causa. Sus AC no se cumplieron completos; E-2 a E-6 siguen en PART-049.
+
+Artifacts:
+- gh run view 47519308486 --repo juanfernandezzz/ChatCouncil; C:\cc-target\corridas47\final\resumen.txt
+
+### PART-048
+
+PART-048 DETENIDO en el paso 1 por su regla: E-2 no apareció en 60 corridas del runner (47625476642, 47634831698, 47642820754) ni en 45 secuencias locales (corridas48\med, med2). Instrumentación 43e90ac y 00ef3f7; E-6 nueva. Sus AC no se cumplieron; E-2, E-5 y E-6 siguen en PART-049.
+
+Artifacts:
+- gh run view 47642820754 --repo juanfernandezzz/ChatCouncil; C:\cc-target\corridas48\med2\resumen.txt

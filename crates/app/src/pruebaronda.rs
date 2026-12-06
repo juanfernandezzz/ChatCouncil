@@ -310,6 +310,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("\"{}\", campo de la pregunta a la vista", paso()),
     );
     menu_de_edicion_con_teclado(a, i, t_etapa).await?;
+    e2_provocado(a, i).await?;
     panel_oculto_no_toma_el_teclado(a, i).await?;
     la_cuenta_abierta_recibe_el_teclado(a, i).await?;
 
@@ -2815,7 +2816,59 @@ async fn menu_de_edicion_con_teclado(
     Ok(())
 }
 
-/// PART-048: el centro de «Tu pregunta» en el primer recorrido de UIA y, si faltaba, la medición.
+/// PART-049 (D73): E-2 provocado. El campo «Tu pregunta» se vuelve a crear con el mismo cambio que hace la app
+/// al entrar a Pregunta (interfaz.rs, set_etapa_pregunta); en ese instante otro hilo llena la cola de la ventana
+/// con WM_NULL durante 300 ms, y UIA busca el campo mientras la cola sigue llena.
+async fn e2_provocado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let ui = &i.ui;
+    let w = lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
+    let es = |n: &lector::Nodo| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta";
+    let (mut todos, mut vistos) = (true, Vec::new());
+    for _ in 0..5 {
+        ui.set_etapa_pregunta(false);
+        // Sin el campo en UIA antes de volver a crearlo: si no, la consulta vería el de antes.
+        let fuera = uia(w, move |u| {
+            Ok(u.esperar_nodos(|v| !v.iter().any(es), Instant::now())?
+                .encontrado)
+        })
+        .await;
+        let desde = Instant::now();
+        ui.set_etapa_pregunta(true);
+        let cola = std::thread::spawn(move || {
+            let (fin, mut n) = (Instant::now() + Duration::from_millis(300), 0u32);
+            while Instant::now() < fin {
+                // SAFETY: PostMessageW solo encola; w es la ventana de la app, viva durante la prueba.
+                n += u32::from(
+                    unsafe {
+                        windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                            Some(windows::Win32::Foundation::HWND(w as *mut _)),
+                            windows::Win32::UI::WindowsAndMessaging::WM_NULL,
+                            windows::Win32::Foundation::WPARAM(0),
+                            windows::Win32::Foundation::LPARAM(0),
+                        )
+                    }
+                    .is_ok(),
+                );
+            }
+            Ok(n)
+        });
+        // PART-049 (D74): la misma lectura, después de que exista el campo (techo 5 s).
+        let campo = uia(w, move |u| campo_medido(u, desde)).await;
+        let encolados = esperar_hilo(cola).await.unwrap_or(0);
+        let error_campo = campo.as_ref().err().cloned();
+        let (campo, medido) = campo.unwrap_or_default();
+        // Solo cuenta si de verdad se provocó: el campo de antes salió de UIA y la cola se llenó.
+        todos &= campo.is_some() && fuera == Ok(true) && encolados > 0;
+        vistos.push(format!(
+            "campo {campo:?} (error {error_campo:?}); sin el campo antes {fuera:?}; {encolados} WM_NULL{}",
+            y_medido(&medido)
+        ));
+    }
+    a.anotar(todos, "E-2 provocado", &vistos.join(" | "));
+    Ok(())
+}
+
+/// PART-049 (D74): el centro de «Tu pregunta» cuando ya está en UIA (espera hasta 5 s) y la medición.
 fn campo_medido(u: &lector::Uia, desde: Instant) -> Result<(Option<(i32, i32)>, String), String> {
     let es = |n: &lector::Nodo| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta";
     let e = u.esperar_nodos(|v| v.iter().any(es), desde)?;
@@ -2825,7 +2878,7 @@ fn campo_medido(u: &lector::Uia, desde: Instant) -> Result<(Option<(i32, i32)>, 
     ))
 }
 
-/// La medición de PART-048 al final de una anotación, si la hubo.
+/// La medición de esperar_nodos al final de una anotación.
 fn y_medido(medido: &str) -> String {
     if medido.is_empty() {
         String::new()
@@ -3549,10 +3602,27 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
             ),
         );
     }
+    let desde = Instant::now();
     ui.window().set_size(antes);
     esperar(400).await;
 
     // F1, F2 y F3 desde la página: la página devuelve la tecla a la app.
+    // PART-049 (D74, E-6): antes, la vista ancha ya publicada en UIA («Más…» del panel con alto).
+    let medido_ancha = uia(w, move |u| {
+        Ok(u.esperar_nodos(
+            |v| {
+                v.iter().any(|n| {
+                    n.tipo == lector::BOTON
+                        && n.nombre.starts_with("Más acciones del panel ")
+                        && n.alto > 0
+                })
+            },
+            desde,
+        )?
+        .medido)
+    })
+    .await
+    .unwrap_or_else(|e| format!("error de UIA {e}"));
     let v0 = visible();
     let (e2, m2) = entrar_medido(i, &v0).await;
     pulsar(w, &[F2]).await;
@@ -3567,7 +3637,8 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
         e2 && e1 && e3 && v1 != v0 && v2 == v0 && aviso,
         "F1, F2 y F3 desde la página",
         &format!(
-            "dentro {e2}/{e1}/{e3}; F2 {v0} → {v1}; F1 → {v2}; F3 abre el aviso: {aviso}{}{}{}",
+            "dentro {e2}/{e1}/{e3}; F2 {v0} → {v1}; F1 → {v2}; F3 abre el aviso: {aviso}{}{}{}{}",
+            y_medido(&medido_ancha),
             y_medido(&m2),
             y_medido(&m1),
             y_medido(&m3)

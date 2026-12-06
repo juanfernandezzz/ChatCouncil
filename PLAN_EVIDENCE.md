@@ -974,10 +974,12 @@ Files:
 
 Checks:
 - cargo fmt; cargo clippy -p app --all-targets -D warnings: en verde en 43e90ac y 00ef3f7.
-- repeticion.yml: 43e90ac run 47625476642 20/20 (129/129 cada una); 00ef3f7 run 47634831698 20/20; 00ef3f7 run 47642820754 (rama repeticion/00ef3f7-b) 20/20. Total 60/60, ninguna MEDICIÓN.
+- repeticion.yml: 43e90ac run 47625476642 20/20 (129/129 cada una); 00ef3f7 run 47634831698 intento 1 20/20 (intento 2 cancelado por Code: la re-ejecución chocaba con el artefacto del mismo nombre; sin resultado); 00ef3f7 run 47642820754 (rama repeticion/00ef3f7-b) 20/20. Total 60/60, ninguna MEDICIÓN.
+- ci (autoprueba, pruebainterfaz y pruebaronda en debug, pruebaronda en release), todos en verde: 47625466245, 47625469094, 47625476657 (43e90ac); 47634821556, 47634825961, 47634831761, 47642820733 (00ef3f7); 47652215645, 47652219471 (568837d, checks del PR 33).
 - Tanda local release: C:\cc-target\corridas48\med (binario 43e90ac, sha256 257B4189E69D398AF0C6FB133078198DD1F572F8A662480AA4C8075F781AF207) 14 en verde y la 15 con E-6; C:\cc-target\corridas48\med2 (binario 00ef3f7, sha256 2C4B27CE1B024F1FD4F4214D295E1C5B487E6FAA06C4C1FE8366E9BACB2E2279) 30/30 en verde. Ninguna salida con MEDICIÓN.
 
 Notes:
 - E-6 (nueva): corridas48\med\15\salida.txt, «FALLA F1, F2 y F3 desde la página: dentro false/true/true; F2 gemini → claude; F1 → gemini; F3 abre el aviso: true» (128/129), justo después de volver la ventana de 560 de ancho a su tamaño. No está en ninguna corrida de PART-046 ni 047. Con la anotación nueva: 0 en 30 locales y 40 del runner.
 - Slint 1.18.1 (i-slint-backend-winit-1.18.1/accesskit.rs): reload_tree y rebuild_tree_of_dirty_nodes se publican con Timer::single_shot(0), en una vuelta posterior del bucle; el campo es un componente condicional (ventana.rs:714, if root.etapa-pregunta && root.ancha). La propiedad se pone en true antes de que el árbol de AccessKit tenga el campo. Explica que pueda faltar un instante; sin la falla medida, el retraso real no está medido.
+- 0/60 no cierra E-2: su tasa previa en el runner era 1 en 60 (0/20 sobre 32fa383, 0/20 sobre f3ebfbd, 1/20 sobre a6ce473); con esa tasa, 0 en 60 pasa una vez de cada tres. E-4 («perfiles») está en autoprueba: 0/45 locales y 9 corridas de ci, no en repeticion.yml.
 - No hecho: medición en uso normal (10 veces), rojo provocado, arreglo, tanda final, gates completos, revisión, merge, publicar, actualización.

@@ -2957,17 +2957,42 @@ async fn pagina_con_foco(i: &Interfaz, id: &str) -> bool {
 
 /// El foco dentro de la página del panel visible, como lo deja F4.
 async fn entrar_a_la_pagina(i: &Interfaz, id: &str) -> bool {
-    let ok = i.panel_visible().is_some_and(|p| p.foco().is_ok());
+    entrar_medido(i, id).await.0
+}
+
+/// PART-048 (E-6): entrar_a_la_pagina y, si la página no tomó el foco, qué respondió cada paso y quién tenía
+/// el teclado de Windows.
+async fn entrar_medido(i: &Interfaz, id: &str) -> (bool, String) {
+    let t = Instant::now();
+    let pedido = i.panel_visible().map(|p| p.foco());
     i.region.set(Some("pagina"));
-    let mut dentro = false;
+    let mut ultimo = Err(String::new());
     for _ in 0..25 {
-        dentro = pagina_con_foco(i, id).await;
-        if dentro {
+        ultimo = en(i, id, "document.hasFocus()").await;
+        if ultimo.as_deref() == Ok("true") {
             break;
         }
         esperar(200).await;
     }
-    ok && dentro
+    if matches!(pedido, Some(Ok(()))) && ultimo.as_deref() == Ok("true") {
+        return (true, String::new());
+    }
+    let w = lector::hwnd_de(i.ui.window()).unwrap_or(0);
+    let pagina = en(
+        i,
+        id,
+        "document.visibilityState + ' ' + document.readyState + ' ' + (document.activeElement && document.activeElement.tagName)",
+    )
+    .await;
+    (
+        false,
+        format!(
+            "MEDICIÓN {id}: foco() {pedido:?}; hasFocus {ultimo:?} a los {} ms; teclado de Windows en {:#x} (app {w:#x}); frente {}; página {pagina:?}",
+            t.elapsed().as_millis(),
+            lector::foco(),
+            lector::quien_al_frente()
+        ),
+    )
 }
 
 /// Los píxeles del anillo de foco (#3A79E0, con 6 de tolerancia por el suavizado) en la ventana.
@@ -3529,19 +3554,24 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
 
     // F1, F2 y F3 desde la página: la página devuelve la tecla a la app.
     let v0 = visible();
-    let e2 = entrar_a_la_pagina(i, &v0).await;
+    let (e2, m2) = entrar_medido(i, &v0).await;
     pulsar(w, &[F2]).await;
     let v1 = visible();
-    let e1 = entrar_a_la_pagina(i, &v1).await;
+    let (e1, m1) = entrar_medido(i, &v1).await;
     pulsar(w, &[F1]).await;
     let v2 = visible();
-    let e3 = entrar_a_la_pagina(i, &v2).await;
+    let (e3, m3) = entrar_medido(i, &v2).await;
     pulsar(w, &[F3]).await;
     let aviso = f3_abre_el_aviso(i, w).await;
     a.anotar(
         e2 && e1 && e3 && v1 != v0 && v2 == v0 && aviso,
         "F1, F2 y F3 desde la página",
-        &format!("dentro {e2}/{e1}/{e3}; F2 {v0} → {v1}; F1 → {v2}; F3 abre el aviso: {aviso}"),
+        &format!(
+            "dentro {e2}/{e1}/{e3}; F2 {v0} → {v1}; F1 → {v2}; F3 abre el aviso: {aviso}{}{}{}",
+            y_medido(&m2),
+            y_medido(&m1),
+            y_medido(&m3)
+        ),
     );
 
     // Tab que sale: pasado el último control de la página, el foco vuelve a la app.

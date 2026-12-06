@@ -51,6 +51,11 @@ impl Uia {
     /// Los nodos de la app, en orden del documento, sin entrar a otras ventanas nativas: la página del
     /// proveedor es otra ventana y no es parte de la jerarquía de la app (INV-IFZ-005).
     pub fn nodos(&self) -> Result<Vec<Nodo>, String> {
+        self.recorrido(&mut Vec::new())
+    }
+
+    /// nodos(), y en errores el HRESULT de cada llamada de UIA que el recorrido toma como «sin más hijos».
+    pub fn recorrido(&self, errores: &mut Vec<i32>) -> Result<Vec<Nodo>, String> {
         // SAFETY: llamada COM sobre el IUIAutomation que este hilo creó y que no sale de él.
         let andar = unsafe { self.uia.ControlViewWalker() }.map_err(|e| e.to_string())?;
         let mut v = Vec::new();
@@ -58,10 +63,14 @@ impl Uia {
         while let Some(e) = pila.pop() {
             let mut hijos = Vec::new();
             // SAFETY: el recorredor y e son objetos COM vivos de este hilo.
-            let mut h = unsafe { andar.GetFirstChildElement(&e) }.ok();
+            let mut h = unsafe { andar.GetFirstChildElement(&e) }
+                .map_err(|x| errores.push(x.code().0))
+                .ok();
             while let Some(x) = h {
                 // SAFETY: ídem, con x, el hermano anterior, vivo.
-                h = unsafe { andar.GetNextSiblingElement(&x) }.ok();
+                h = unsafe { andar.GetNextSiblingElement(&x) }
+                    .map_err(|x| errores.push(x.code().0))
+                    .ok();
                 hijos.push(x);
             }
             for x in hijos.into_iter().rev() {
@@ -113,6 +122,59 @@ impl Uia {
         }
     }
 
+    /// PART-048 (E-2, E-5): recorre hasta que `listo` se cumple. Si el primer recorrido no lo cumple, anota lo
+    /// que listó (máximo 60 nodos) y los errores, y vuelve a recorrer cada 50 ms hasta 5 s; `desde` es el
+    /// cambio de la interfaz que la prueba espera ver.
+    pub fn esperar_nodos(
+        &self,
+        listo: impl Fn(&[Nodo]) -> bool,
+        desde: std::time::Instant,
+    ) -> Result<Espera, String> {
+        let inicio = std::time::Instant::now();
+        let mut errores = Vec::new();
+        let primeros = self.recorrido(&mut errores)?;
+        if listo(&primeros) {
+            return Ok(Espera {
+                primeros,
+                medido: String::new(),
+            });
+        }
+        let lista: Vec<String> = primeros
+            .iter()
+            .take(60)
+            .map(|n| format!("{} «{}»", n.tipo, n.nombre))
+            .collect();
+        let mut medido = format!(
+            "MEDICIÓN primer recorrido: {} nodos en {} ms, a {} ms del cambio; errores de UIA {:?}; nodos {:?}",
+            primeros.len(),
+            inicio.elapsed().as_millis(),
+            inicio.duration_since(desde).as_millis(),
+            errores
+                .iter()
+                .map(|c| format!("{c:#010x}"))
+                .collect::<Vec<_>>(),
+            lista
+        );
+        let mut recorridos = 0;
+        while inicio.elapsed() < std::time::Duration::from_secs(5) {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            recorridos += 1;
+            let mut errores = Vec::new();
+            let v = self.recorrido(&mut errores)?;
+            if listo(&v) {
+                medido += &format!(
+                    "; apareció a los {} ms del primer recorrido ({} ms del cambio), recorrido {recorridos}, {} nodos",
+                    inicio.elapsed().as_millis(),
+                    desde.elapsed().as_millis(),
+                    v.len()
+                );
+                return Ok(Espera { primeros, medido });
+            }
+        }
+        medido += &format!("; no apareció en 5 s ({recorridos} recorridos)");
+        Ok(Espera { primeros, medido })
+    }
+
     /// El nodo que tiene el foco para el lector (el que Narrador lee).
     pub fn enfocado(&self) -> Result<Nodo, String> {
         // SAFETY: llamada COM de este hilo; el elemento que devuelve no sale de él.
@@ -125,6 +187,13 @@ impl Uia {
         // SAFETY: ídem.
         unsafe { self.uia.CompareElements(a, b) }.is_ok_and(|r| r.as_bool())
     }
+}
+
+/// Lo que vio esperar_nodos: el primer recorrido y la medición.
+pub struct Espera {
+    pub primeros: Vec<Nodo>,
+    /// Vacío si el primer recorrido ya cumplía.
+    pub medido: String,
 }
 
 fn nodo(e: IUIAutomationElement) -> Result<Nodo, String> {

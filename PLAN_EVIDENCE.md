@@ -963,3 +963,21 @@ Artifacts:
 - Binario release a6ce473: sha256 C683558761F10DB32ACF6F8DC8C10016FAD33B498FB00063B04E31A64AC55851.
 - Tanda local (C:\cc-target\corridas47\final): 17 secuencias completas en verde; detenida en la 18 (auto 68/68, pi1 20/20, pi2 10/10).
 - repeticion.yml sobre a6ce473, run 47519308486: 19/20. Corrida 16: «FALLA Mayús+F10 y la tecla de menú abren el menú de edición del campo: campo None (error None); Mayús+F10: clic en el campo false, tecla true, menú false; tecla de menú: clic en el campo false, tecla true, menú false». Es E-2: no hay merge ni publicación. Detalle en handoff.md.
+
+### PART-048
+Summary: DETENIDO en el paso 1 por su regla: E-2 no apareció en 60 corridas del runner ni en 45 secuencias locales completas con la instrumentación nueva. Sin causa, sin arreglo, sin merge, sin publicar, sin actualizar.
+
+Files:
+- plans/PART48_PLAN.ai.md, MASTER_PLAN.md (251889c)
+- crates/app/src/lector.rs, pruebaronda.rs, pruebainterfaz.rs (43e90ac): Uia::recorrido guarda los HRESULT que nodos() tomaba como «sin más hijos»; Uia::esperar_nodos anota, si falta el nodo, los nodos del primer recorrido (hasta 60), los errores y a los cuántos ms aparece (cada 50 ms hasta 5 s). Usado en menu_de_edicion_con_teclado, panel_oculto_no_toma_el_teclado (primera búsqueda), «enviar a todos: lector…» y E-5 («Más… lleva el nombre del panel»). El resultado de las pruebas sigue saliendo del primer recorrido.
+- crates/app/src/pruebaronda.rs (00ef3f7): E-6, entrar_medido separa foco() de document.hasFocus() y anota tiempo, teclado de Windows, frente y estado de la página.
+
+Checks:
+- cargo fmt; cargo clippy -p app --all-targets -D warnings: en verde en 43e90ac y 00ef3f7.
+- repeticion.yml: 43e90ac run 47625476642 20/20 (129/129 cada una); 00ef3f7 run 47634831698 20/20; 00ef3f7 run 47642820754 (rama repeticion/00ef3f7-b) 20/20. Total 60/60, ninguna MEDICIÓN.
+- Tanda local release: C:\cc-target\corridas48\med (binario 43e90ac, sha256 257B4189E69D398AF0C6FB133078198DD1F572F8A662480AA4C8075F781AF207) 14 en verde y la 15 con E-6; C:\cc-target\corridas48\med2 (binario 00ef3f7, sha256 2C4B27CE1B024F1FD4F4214D295E1C5B487E6FAA06C4C1FE8366E9BACB2E2279) 30/30 en verde. Ninguna salida con MEDICIÓN.
+
+Notes:
+- E-6 (nueva): corridas48\med\15\salida.txt, «FALLA F1, F2 y F3 desde la página: dentro false/true/true; F2 gemini → claude; F1 → gemini; F3 abre el aviso: true» (128/129), justo después de volver la ventana de 560 de ancho a su tamaño. No está en ninguna corrida de PART-046 ni 047. Con la anotación nueva: 0 en 30 locales y 40 del runner.
+- Slint 1.18.1 (i-slint-backend-winit-1.18.1/accesskit.rs): reload_tree y rebuild_tree_of_dirty_nodes se publican con Timer::single_shot(0), en una vuelta posterior del bucle; el campo es un componente condicional (ventana.rs:714, if root.etapa-pregunta && root.ancha). La propiedad se pone en true antes de que el árbol de AccessKit tenga el campo. Explica que pueda faltar un instante; sin la falla medida, el retraso real no está medido.
+- No hecho: medición en uso normal (10 veces), rojo provocado, arreglo, tanda final, gates completos, revisión, merge, publicar, actualización.

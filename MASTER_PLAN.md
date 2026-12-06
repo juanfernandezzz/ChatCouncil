@@ -237,5 +237,10 @@
 - [ ] Part 47: Read `plans/PART47_PLAN.ai.md`
   - Scenario: SCN-047
   - Outcome: E-1 a E-5 cerrados por su causa y la fila actual del tema oscuro con 3:1, con 60 secuencias seguidas sin fallas
+  - Evidence: recorded
+
+- [ ] Part 48: Read `plans/PART48_PLAN.ai.md`
+  - Scenario: SCN-048
+  - Outcome: E-2 y E-5 cerrados por su causa y E-3 y E-4 como no reproducidos, con 60 secuencias locales y 60 corridas en el runner sin fallas
   - Evidence: pending
 

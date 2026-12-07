@@ -997,3 +997,45 @@ PART-048 DETENIDO en el paso 1 por su regla: E-2 no apareció en 60 corridas del
 
 Artifacts:
 - gh run view 47642820754 --repo juanfernandezzz/ChatCouncil; C:\cc-target\corridas48\med2\resumen.txt
+
+### PART-049
+
+AC1 rojo: E-2 provocado sin espera, «campo None (error None)» 3 de 5 con cola llena 300 ms (corridas49\rojo300, binario b49\rojo300) y 4 de 5 con el flood final limitado a 8000 WM_NULL, 0 rechazados (corridas49\rojo2, build temporal sin la espera, no commiteado).
+
+Artifacts:
+- grep -a "E-2 provocado" C:\cc-target\corridas49\rojo2\salida.txt
+
+### PART-049
+
+AC2 verde: con esperar_nodos, E-2 provocado 5 de 5 con MEDIDO 429-638 ms (corridas49\gate2-rel, 130/130) y verde en las 60 locales y las 60 del runner sobre 9b1a255.
+
+Artifacts:
+- grep -a "OK E-2 provocado" C:\cc-target\corridas49\gate2-rel\salida.txt
+
+### PART-049
+
+AC3 caso de falla: prueba temporal no commiteada esperando «Nodo que no existe»: FALLA con «MEDIDO 5085 ms [] (45 recorridos); MEDICIÓN primer recorrido ... · esperó 5000 ms» (corridas49\temp). Corrido antes del reintento ante errores de UIA; el camino del techo es el mismo y ahora suma «último error».
+
+Artifacts:
+- grep -a "caso de falla" C:\cc-target\corridas49\temp\salida.txt
+
+### PART-049
+
+AC4 aserciones: git diff 08744b9..9b1a255 de pruebaronda.rs solo quita dos comentarios y el formato de detalle de «F1, F2 y F3 desde la página» (suma la MEDIDO de la vista ancha). Ningún primer argumento de a.anotar cambia; se agrega la prueba nueva «E-2 provocado». E-5 (pruebainterfaz.rs:854, fuera de C) toma la espera por lector.rs sin tocar ese archivo.
+
+Artifacts:
+- git diff 08744b9..9b1a255 -- crates/app/src/pruebaronda.rs
+
+### PART-049
+
+AC5 uso normal (release, perfil de prueba, sin carga), desde set_etapa_pregunta(true) hasta «Tu pregunta» en UIA: 154, 135, 66, 145, 60, 150, 155, 66, 132, 61 ms; mediana 133,5 ms; máximo 155 ms (menos de 1000 ms: sin problema de accesibilidad). corridas49\temp.
+
+Artifacts:
+- grep -a "uso normal" C:\cc-target\corridas49\temp\salida.txt
+
+### PART-049
+
+AC6 tandas sobre 9b1a255: local 60/60 sin fallas (corridas49\final2\resumen.txt, binario sha256 E4D6FB9A09A5D5FF75D3CDCF9A72DE1167F7B9A38ED3A8A903E7CB38F7DA5575); repeticion.yml 47747372047, 47747399433, 47747420100: fallidas 0 de 20 cada una. ci 47747332220 y 47747326260 en verde a la primera. 5ec1aac falló antes (E-2 provocado y la sonda, causa: flood a la cuota de la cola); no cuenta.
+
+Artifacts:
+- gh run view 47747372047 --repo juanfernandezzz/ChatCouncil

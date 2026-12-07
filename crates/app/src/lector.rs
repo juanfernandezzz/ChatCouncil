@@ -133,15 +133,25 @@ impl Uia {
     ) -> Result<Espera, String> {
         let inicio = std::time::Instant::now();
         let mut errores = Vec::new();
-        let mut v = self.recorrido(&mut errores)?;
-        let primeros: Vec<(i32, String)> = v.iter().map(|n| (n.tipo, n.nombre.clone())).collect();
+        let mut ultimo = self.recorrido(&mut errores);
+        let primeros: Vec<(i32, String)> = ultimo
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|n| (n.tipo, n.nombre.clone()))
+            .collect();
         let mut recorridos = 1;
-        while !listo(&v) && inicio.elapsed() < std::time::Duration::from_millis(5000) {
+        // Un recorrido con error (un nodo que desaparece mientras se rearma el árbol) no corta la espera.
+        while !ultimo.as_deref().is_ok_and(&listo)
+            && inicio.elapsed() < std::time::Duration::from_millis(5000)
+        {
             std::thread::sleep(std::time::Duration::from_millis(50));
-            v = self.recorrido(&mut Vec::new())?;
+            ultimo = self.recorrido(&mut Vec::new());
             recorridos += 1;
         }
-        let encontrado = listo(&v);
+        let encontrado = ultimo.as_deref().is_ok_and(&listo);
+        let error_final = ultimo.as_ref().err().cloned();
+        let v = ultimo.unwrap_or_default();
         let nuevos: Vec<&str> = v
             .iter()
             .map(|n| n.nombre.as_str())
@@ -154,7 +164,7 @@ impl Uia {
         );
         if !encontrado {
             medido += &format!(
-                "; MEDICIÓN primer recorrido: {} nodos; errores de UIA {:?}; nodos {:?} · esperó 5000 ms",
+                "; MEDICIÓN primer recorrido: {} nodos; errores de UIA {:?}; nodos {:?}; último error {error_final:?} · esperó 5000 ms",
                 primeros.len(),
                 errores
                     .iter()

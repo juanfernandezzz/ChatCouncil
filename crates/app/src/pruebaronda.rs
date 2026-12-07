@@ -2825,42 +2825,54 @@ async fn e2_provocado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
     let es = |n: &lector::Nodo| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta";
     let (mut todos, mut vistos) = (true, Vec::new());
     for _ in 0..5 {
-        ui.set_etapa_pregunta(false);
-        // Sin el campo en UIA antes de volver a crearlo: si no, la consulta vería el de antes.
-        let fuera = uia(w, move |u| {
-            Ok(u.esperar_nodos(|v| !v.iter().any(es), Instant::now())?
-                .encontrado)
-        })
-        .await;
+        // Sin el campo en UIA antes de volver a crearlo: si no, la consulta vería el de antes. Si la app volvió a
+        // poner la etapa (interfaz.rs, mostrar_ronda en cada refresco), se vuelve a quitar: hasta 3 veces.
+        let (mut fuera, mut puestas, mut propiedad) = (Ok(false), 0, true);
+        while fuera != Ok(true) && propiedad && puestas < 3 {
+            ui.set_etapa_pregunta(false);
+            puestas += 1;
+            fuera = uia(w, move |u| {
+                Ok(u.esperar_nodos(|v| !v.iter().any(es), Instant::now())?
+                    .encontrado)
+            })
+            .await;
+            propiedad = ui.get_etapa_pregunta();
+        }
         let desde = Instant::now();
         ui.set_etapa_pregunta(true);
         let cola = std::thread::spawn(move || {
-            let (fin, mut n) = (Instant::now() + Duration::from_millis(300), 0u32);
-            while Instant::now() < fin {
+            let fin = Instant::now() + Duration::from_millis(300);
+            let (mut n, mut fallas, mut error) = (0u32, 0u32, None);
+            // Por debajo de la cuota de 10000 mensajes de la cola (0x80070718): al llegar a ella se pierden
+            // los mensajes de la app y de WebView2, y la sonda de la captura se atrasa (PART-049, ABAB en debug).
+            while Instant::now() < fin && n < 8000 && fallas == 0 {
                 // SAFETY: PostMessageW solo encola; w es la ventana de la app, viva durante la prueba.
-                n += u32::from(
-                    unsafe {
-                        windows::Win32::UI::WindowsAndMessaging::PostMessageW(
-                            Some(windows::Win32::Foundation::HWND(w as *mut _)),
-                            windows::Win32::UI::WindowsAndMessaging::WM_NULL,
-                            windows::Win32::Foundation::WPARAM(0),
-                            windows::Win32::Foundation::LPARAM(0),
-                        )
+                match unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        Some(windows::Win32::Foundation::HWND(w as *mut _)),
+                        windows::Win32::UI::WindowsAndMessaging::WM_NULL,
+                        windows::Win32::Foundation::WPARAM(0),
+                        windows::Win32::Foundation::LPARAM(0),
+                    )
+                } {
+                    Ok(()) => n += 1,
+                    Err(e) => {
+                        fallas += 1;
+                        error = Some(format!("{:#010x}", e.code().0));
                     }
-                    .is_ok(),
-                );
+                }
             }
-            Ok(n)
+            Ok((n, fallas, error))
         });
         // PART-049 (D74): la misma lectura, después de que exista el campo (techo 5 s).
         let campo = uia(w, move |u| campo_medido(u, desde)).await;
-        let encolados = esperar_hilo(cola).await.unwrap_or(0);
+        let (encolados, fallas, error_cola) = esperar_hilo(cola).await.unwrap_or_default();
         let error_campo = campo.as_ref().err().cloned();
         let (campo, medido) = campo.unwrap_or_default();
         // Solo cuenta si de verdad se provocó: el campo de antes salió de UIA y la cola se llenó.
         todos &= campo.is_some() && fuera == Ok(true) && encolados > 0;
         vistos.push(format!(
-            "campo {campo:?} (error {error_campo:?}); sin el campo antes {fuera:?}; {encolados} WM_NULL{}",
+            "campo {campo:?} (error {error_campo:?}); sin el campo antes {fuera:?} (etapa {propiedad}, {puestas} puestas); {encolados} WM_NULL, {fallas} rechazados {error_cola:?}{}",
             y_medido(&medido)
         ));
     }

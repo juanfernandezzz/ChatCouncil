@@ -196,13 +196,23 @@ async fn caida_del_renderer(a: &mut Anotador, p: &Panel, datos: &Path) -> Result
     let antes = lineas().len();
     let (caidas, nav) = (p.caidas(), p.navegaciones());
     // El renderer cae sin responder: la respuesta de DevTools no se espera.
+    let tumbado = Instant::now();
     drop(p.devtools("Page.crash", "{}"));
-    let limite = Instant::now() + Duration::from_secs(20);
+    // PART-047 (E-1): WebView2 escribe el volcado de la página caída y recién después avisa ProcessFailed
+    // (process-related-events); el volcado tardó de 2,6 a 10,9 s aquí y más de 30 s en el CI. Se espera el
+    // aviso con el techo de las operaciones, no un plazo fijo desde la caída.
+    let limite = tumbado + paneles::TECHO_EJECUTAR;
     while Instant::now() < limite && !(p.caidas() > caidas && p.navegaciones() > nav) {
         let _ = paneles::dormir(Duration::from_millis(100)).await;
     }
+    a.medido(&format!(
+        "de Page.crash al aviso de la caída: {} ms",
+        tumbado.elapsed().as_millis()
+    ));
     let mut responde = String::new();
-    while Instant::now() < limite + Duration::from_secs(10) {
+    // Antes la página tenía hasta 30 s desde la caída para responder; ahora, 30 s desde el aviso.
+    let limite = Instant::now() + Duration::from_secs(30);
+    while Instant::now() < limite {
         if let Ok(r) = p.ejecutar_con_techo("1 + 1", Duration::from_secs(2)).await {
             responde = r;
             if responde == "2" {

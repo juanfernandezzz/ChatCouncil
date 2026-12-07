@@ -1,26 +1,17 @@
 # HANDOFF PARA EL PRÓXIMO LOTE
-(Hechos comprobados hasta antes del merge de PART-045; lo posterior al merge va en el informe.)
-- Rama part-045 sobre main 521d39b (PART-044, PR #31). Antes: PART-043 e36d785 (PR #30), PART-042 39147aa (PR #29). Comprobación: git log --oneline -12.
+(Hechos comprobados en la rama part-046 hasta el commit de este archivo. Lo posterior al merge, como la Release, la versión instalada y el sha del registro, va solo en el informe, según D60.)
 
-## PART-045 (el verificador)
-- Cada hallazgo llega al verificador como H##|CATEGORIA|EJE|P#,P#|DESCRIPCION («—» sin respuestas). Textos nuevos literales; «CUATRO REGLAS». sha de prompt-verificador.ts ede23af3…e7930.
-- Sexto campo opcional en CONFIRMA y CONTRADICE (P# o NINGUNA). El parser mira la forma; el informe descarta el valor entero si alguna P# no está en «Condiciones de la ronda» (la lista de P# válidas no llega al parser sin tocar puerta.rs).
-- Informe: « · la fuente sostiene a P1,P3» o « · la fuente no sostiene a ninguna», al final de la primera línea del ítem. El archivo del redactor ya lleva la salida cruda del verificador (anonimizar_verificaciones), con el sexto campo: no se cambió.
-- La prueba contra Prompts.json del verificador quedó ignorada («R62, PART-045»). Una línea de cinco campos sin comillas que termine en «| P1» se lee como sexto campo.
-- Casos raros que dejan texto de más en la cita sin perder nada (revisión del delta): un valor inválido con barra de cierre, un valor entre comillas y una cita sin comillas envolventes con una comilla suelta.
-- SIN VER: la línea en un informe de una ronda real con un verificador que escriba el sexto campo.
+## PART-049
+- Commits: 5ec1aac (esperas y E-2 provocado), 9b1a255 (arreglo del flood y del reintento) y el de este archivo. Comprobación: git log --oneline 08744b9..HEAD.
+- Causa de E-2 (D73), probada: con la cola de la ventana llena, Slint publica el árbol de AccessKit con Timer::single_shot(0) una vuelta más tarde, y UIA no ve «Tu pregunta». Rojo provocado: 3 de 5 (C:\cc-target\corridas49\rojo300) y 4 de 5 con el flood final (corridas49\rojo2).
+- Arreglo (D74): Uia::esperar_nodos (lector.rs) espera la condición previa. Sondea cada 50 ms hasta 5000 ms, reintenta si un recorrido falla y la lectura usa ese recorrido. Anota «MEDIDO <n> ms»; al techo, la anotación de PART-048 y « · esperó 5000 ms». Lo usan E-2 (campo_medido), «enviar a todos: lector…», E-5 (pruebainterfaz.rs:854, sin tocar ese archivo) y E-6, que ahora espera «Más…» con alto después de volver al tamaño normal.
+- La prueba nueva «E-2 provocado» queda como regresión (pruebaronda 130 comprobaciones). Su flood para en 8000 WM_NULL o al primer rechazo. En 5ec1aac llegaba a la cuota de 10000 (0x80070718) y atrasaba «la sonda no traba la captura» (ABAB en debug, C:\cc-target\b49\abA y abB).
+- Uso normal: el campo aparece en UIA a 60-155 ms del cambio de etapa (mediana 133,5 ms; corridas49\temp).
+- Pasadas sobre 9b1a255: 60/60 locales (corridas49\final2\resumen.txt, binario sha256 E4D6FB9A…5575) y repeticion.yml 47747372047, 47747399433 y 47747420100, 0 de 20 fallidas cada una. ci 47747332220 y 47747326260 en verde.
+- Errores E-2 a E-6: E-2 cerrado por su causa; E-3 a E-6 sin reproducir en 120 pasadas con instrumentación (D71 1A).
+- plannable: PART-047 y PART-048 completas como DETENIDAS; PART-049 completa; verify 702/0. El plan PART49 está en formato @PlannablePlan con el texto del lote, porque el formato literal no pasa verify.
 
-## Sigue abierto de PART-044
-- publicar del merge 521d39b FALLÓ (run 47093896002): pruebaronda 125/127 en el CI, y no salió Release para esa versión (0.2.48); ci del mismo merge, en verde. Fallaron «Mayús+F10 y la tecla de menú abren el menú de edición del campo» (clic en el campo false) y «enviar a todos: lector, Esc es «No» y el foco vuelve al botón» (foco después vacío). Las dos son de foco; la causa no se investigó. No se relanzó ni se tocó el gate. Comprobación: gh run view 47093896002 --log-failed.
-- Muse: sin medir la forma de la URL de una conversación y de un enlace compartido (pide login), ni el compositor en vivo, ni si Enviar se deshabilita vacío. muse.ai (host) y la query con muse, muse.ai o muse-* sí cuentan como fuga.
-- En tema claro #00FFFF contra el fondo da 1,25:1 (WCAG 1.4.11 pide 3:1) y la fila actual casi no se ve. Siguen con el acento de Windows la selección en LineEdit/TextEdit estándar y la barra del desplegable.
-- La migración de seleccion-proveedores.json puede dejar fuera un octavo investigador, y la ronda CC-2 pausada en etapa 3 podría fallar con «el sello ya persistido ... no coincide». validar_consejo acepta un operador vacío si specs.json no trajera el de por defecto.
-- Texto de Ayuda «Investigadores: los proveedores sin rol…» inexacto; _notaSkills de muse contradice el README.
-
-## Sigue abierto de PART-042 y PART-043
-- Fuentes de Gemini (B4): sin cumplir; las URL de los chips piden un clic. La respuesta de Kimi de CC-3 no trae href, causa no conocida.
-- Causas 3 y 4 sin eventos suficientes (3: ninguno; 4: 2 de 9). Pruebas de foco intermitentes en local (última corrida completa de PART-045: 127/127).
-- Selectores sin alternativa sin idioma: submit de Gemini y Perplexity, modelLabel de Mistral y Qwen, canvas.cerrar de Mistral, completion de GLM y Claude. GLM lee solo el último .chat-markdown.
-- Captura de imágenes y archivos: fuera de esta build (3B).
-- openspec desactualizado: DAT-001, DAT-002, VER-001, IFZ-022.
-- Pendiente de Juan en memoria: botón para mostrar los paneles de los roles.
+## Pendiente
+- En E-2 provocado, cuando la app repone la etapa antes de terminar la espera, esa vuelta no prueba el retraso: en gate2-dbg pasó 2 de 5 veces, con «etapa true» y el campo en el primer recorrido. La prueba pasa igual porque sí vio el campo afuera.
+- Ramas remotas repeticion/* de PART-047 a PART-049 (incluidas 9b1a255, 9b1a255-b y 9b1a255-c): quedan; las borra Juan.
+- Copias de perfiles en C:\cc-target\tmp: se dejan (Juan, «deja»).

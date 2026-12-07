@@ -5,6 +5,9 @@ use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
+use windows::Win32::System::Threading::{
+    OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+};
 use windows::Win32::UI::Accessibility::{
     CUIAutomation, IUIAutomation, IUIAutomationElement, IUIAutomationInvokePattern,
     IUIAutomationTogglePattern, ToggleState_On, UIA_InvokePatternId, UIA_TogglePatternId,
@@ -15,8 +18,10 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetForegroundWindow, GetGUIThreadInfo, SetCursorPos, SetForegroundWindow,
+    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowTextW,
+    GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow,
 };
+use windows::core::PWSTR;
 
 pub const BOTON: i32 = 50000;
 pub const CASILLA: i32 = 50002;
@@ -46,6 +51,11 @@ impl Uia {
     /// Los nodos de la app, en orden del documento, sin entrar a otras ventanas nativas: la página del
     /// proveedor es otra ventana y no es parte de la jerarquía de la app (INV-IFZ-005).
     pub fn nodos(&self) -> Result<Vec<Nodo>, String> {
+        self.recorrido(&mut Vec::new())
+    }
+
+    /// nodos(), y en errores el HRESULT de cada llamada de UIA que el recorrido toma como «sin más hijos».
+    pub fn recorrido(&self, errores: &mut Vec<i32>) -> Result<Vec<Nodo>, String> {
         // SAFETY: llamada COM sobre el IUIAutomation que este hilo creó y que no sale de él.
         let andar = unsafe { self.uia.ControlViewWalker() }.map_err(|e| e.to_string())?;
         let mut v = Vec::new();
@@ -53,10 +63,14 @@ impl Uia {
         while let Some(e) = pila.pop() {
             let mut hijos = Vec::new();
             // SAFETY: el recorredor y e son objetos COM vivos de este hilo.
-            let mut h = unsafe { andar.GetFirstChildElement(&e) }.ok();
+            let mut h = unsafe { andar.GetFirstChildElement(&e) }
+                .map_err(|x| errores.push(x.code().0))
+                .ok();
             while let Some(x) = h {
                 // SAFETY: ídem, con x, el hermano anterior, vivo.
-                h = unsafe { andar.GetNextSiblingElement(&x) }.ok();
+                h = unsafe { andar.GetNextSiblingElement(&x) }
+                    .map_err(|x| errores.push(x.code().0))
+                    .ok();
                 hijos.push(x);
             }
             for x in hijos.into_iter().rev() {
@@ -108,6 +122,69 @@ impl Uia {
         }
     }
 
+    /// PART-049 (D74): espera la condición previa de una lectura. Recorre cada 50 ms hasta que `listo` se cumple o
+    /// hasta 5000 ms; `desde` es el cambio de la interfaz que la prueba espera ver. Devuelve los nodos del recorrido
+    /// que la cumplió (o del último) y «MEDIDO <n> ms <nombres nuevos>»; si llegó al techo, también lo que listó
+    /// el primer recorrido (PART-048) y « · esperó 5000 ms».
+    pub fn esperar_nodos(
+        &self,
+        listo: impl Fn(&[Nodo]) -> bool,
+        desde: std::time::Instant,
+    ) -> Result<Espera, String> {
+        let inicio = std::time::Instant::now();
+        let mut errores = Vec::new();
+        let mut ultimo = self.recorrido(&mut errores);
+        let primeros: Vec<(i32, String)> = ultimo
+            .as_deref()
+            .unwrap_or_default()
+            .iter()
+            .map(|n| (n.tipo, n.nombre.clone()))
+            .collect();
+        let mut recorridos = 1;
+        // Un recorrido con error (un nodo que desaparece mientras se rearma el árbol) no corta la espera.
+        while !ultimo.as_deref().is_ok_and(&listo)
+            && inicio.elapsed() < std::time::Duration::from_millis(5000)
+        {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            ultimo = self.recorrido(&mut Vec::new());
+            recorridos += 1;
+        }
+        let encontrado = ultimo.as_deref().is_ok_and(&listo);
+        let error_final = ultimo.as_ref().err().cloned();
+        let v = ultimo.unwrap_or_default();
+        let nuevos: Vec<&str> = v
+            .iter()
+            .map(|n| n.nombre.as_str())
+            .filter(|n| !n.is_empty() && !primeros.iter().any(|(_, p)| p == n))
+            .take(10)
+            .collect();
+        let mut medido = format!(
+            "MEDIDO {} ms {nuevos:?} ({recorridos} recorridos)",
+            desde.elapsed().as_millis()
+        );
+        if !encontrado {
+            medido += &format!(
+                "; MEDICIÓN primer recorrido: {} nodos; errores de UIA {:?}; nodos {:?}; último error {error_final:?} · esperó 5000 ms",
+                primeros.len(),
+                errores
+                    .iter()
+                    .filter(|c| **c != 0)
+                    .map(|c| format!("{c:#010x}"))
+                    .collect::<Vec<_>>(),
+                primeros
+                    .iter()
+                    .take(60)
+                    .map(|(t, n)| format!("{t} «{n}»"))
+                    .collect::<Vec<_>>()
+            );
+        }
+        Ok(Espera {
+            primeros: v,
+            medido,
+            encontrado,
+        })
+    }
+
     /// El nodo que tiene el foco para el lector (el que Narrador lee).
     pub fn enfocado(&self) -> Result<Nodo, String> {
         // SAFETY: llamada COM de este hilo; el elemento que devuelve no sale de él.
@@ -120,6 +197,16 @@ impl Uia {
         // SAFETY: ídem.
         unsafe { self.uia.CompareElements(a, b) }.is_ok_and(|r| r.as_bool())
     }
+}
+
+/// Lo que vio esperar_nodos.
+pub struct Espera {
+    /// Los nodos del recorrido que cumplió la condición, o del último si llegó al techo. Conserva el nombre de
+    /// PART-048 porque pruebainterfaz.rs lo lee y queda fuera de PART-049.
+    pub primeros: Vec<Nodo>,
+    /// «MEDIDO <n> ms …»; con la anotación de PART-048 y « · esperó 5000 ms» si no se cumplió.
+    pub medido: String,
+    pub encontrado: bool,
 }
 
 fn nodo(e: IUIAutomationElement) -> Result<Nodo, String> {
@@ -174,6 +261,43 @@ pub fn al_frente(ventana: isize) -> bool {
     unsafe {
         let _ = SetForegroundWindow(HWND(ventana as *mut _));
         GetForegroundWindow().0 as isize == ventana
+    }
+}
+
+/// PART-047 (E-3): la ventana que tiene el frente, con su proceso, título y clase, para decir quién lo tenía
+/// cuando la app no pudo pasar adelante.
+pub fn quien_al_frente() -> String {
+    // SAFETY: los búferes son locales y se pasan con su largo; el handle del proceso se cierra con CloseHandle explícito.
+    unsafe {
+        let h = GetForegroundWindow();
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(h, Some(&mut pid));
+        let (mut titulo, mut clase) = ([0u16; 256], [0u16; 256]);
+        let t = usize::try_from(GetWindowTextW(h, &mut titulo)).unwrap_or(0);
+        let c = usize::try_from(GetClassNameW(h, &mut clase)).unwrap_or(0);
+        let exe = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            .ok()
+            .and_then(|p| {
+                let mut ruta = [0u16; 512];
+                let mut largo = ruta.len() as u32;
+                let r = QueryFullProcessImageNameW(
+                    p,
+                    PROCESS_NAME_WIN32,
+                    PWSTR(ruta.as_mut_ptr()),
+                    &mut largo,
+                );
+                let _ = windows::Win32::Foundation::CloseHandle(p);
+                r.ok()
+                    .map(|()| String::from_utf16_lossy(&ruta[..largo as usize]))
+            })
+            .unwrap_or_default();
+        let exe = exe.rsplit('\\').next().unwrap_or_default();
+        format!(
+            "hwnd {} pid {pid} ({exe}) «{}» clase {}",
+            h.0 as isize,
+            String::from_utf16_lossy(&titulo[..t]),
+            String::from_utf16_lossy(&clase[..c])
+        )
     }
 }
 

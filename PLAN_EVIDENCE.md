@@ -935,3 +935,107 @@ PART-045, correccion de evidencia: la linea anterior citaba ponytail-review ante
 
 Artifacts:
 - cargo test --workspace; cargo clippy --workspace --all-targets -- -D warnings
+
+### PART-046
+
+PART-046. CAUSA: wry 0.57.2 da el teclado a cada webview al crearlo (webview2/mod.rs: MoveFocus programatico, focused=true por defecto); el registro instrumentado (sin commit, corridas46/m-*/medir.txt) muestra GotFocus tras cada «panel creado». Linea base sobre 32fa383: 20 release y 20 debug, 127/127 las 40; las dos pruebas de publicar no fallaron en local, asi que su relacion con la causa es una inferencia. ROJO de la prueba nueva «un panel oculto no se queda con el teclado»: 127/128 en debug y release (al crearse false; la pagina recibio "abc"; al pedir el foco false; al salir false). VERDE 128/128. ARREGLO: with_focused(false), manejador GotFocus que devuelve el teclado a la ventana si el panel no esta a la vista, y sacar() con focus_parent. La revision hallo que la cuenta abierta con «Entrar» ya no recibia el teclado: rojo 128/129, verde 129/129 (c75eb9a). TECLA REAL: la prueba usa clic y teclas reales mientras la pagina oculta carga: campo «abc», la pagina recibio "". CORRIDAS FINALES sobre c75eb9a (release sha256 5FFAE82D...3815): tanda sec4, 20 release + 5 debug: las dos pruebas del lote y las dos nuevas OK 20/20 release y 5/5 debug, contadas por nombre; autoprueba y pruebainterfaz 1-3 en 0 en las 20; pruebaronda 129/129 en 24 de 25; rel-04 128/129 en otra prueba, «la cabecera avisa la caida del renderer: caidas 0 -> 1; ""»: la corrida duro unos 20 s mas que las vecinas (257 s contra 234-242) y el cierre del navegador llego 1 s despues del ProcessFailed, lectura: el aviso de WebView2 llego al final de los 20 s de espera; es 1 falla en 122 corridas locales guardadas y el diff del lote no toca esa prueba, al_fallar, tomar ni la cabecera. Tanda anterior sec3 (mismo binario): 12 de 13 en 129/129; rel-13 128/129 en Mayus+F10: en el primer intento el clic y la tecla no salieron porque la app no estaba al frente; el segundo intento paso; no se vio que ventana lo tenia y en sec4, con registro de la ventana al frente, solo aparecen ChatCouncil y el powershell que lanza. Mayus+F10 en release sobre el binario final: 32 de 33. Sobre d558701 (sec2): 20/20 release y 5/5 debug en 128/128; autoprueba 67/68 una vez (rel-02, perfiles: no se pudo borrar los datos del perfil, sin respuesta en 90 s). CI: PASO nuevo «pruebaronda con el binario release» en verde (run 47300975378 sobre c75eb9a, 129/129). TEMA CLARO: borde #006B6B contra #FAFAFA 6,07:1 (antes boton 1,2 y fila 1,11); tema oscuro 0 pixeles distintos; en oscuro la fila actual mide 2,33:1 (#146060 contra #1C1C1C), no cambiada; botones cian 13,59:1; capturas antes y despues en claro y oscuro (corridas46/tema/capturas). TEXTOS comparados por script: Ayuda nuevo 1 vez, viejo 0; muse._notaSkills identico. Sha de specs.json actualizado en datos.rs. MUSE: URL de conversacion medida https://muse.ai/thread/<uuid>, ya cubierta por la regla de host y su prueba (sin rojo posible); Muse no ofrece enlace compartido en el hilo (cabecera y menu Fijar/Cambiar nombre/Archivar/Eliminar, nada elegido). INFORME.RS: la lista de P# validos se calcula una vez; pruebas sin cambio de salida. OPENSPEC: DAT-001, DAT-002, VER-001, IFZ-022. GATES: fmt, clippy -D warnings y cargo test --workspace en 0 sobre el codigo de c75eb9a. REVISION (hecha antes de esta linea): ecc:rust-reviewer: 1) el foco tomado por un panel oculto vuelve a la app y no a la pagina visible: no aplicado, el lote pide que vuelva a la ventana de la app; 2) sacar no devolvia el teclado si fallaba el movimiento: aplicado, sin prueba roja posible sin inyectar la falla; 3) cuenta sin teclado: aplicado con rojo y verde. ponytail-review sobre el diff: sin hallazgos de recorte ni errores nuevos; enviar. wry verificado en el codigo fuente de la version fijada.
+
+Artifacts:
+- corridas46/sec4: 20 release + 5 debug; cargo test --workspace; ci run 47300975378
+
+### PART-046
+
+PART-046, correccion de evidencia: la linea anterior trata rel-04 como ajena al lote; no esta probado. El PR #33 (run 47370334291, pull_request, 1dc8e2f) fallo en autoprueba 65/68: tras Page.crash no llego ProcessFailed en 30 s; el run push del mismo sha paso. Hay tres casos de un aviso o respuesta de WebView2 que no llego a tiempo, todos sobre binarios posteriores al cambio: sec2/rel-02 (ClearBrowsingData, 90 s), sec4/rel-04 (cabecera tras la caida) y este. El manejador GotFocus nuevo esta activo en el panel de autoprueba (nunca pasa por frente()). Relacion causal sin probar. Linea base anterior: 14 runs verdes con la caida en OK. Sin merge, sin relanzar, sin push.
+
+Artifacts:
+- gh run view 47370334291 --log-failed
+
+### PART-047
+
+PART-047, DETENIDO sin merge por el criterio de cierre (E-2 a E-5 sin causa tras medirlos). E-1: causa en la prueba (ProcessFailed llega después del volcado, 2,6 a 10,9 s en ABAB 30+30 con y sin GotFocus); rojo con el volcado demorado 40 s: autoprueba 66/68 y pruebaronda 128/129; verde 68/68 y 129/129; arreglo 9e8a50e. Fila oscura: borde #00FFFF 13,59:1, claro 0 pixeles distintos (2fd09ec). E-2: repeticion.yml 0/20 en 32fa383 (47476466911) y 0/20 en f3ebfbd (47476494731). Tanda combinada de 30 secuencias release (binario instrumentado 8441DB82...): auto 68/68, pi 20/10/24, pruebaronda 129/129 las 30; E-3, E-4 y E-5 no se repitieron. E-4: borrado 190-6945 ms; Defender a 160 % en el lento, correlacion sin causa. Gates en el arbol final: fmt, clippy -D warnings, cargo test --workspace en verde.
+
+Artifacts:
+- C:\cc-target\corridas47\t1\resumen.txt; corridas47\rojo; corridas47\tema; corridas47\rep
+
+#### Cierre de PART-047 (D71.5), 2026-12-05: DETENIDO
+- ponytail-review del diff main..part-046 (después de la revisión): sin hallazgos. Revisé E-1 en autoprueba y pruebaronda, quien_al_frente, a_la_vista/sacar/GotFocus en paneles, las pruebas nuevas de teclado, repeticion.yml y ci.yml. frente/sacar/rect_real son solo de Windows y se llaman sin cfg, pero eso ya pasaba en main con frente.
+- a6ce473: el comentario SAFETY de quien_al_frente dice CloseHandle explícito.
+- Binario release a6ce473: sha256 C683558761F10DB32ACF6F8DC8C10016FAD33B498FB00063B04E31A64AC55851.
+- Tanda local (C:\cc-target\corridas47\final): 17 secuencias completas en verde; detenida en la 18 (auto 68/68, pi1 20/20, pi2 10/10).
+- repeticion.yml sobre a6ce473, run 47519308486: 19/20. Corrida 16: «FALLA Mayús+F10 y la tecla de menú abren el menú de edición del campo: campo None (error None); Mayús+F10: clic en el campo false, tecla true, menú false; tecla de menú: clic en el campo false, tecla true, menú false». Es E-2: no hay merge ni publicación. Detalle en handoff.md.
+
+### PART-048
+Summary: DETENIDO en el paso 1 por su regla: E-2 no apareció en 60 corridas del runner ni en 45 secuencias locales completas con la instrumentación nueva. Sin causa, sin arreglo, sin merge, sin publicar, sin actualizar.
+
+Files:
+- plans/PART48_PLAN.ai.md, MASTER_PLAN.md (251889c)
+- crates/app/src/lector.rs, pruebaronda.rs, pruebainterfaz.rs (43e90ac): Uia::recorrido guarda los HRESULT que nodos() tomaba como «sin más hijos»; Uia::esperar_nodos anota, si falta el nodo, los nodos del primer recorrido (hasta 60), los errores y a los cuántos ms aparece (cada 50 ms hasta 5 s). Usado en menu_de_edicion_con_teclado, panel_oculto_no_toma_el_teclado (primera búsqueda), «enviar a todos: lector…» y E-5 («Más… lleva el nombre del panel»). El resultado de las pruebas sigue saliendo del primer recorrido.
+- crates/app/src/pruebaronda.rs (00ef3f7): E-6, entrar_medido separa foco() de document.hasFocus() y anota tiempo, teclado de Windows, frente y estado de la página.
+
+Checks:
+- cargo fmt; cargo clippy -p app --all-targets -D warnings: en verde en 43e90ac y 00ef3f7.
+- repeticion.yml: 43e90ac run 47625476642 20/20 (129/129 cada una); 00ef3f7 run 47634831698 intento 1 20/20 (intento 2 cancelado por Code: la re-ejecución chocaba con el artefacto del mismo nombre; sin resultado); 00ef3f7 run 47642820754 (rama repeticion/00ef3f7-b) 20/20. Total 60/60, ninguna MEDICIÓN.
+- ci (autoprueba, pruebainterfaz y pruebaronda en debug, pruebaronda en release), todos en verde: 47625466245, 47625469094, 47625476657 (43e90ac); 47634821556, 47634825961, 47634831761, 47642820733 (00ef3f7); 47652215645, 47652219471 (568837d, checks del PR 33).
+- Tanda local release: C:\cc-target\corridas48\med (binario 43e90ac, sha256 257B4189E69D398AF0C6FB133078198DD1F572F8A662480AA4C8075F781AF207) 14 en verde y la 15 con E-6; C:\cc-target\corridas48\med2 (binario 00ef3f7, sha256 2C4B27CE1B024F1FD4F4214D295E1C5B487E6FAA06C4C1FE8366E9BACB2E2279) 30/30 en verde. Ninguna salida con MEDICIÓN.
+
+Notes:
+- E-6 (nueva): corridas48\med\15\salida.txt, «FALLA F1, F2 y F3 desde la página: dentro false/true/true; F2 gemini → claude; F1 → gemini; F3 abre el aviso: true» (128/129), justo después de volver la ventana de 560 de ancho a su tamaño. No está en ninguna corrida de PART-046 ni 047. Con la anotación nueva: 0 en 30 locales y 40 del runner.
+- Slint 1.18.1 (i-slint-backend-winit-1.18.1/accesskit.rs): reload_tree y rebuild_tree_of_dirty_nodes se publican con Timer::single_shot(0), en una vuelta posterior del bucle; el campo es un componente condicional (ventana.rs:714, if root.etapa-pregunta && root.ancha). La propiedad se pone en true antes de que el árbol de AccessKit tenga el campo. Explica que pueda faltar un instante; sin la falla medida, el retraso real no está medido.
+- 0/60 no cierra E-2: su tasa previa en el runner era 1 en 60 (0/20 sobre 32fa383, 0/20 sobre f3ebfbd, 1/20 sobre a6ce473); con esa tasa, 0 en 60 pasa una vez de cada tres. E-4 («perfiles») está en autoprueba: 0/45 locales y 9 corridas de ci, no en repeticion.yml.
+- No hecho: medición en uso normal (10 veces), rojo provocado, arreglo, tanda final, gates completos, revisión, merge, publicar, actualización.
+
+### PART-047
+
+PART-047 DETENIDO (D71.5), sin merge: E-1 cerrado por su causa (arreglo 9e8a50e, rojo 66/68 y 128/129, verde 68/68 y 129/129) y fila oscura 13,59:1 (2fd09ec); E-2 volvió en repeticion.yml run 47519308486 corrida 16 («campo None (error None)»); E-3 a E-5 sin causa. Sus AC no se cumplieron completos; E-2 a E-6 siguen en PART-049.
+
+Artifacts:
+- gh run view 47519308486 --repo juanfernandezzz/ChatCouncil; C:\cc-target\corridas47\final\resumen.txt
+
+### PART-048
+
+PART-048 DETENIDO en el paso 1 por su regla: E-2 no apareció en 60 corridas del runner (47625476642, 47634831698, 47642820754) ni en 45 secuencias locales (corridas48\med, med2). Instrumentación 43e90ac y 00ef3f7; E-6 nueva. Sus AC no se cumplieron; E-2, E-5 y E-6 siguen en PART-049.
+
+Artifacts:
+- gh run view 47642820754 --repo juanfernandezzz/ChatCouncil; C:\cc-target\corridas48\med2\resumen.txt
+
+### PART-049
+
+AC1 rojo: E-2 provocado sin espera, «campo None (error None)» 3 de 5 con cola llena 300 ms (corridas49\rojo300, binario b49\rojo300) y 4 de 5 con el flood final limitado a 8000 WM_NULL, 0 rechazados (corridas49\rojo2, build temporal sin la espera, no commiteado).
+
+Artifacts:
+- grep -a "E-2 provocado" C:\cc-target\corridas49\rojo2\salida.txt
+
+### PART-049
+
+AC2 verde: con esperar_nodos, E-2 provocado 5 de 5 con MEDIDO 429-638 ms (corridas49\gate2-rel, 130/130) y verde en las 60 locales y las 60 del runner sobre 9b1a255.
+
+Artifacts:
+- grep -a "OK E-2 provocado" C:\cc-target\corridas49\gate2-rel\salida.txt
+
+### PART-049
+
+AC3 caso de falla: prueba temporal no commiteada esperando «Nodo que no existe»: FALLA con «MEDIDO 5085 ms [] (45 recorridos); MEDICIÓN primer recorrido ... · esperó 5000 ms» (corridas49\temp). Corrido antes del reintento ante errores de UIA; el camino del techo es el mismo y ahora suma «último error».
+
+Artifacts:
+- grep -a "caso de falla" C:\cc-target\corridas49\temp\salida.txt
+
+### PART-049
+
+AC4 aserciones: git diff 08744b9..9b1a255 de pruebaronda.rs solo quita dos comentarios y el formato de detalle de «F1, F2 y F3 desde la página» (suma la MEDIDO de la vista ancha). Ningún primer argumento de a.anotar cambia; se agrega la prueba nueva «E-2 provocado». E-5 (pruebainterfaz.rs:854, fuera de C) toma la espera por lector.rs sin tocar ese archivo.
+
+Artifacts:
+- git diff 08744b9..9b1a255 -- crates/app/src/pruebaronda.rs
+
+### PART-049
+
+AC5 uso normal (release, perfil de prueba, sin carga), desde set_etapa_pregunta(true) hasta «Tu pregunta» en UIA: 154, 135, 66, 145, 60, 150, 155, 66, 132, 61 ms; mediana 133,5 ms; máximo 155 ms (menos de 1000 ms: sin problema de accesibilidad). corridas49\temp.
+
+Artifacts:
+- grep -a "uso normal" C:\cc-target\corridas49\temp\salida.txt
+
+### PART-049
+
+AC6 tandas sobre 9b1a255: local 60/60 sin fallas (corridas49\final2\resumen.txt, binario sha256 E4D6FB9A09A5D5FF75D3CDCF9A72DE1167F7B9A38ED3A8A903E7CB38F7DA5575); repeticion.yml 47747372047, 47747399433, 47747420100: fallidas 0 de 20 cada una. ci 47747332220 y 47747326260 en verde a la primera. 5ec1aac falló antes (E-2 provocado y la sonda, causa: flood a la cuota de la cola); no cuenta.
+
+Artifacts:
+- gh run view 47747372047 --repo juanfernandezzz/ChatCouncil

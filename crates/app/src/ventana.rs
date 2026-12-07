@@ -44,6 +44,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
     global Enfasis {
         out property <color> fondo: #00FFFF;
         out property <color> texto: #000000;
+        // PART-046: en tema claro el cian da 1,25:1 contra el fondo; el borde lo delimita a 3:1 o más (WCAG 1.4.11).
+        out property <length> borde: Palette.color-scheme == ColorScheme.light ? 1px : 0px;
+        out property <color> color-borde: #006B6B;
     }
 
     // El foco visible de todos los controles: un borde de 2 px en #3A79E0 (WCAG 2.4.7).
@@ -91,6 +94,8 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         // pinta encima, sin eventos ni nombre propio; el botón de abajo sigue siendo el que se pulsa y se lee.
         if root.primario && root.habilitado : Rectangle {
             border-radius: 4px;
+            border-width: Enfasis.borde;
+            border-color: Enfasis.color-borde;
             background: b.pressed ? Enfasis.fondo.with-alpha(0.8) : Enfasis.fondo;
             Text { text: root.text; color: Enfasis.texto; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
         }
@@ -336,6 +341,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         callback activar(string);
         min-height: 48px;
         background: fila.actual ? Enfasis.fondo.transparentize(70%) : transparent;
+        // PART-047: en oscuro el cian al 30 % da 2,33:1 contra el fondo; el borde #00FFFF la delimita (WCAG 1.4.11).
+        border-width: fila.actual ? 1px : 0px;
+        border-color: Palette.color-scheme == ColorScheme.dark ? Enfasis.fondo : Enfasis.color-borde;
         border-radius: 6px;
         // IFZ-020 y 021: la fila es un botón para el lector, con el proveedor y el estado unidos con «, ».
         accessible-role: button;
@@ -1003,7 +1011,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                 Parrafo { text: "7. Informe: la app comprueba las direcciones web que citaron los verificadores y arma una carpeta con el informe en Markdown y PDF y las respuestas de cada investigador."; }
                                 TituloBloque { text: "Palabras de la app"; }
                                 Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini, Muse y los demás). En una ronda, cada proveedor es investigador u operador."; }
-                                Parrafo { text: "Investigadores: los proveedores sin rol. Responden la pregunta y después, en la Revisión de pares, revisan a ciegas las respuestas de los otros."; }
+                                Parrafo { text: "Investigadores: los proveedores que eliges en Ajustes, de dos a siete. Responden la pregunta y después, en la Revisión de pares, revisan a ciegas las respuestas de los otros."; }
                                 Parrafo { text: "Operadores: los proveedores con un rol: el integrador, los dos verificadores y el redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
                                 TituloBloque { text: "Atajos de teclado"; }
                                 Parrafo { text: "F1 y F2: el panel anterior y el siguiente. Ctrl+Mayús+Tab y Ctrl+Tab hacen lo mismo."; }

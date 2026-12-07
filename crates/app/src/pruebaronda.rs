@@ -300,6 +300,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         ),
     );
     hasta(10, || paso() == "Pegar la pregunta en los paneles").await;
+    let t_etapa = Instant::now();
     a.anotar(
         paso() == "Pegar la pregunta en los paneles"
             && ui.get_barra_titulo() == "Pregunta · 1 de 7"
@@ -308,7 +309,10 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         "etapa Pregunta",
         &format!("\"{}\", campo de la pregunta a la vista", paso()),
     );
-    menu_de_edicion_con_teclado(a, i).await?;
+    menu_de_edicion_con_teclado(a, i, t_etapa).await?;
+    e2_provocado(a, i).await?;
+    panel_oculto_no_toma_el_teclado(a, i).await?;
+    la_cuenta_abierta_recibe_el_teclado(a, i).await?;
 
     ui.invoke_paso();
     hasta(5, || !resultado().is_empty()).await;
@@ -582,27 +586,35 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let w = lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
     ui.invoke_enviar_a_todos();
     hasta(10, || ui.get_capa_abierta()).await;
+    let t_capa = Instant::now();
     esperar(500).await;
-    let leido = uia(w, |u| {
-        let nodos = u.nodos()?;
-        let grupo = nodos
-            .iter()
-            .any(|n| n.tipo == GRUPO && n.nombre == "Antes de enviar la pregunta");
-        let cuerpo = nodos.iter().any(|n| {
-            n.nombre.starts_with("En cada panel debe estar activada")
-                && n.nombre
-                    .ends_with("¿Está activado lo necesario en cada panel?")
-        });
-        let botones = ["Sí, enviar", "No, todavía no"].iter().all(|b| {
-            nodos
+    let leido = uia(w, move |u| {
+        let grupo = |v: &[lector::Nodo]| {
+            v.iter()
+                .any(|n| n.tipo == GRUPO && n.nombre == "Antes de enviar la pregunta")
+        };
+        let cuerpo = |v: &[lector::Nodo]| {
+            v.iter().any(|n| {
+                n.nombre.starts_with("En cada panel debe estar activada")
+                    && n.nombre
+                        .ends_with("¿Está activado lo necesario en cada panel?")
+            })
+        };
+        let botones = |v: &[lector::Nodo]| {
+            ["Sí, enviar", "No, todavía no"]
                 .iter()
-                .any(|n| n.tipo == lector::BOTON && n.nombre == *b)
-        });
-        Ok((grupo, cuerpo, botones, u.enfocado()?.nombre))
+                .all(|b| v.iter().any(|n| n.tipo == lector::BOTON && n.nombre == *b))
+        };
+        let e = u.esperar_nodos(|v| grupo(v) && cuerpo(v) && botones(v), t_capa)?;
+        let v = &e.primeros;
+        Ok((
+            (grupo(v), cuerpo(v), botones(v), u.enfocado()?.nombre),
+            e.medido,
+        ))
     })
     .await;
     let error_leido = leido.as_ref().err().cloned();
-    let leido = leido.unwrap_or_default();
+    let (leido, medido_leido) = leido.unwrap_or_default();
     let esc = pulsar(w, &[ESC]).await;
     let cerro = hasta(5, || !ui.get_capa_abierta()).await;
     esperar(300).await;
@@ -620,7 +632,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && foco == "Enviar a todos los paneles pegados de esta etapa"
             && clics_esc == 0,
         "enviar a todos: lector, Esc es «No» y el foco vuelve al botón",
-        &format!("título, cuerpo, botones, foco: {leido:?}; Esc {esc}; foco después «{foco}»; clics {clics_esc}; error al leer: {error_leido:?} / {error_foco:?}"),
+        &format!("título, cuerpo, botones, foco: {leido:?}; Esc {esc}; foco después «{foco}»; clics {clics_esc}; error al leer: {error_leido:?} / {error_foco:?}{}", y_medido(&medido_leido)),
     );
     // ESC-016/017: un caso de falla por panel. Gemini con el texto cambiado, Claude con un mensaje ya enviado,
     // Mistral sin botón y Perplexity con una página que se traga el clic; los demás se envían (Kimi con Enter).
@@ -2588,11 +2600,19 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         .panel_de(&id)
         .ok_or("sin el panel a la vista".to_string())?;
     let antes = p.caidas();
+    let tumbado = Instant::now();
     drop(p.devtools("Page.crash", "{}"));
     let esperado = format!(
         "La página de {} se cerró sola y se volvió a abrir.",
         nucleo::dominio::nombre_proveedor(&id)
     );
+    // PART-047 (E-1): ProcessFailed llega después de que WebView2 escribe el volcado, que tarda lo que tarde
+    // en cada máquina; se espera el aviso con el techo de las operaciones y desde ahí corren los 20 s.
+    hasta(paneles::TECHO_EJECUTAR.as_secs(), || p.caidas() > antes).await;
+    a.medido(&format!(
+        "de Page.crash al aviso de la caída: {} ms",
+        tumbado.elapsed().as_millis()
+    ));
     let avisa = hasta(20, || ui.get_cabecera_problema() == esperado.as_str()).await;
     a.anotar(
         avisa && p.caidas() == antes + 1,
@@ -2752,23 +2772,28 @@ async fn foco_en_el_modal(ventana: isize, modal: &'static str, titulo: &str) -> 
 
 /// A2 (IFZ-011): en la etapa Pregunta, Mayús+F10 y la tecla de menú abren el menú de edición sobre «Tu
 /// pregunta», como el clic derecho. Teclas de verdad; otro hilo ve el menú de Windows y lo cierra con Escape.
-async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+async fn menu_de_edicion_con_teclado(
+    a: &mut Anotador,
+    i: &Interfaz,
+    etapa: Instant,
+) -> Result<(), String> {
     let w = lector::hwnd_de(i.ui.window()).ok_or("sin el HWND de la ventana")?;
-    let campo = uia(w, |u| {
-        Ok(u.nodos()?
-            .into_iter()
-            .find(|n| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta")
-            .map(|n| n.centro))
-    })
-    .await;
+    let campo = uia(w, move |u| campo_medido(u, etapa)).await;
     let error_campo = campo.as_ref().err().cloned();
-    let campo = campo.ok().flatten();
+    let (campo, medido) = campo.unwrap_or_default();
     let (mut abre, mut vistos) = (campo.is_some(), Vec::new());
     for (cual, vks) in [
         ("Mayús+F10", &[MAYUS, F10][..]),
         ("tecla de menú", &[MENU][..]),
     ] {
-        let en_campo = campo.is_some_and(|(x, y)| lector::al_frente(w) && lector::clic(w, x, y));
+        // E-3: si la app no pasa al frente, queda anotado quién lo tenía.
+        let frente = lector::al_frente(w);
+        let quien = if frente {
+            String::new()
+        } else {
+            format!(" (frente: {})", lector::quien_al_frente())
+        };
+        let en_campo = campo.is_some_and(|(x, y)| frente && lector::clic(w, x, y));
         esperar(300).await;
         let vigia = std::thread::spawn(move || Ok(lector::cerrar_menu_emergente(w, 5000)));
         let tecla = lector::al_frente(w) && lector::teclas(w, vks);
@@ -2776,15 +2801,209 @@ async fn menu_de_edicion_con_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(
         esperar(300).await;
         abre &= en_campo && tecla && visto;
         vistos.push(format!(
-            "{cual}: clic en el campo {en_campo}, tecla {tecla}, menú {visto}"
+            "{cual}: clic en el campo {en_campo}{quien}, tecla {tecla}, menú {visto}"
         ));
     }
     a.anotar(
         abre,
         "Mayús+F10 y la tecla de menú abren el menú de edición del campo",
         &format!(
-            "campo {campo:?} (error {error_campo:?}); {}",
-            vistos.join("; ")
+            "campo {campo:?} (error {error_campo:?}); {}{}",
+            vistos.join("; "),
+            y_medido(&medido)
+        ),
+    );
+    Ok(())
+}
+
+/// PART-049 (D73): E-2 provocado. El campo «Tu pregunta» se vuelve a crear con el mismo cambio que hace la app
+/// al entrar a Pregunta (interfaz.rs, set_etapa_pregunta); en ese instante otro hilo llena la cola de la ventana
+/// con WM_NULL durante 300 ms, y UIA busca el campo mientras la cola sigue llena.
+async fn e2_provocado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let ui = &i.ui;
+    let w = lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
+    let es = |n: &lector::Nodo| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta";
+    let (mut todos, mut vistos) = (true, Vec::new());
+    for _ in 0..5 {
+        // Sin el campo en UIA antes de volver a crearlo: si no, la consulta vería el de antes. Si la app volvió a
+        // poner la etapa (interfaz.rs, mostrar_ronda en cada refresco), se vuelve a quitar: hasta 3 veces.
+        let (mut fuera, mut puestas, mut propiedad) = (Ok(false), 0, true);
+        while fuera != Ok(true) && propiedad && puestas < 3 {
+            ui.set_etapa_pregunta(false);
+            puestas += 1;
+            fuera = uia(w, move |u| {
+                Ok(u.esperar_nodos(|v| !v.iter().any(es), Instant::now())?
+                    .encontrado)
+            })
+            .await;
+            propiedad = ui.get_etapa_pregunta();
+        }
+        let desde = Instant::now();
+        ui.set_etapa_pregunta(true);
+        let cola = std::thread::spawn(move || {
+            let fin = Instant::now() + Duration::from_millis(300);
+            let (mut n, mut fallas, mut error) = (0u32, 0u32, None);
+            // Por debajo de la cuota de 10000 mensajes de la cola (0x80070718): al llegar a ella se pierden
+            // los mensajes de la app y de WebView2, y la sonda de la captura se atrasa (PART-049, ABAB en debug).
+            while Instant::now() < fin && n < 8000 && fallas == 0 {
+                // SAFETY: PostMessageW solo encola; w es la ventana de la app, viva durante la prueba.
+                match unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::PostMessageW(
+                        Some(windows::Win32::Foundation::HWND(w as *mut _)),
+                        windows::Win32::UI::WindowsAndMessaging::WM_NULL,
+                        windows::Win32::Foundation::WPARAM(0),
+                        windows::Win32::Foundation::LPARAM(0),
+                    )
+                } {
+                    Ok(()) => n += 1,
+                    Err(e) => {
+                        fallas += 1;
+                        error = Some(format!("{:#010x}", e.code().0));
+                    }
+                }
+            }
+            Ok((n, fallas, error))
+        });
+        // PART-049 (D74): la misma lectura, después de que exista el campo (techo 5 s).
+        let campo = uia(w, move |u| campo_medido(u, desde)).await;
+        let (encolados, fallas, error_cola) = esperar_hilo(cola).await.unwrap_or_default();
+        let error_campo = campo.as_ref().err().cloned();
+        let (campo, medido) = campo.unwrap_or_default();
+        // Solo cuenta si de verdad se provocó: el campo de antes salió de UIA y la cola se llenó.
+        todos &= campo.is_some() && fuera == Ok(true) && encolados > 0;
+        vistos.push(format!(
+            "campo {campo:?} (error {error_campo:?}); sin el campo antes {fuera:?} (etapa {propiedad}, {puestas} puestas); {encolados} WM_NULL, {fallas} rechazados {error_cola:?}{}",
+            y_medido(&medido)
+        ));
+    }
+    a.anotar(todos, "E-2 provocado", &vistos.join(" | "));
+    Ok(())
+}
+
+/// PART-049 (D74): el centro de «Tu pregunta» cuando ya está en UIA (espera hasta 5 s) y la medición.
+fn campo_medido(u: &lector::Uia, desde: Instant) -> Result<(Option<(i32, i32)>, String), String> {
+    let es = |n: &lector::Nodo| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta";
+    let e = u.esperar_nodos(|v| v.iter().any(es), desde)?;
+    Ok((
+        e.primeros.iter().find(|n| es(n)).map(|n| n.centro),
+        e.medido,
+    ))
+}
+
+/// La medición de esperar_nodos al final de una anotación.
+fn y_medido(medido: &str) -> String {
+    if medido.is_empty() {
+        String::new()
+    } else {
+        format!("; {medido}")
+    }
+}
+
+/// PART-046: crear y cargar la página de un panel que no es el visible no le quita el teclado a la app: lo
+/// que se está escribiendo en «Tu pregunta» sigue ahí y no llega a esa página. Clic y teclas de verdad.
+async fn panel_oculto_no_toma_el_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let w = lector::hwnd_de(i.ui.window()).ok_or("sin el HWND de la ventana")?;
+    let buscar = |u: &lector::Uia| -> Result<Option<(i32, i32)>, String> {
+        Ok(u.nodos()?
+            .into_iter()
+            .find(|n| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta")
+            .map(|n| n.centro))
+    };
+    let desde = Instant::now();
+    let (campo, medido_campo) = uia(w, move |u| campo_medido(u, desde)).await?;
+    let al_campo = || campo.is_some_and(|(x, y)| lector::al_frente(w) && lector::clic(w, x, y));
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
+    let visible = r.visible.borrow().clone().ok_or("sin panel visible")?;
+    let oculto = r
+        .en_la_vista()
+        .into_iter()
+        .find(|id| *id != visible)
+        .ok_or("un solo panel en la vista")?;
+
+    // Crear y cargar la página de un panel oculto mientras se escribe.
+    let clic = al_campo();
+    esperar(300).await;
+    i.crear_panel_de(&r, &oculto).await?;
+    esperar(500).await;
+    en(
+        i,
+        &oculto,
+        "window.teclasRecibidas = ''; addEventListener('keydown', (e) => window.teclasRecibidas += e.key, true); 'ok'",
+    )
+    .await?;
+    // Solo se anota: lo que ve un lector justo después, para compararlo con las fallas de publicar.
+    let lector_ve = uia(w, move |u| {
+        let campo = buscar(u)?;
+        let n = u.enfocado()?;
+        Ok(format!(
+            "campo {campo:?}; foco del lector «{}» tipo {}",
+            n.nombre, n.tipo
+        ))
+    })
+    .await;
+    let en_la_app = lector::foco() == w;
+    // Sin al_frente: traer la ventana al frente le devolvería el teclado y taparía la falla.
+    let tecla = lector::teclas(w, &[0x41, 0x42, 0x43]);
+    esperar(500).await;
+    let escrito = i.ui.get_pregunta().to_string();
+    let en_la_pagina = en(i, &oculto, "window.teclasRecibidas").await?;
+    let al_crear = clic && tecla && en_la_app && escrito == "abc" && en_la_pagina == "\"\"";
+
+    // Un panel oculto que pide el foco lo devuelve.
+    let antes_b = al_campo();
+    esperar(300).await;
+    let pedido = i.panel_de(&oculto).ok_or("sin el panel oculto")?.foco();
+    esperar(700).await;
+    let al_pedir = antes_b && pedido.is_ok() && lector::foco() == w;
+
+    // Un panel con el foco que sale del área lo devuelve.
+    al_campo();
+    esperar(300).await;
+    let entro = entrar_a_la_pagina(i, &visible).await && lector::foco() != w;
+    i.ui.invoke_ir("historial".into());
+    esperar(700).await;
+    let al_salir = lector::foco() == w;
+    i.ui.invoke_ir("ronda".into());
+    esperar(700).await;
+
+    a.anotar(
+        al_crear && al_pedir && entro && al_salir,
+        "un panel oculto no se queda con el teclado",
+        &format!(
+            "{oculto}: al crearse {al_crear} (clic {clic}, tecla {tecla}, teclado en la app {en_la_app}; campo «{escrito}»; la página recibió {en_la_pagina}; {lector_ve:?}); al pedir el foco {al_pedir}; {visible} entró {entro} y al salir del área lo devolvió {al_salir}{}",
+            y_medido(&medido_campo)
+        ),
+    );
+    // El teclado vuelve a la app aunque la prueba haya fallado: las siguientes no dependen de esta.
+    al_campo();
+    esperar(300).await;
+    i.region.set(None);
+    i.ui.set_pregunta(slint::SharedString::new());
+    Ok(())
+}
+
+/// La página de una cuenta se abre a la vista: recibe el teclado, y «Volver» lo devuelve a la app.
+async fn la_cuenta_abierta_recibe_el_teclado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
+    let w = lector::hwnd_de(i.ui.window()).ok_or("sin el HWND de la ventana")?;
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
+    let id = r.visible.borrow().clone().ok_or("sin panel visible")?;
+    i.ui.invoke_ir("ajustes".into());
+    esperar(700).await;
+    let en_la_app = lector::al_frente(w) && lector::foco() == w;
+    i.ui.invoke_entrar(id.as_str().into());
+    esperar(3000).await;
+    let foco = lector::foco();
+    let entro = foco != 0 && foco != w;
+    i.ui.invoke_volver();
+    esperar(700).await;
+    let volvio = lector::foco() == w;
+    i.ui.invoke_ir("ronda".into());
+    esperar(700).await;
+    a.anotar(
+        en_la_app && entro && volvio,
+        "la página de una cuenta recibe el teclado al abrirse",
+        &format!(
+            "{id}: antes en la app {en_la_app}; al abrirse entró {entro}; al volver lo devolvió {volvio}"
         ),
     );
     Ok(())
@@ -2803,17 +3022,42 @@ async fn pagina_con_foco(i: &Interfaz, id: &str) -> bool {
 
 /// El foco dentro de la página del panel visible, como lo deja F4.
 async fn entrar_a_la_pagina(i: &Interfaz, id: &str) -> bool {
-    let ok = i.panel_visible().is_some_and(|p| p.foco().is_ok());
+    entrar_medido(i, id).await.0
+}
+
+/// PART-048 (E-6): entrar_a_la_pagina y, si la página no tomó el foco, qué respondió cada paso y quién tenía
+/// el teclado de Windows.
+async fn entrar_medido(i: &Interfaz, id: &str) -> (bool, String) {
+    let t = Instant::now();
+    let pedido = i.panel_visible().map(|p| p.foco());
     i.region.set(Some("pagina"));
-    let mut dentro = false;
+    let mut ultimo = Err(String::new());
     for _ in 0..25 {
-        dentro = pagina_con_foco(i, id).await;
-        if dentro {
+        ultimo = en(i, id, "document.hasFocus()").await;
+        if ultimo.as_deref() == Ok("true") {
             break;
         }
         esperar(200).await;
     }
-    ok && dentro
+    if matches!(pedido, Some(Ok(()))) && ultimo.as_deref() == Ok("true") {
+        return (true, String::new());
+    }
+    let w = lector::hwnd_de(i.ui.window()).unwrap_or(0);
+    let pagina = en(
+        i,
+        id,
+        "document.visibilityState + ' ' + document.readyState + ' ' + (document.activeElement && document.activeElement.tagName)",
+    )
+    .await;
+    (
+        false,
+        format!(
+            "MEDICIÓN {id}: foco() {pedido:?}; hasFocus {ultimo:?} a los {} ms; teclado de Windows en {:#x} (app {w:#x}); frente {}; página {pagina:?}",
+            t.elapsed().as_millis(),
+            lector::foco(),
+            lector::quien_al_frente()
+        ),
+    )
 }
 
 /// Los píxeles del anillo de foco (#3A79E0, con 6 de tolerancia por el suavizado) en la ventana.
@@ -3370,24 +3614,47 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
             ),
         );
     }
+    let desde = Instant::now();
     ui.window().set_size(antes);
     esperar(400).await;
 
     // F1, F2 y F3 desde la página: la página devuelve la tecla a la app.
+    // PART-049 (D74, E-6): antes, la vista ancha ya publicada en UIA («Más…» del panel con alto).
+    let medido_ancha = uia(w, move |u| {
+        Ok(u.esperar_nodos(
+            |v| {
+                v.iter().any(|n| {
+                    n.tipo == lector::BOTON
+                        && n.nombre.starts_with("Más acciones del panel ")
+                        && n.alto > 0
+                })
+            },
+            desde,
+        )?
+        .medido)
+    })
+    .await
+    .unwrap_or_else(|e| format!("error de UIA {e}"));
     let v0 = visible();
-    let e2 = entrar_a_la_pagina(i, &v0).await;
+    let (e2, m2) = entrar_medido(i, &v0).await;
     pulsar(w, &[F2]).await;
     let v1 = visible();
-    let e1 = entrar_a_la_pagina(i, &v1).await;
+    let (e1, m1) = entrar_medido(i, &v1).await;
     pulsar(w, &[F1]).await;
     let v2 = visible();
-    let e3 = entrar_a_la_pagina(i, &v2).await;
+    let (e3, m3) = entrar_medido(i, &v2).await;
     pulsar(w, &[F3]).await;
     let aviso = f3_abre_el_aviso(i, w).await;
     a.anotar(
         e2 && e1 && e3 && v1 != v0 && v2 == v0 && aviso,
         "F1, F2 y F3 desde la página",
-        &format!("dentro {e2}/{e1}/{e3}; F2 {v0} → {v1}; F1 → {v2}; F3 abre el aviso: {aviso}"),
+        &format!(
+            "dentro {e2}/{e1}/{e3}; F2 {v0} → {v1}; F1 → {v2}; F3 abre el aviso: {aviso}{}{}{}{}",
+            y_medido(&medido_ancha),
+            y_medido(&m2),
+            y_medido(&m1),
+            y_medido(&m3)
+        ),
     );
 
     // Tab que sale: pasado el último control de la página, el foco vuelve a la app.

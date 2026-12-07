@@ -1,0 +1,63 @@
+# PART-047 (D70): mide una prueba intermitente. Compila release en windows-latest, igual que publicar.yml, y corre
+# pruebaronda con target\release esa cantidad de veces sobre el commit pedido. Cada corrida sube su salida.
+# GitHub solo despacha flujos que están en main; un push a una rama repeticion/<algo> mide ese commit 20 veces.
+name: repeticion
+
+on:
+  push:
+    branches: ['repeticion/**']
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: commit a medir
+        required: true
+      veces:
+        description: corridas de pruebaronda
+        required: true
+        default: '20'
+
+permissions:
+  contents: read
+
+jobs:
+  repeticion:
+    runs-on: windows-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+      - run: rustup update stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p app
+      - name: pruebaronda ${{ inputs.veces || '20' }} veces
+        shell: pwsh
+        env:
+          VECES: ${{ inputs.veces || '20' }}
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'repeticion'
+          New-Item -ItemType Directory $dir | Out-Null
+          $resumen = Join-Path $dir 'resumen.txt'
+          "commit $(git rev-parse HEAD)" | Add-Content $resumen -Encoding UTF8
+          $fallidas = 0
+          foreach ($i in 1..[int]$env:VECES) {
+            $n = '{0:d2}' -f $i
+            $datos = Join-Path $env:RUNNER_TEMP "pruebaronda-$n"
+            New-Item -ItemType Directory $datos | Out-Null
+            $salida = Join-Path $dir "pruebaronda-$n.txt"
+            $p = Start-Process .\target\release\ChatCouncil.exe -ArgumentList '-pruebaronda', $salida, '-datos', $datos -PassThru
+            $null = $p.Handle
+            if (-not $p.WaitForExit(900000)) { $p.Kill(); $codigo = 'tiempo' } else { $codigo = $p.ExitCode }
+            $total = if (Test-Path $salida) { (Select-String -Path $salida -Pattern '^Resultado' -Encoding UTF8 | Select-Object -Last 1).Line } else { "No se escribió $salida" }
+            $fallas = if (Test-Path $salida) { (Select-String -Path $salida -Pattern '^FALLA' -Encoding UTF8 | ForEach-Object Line) -join ' || ' } else { '' }
+            if ($codigo -ne 0) { $fallidas++ }
+            "$n salida=$codigo $total $fallas" | Add-Content $resumen -Encoding UTF8
+          }
+          "fallidas $fallidas de $env:VECES" | Add-Content $resumen -Encoding UTF8
+          Get-Content $resumen -Encoding UTF8
+          if ($fallidas -gt 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repeticion-${{ inputs.commit || github.sha }}
+          path: ${{ runner.temp }}/repeticion

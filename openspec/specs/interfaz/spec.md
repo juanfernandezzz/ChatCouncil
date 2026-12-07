@@ -154,10 +154,10 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Plataforma: ambas
 
 ### IFZ-022 · Activar un control desde el lector
-- Qué hace: activar un nodo desde el lector cambia una casilla; en un botón, un desplegable o una fila de panel manda el mismo evento que Enter; en otro control enfocable le da el foco; si el control está deshabilitado no hace nada. Cuando el lector enfoca un nodo, el control enfocable recibe el foco.
+- Qué hace: activar un nodo desde el lector cambia una casilla (desde PART-044 Ajustes no tiene casillas: quedan las de los diálogos); en un botón, un desplegable o una fila de panel manda el mismo evento que Enter; en otro control enfocable le da el foco; si el control está deshabilitado no hace nada. Cuando el lector enfoca un nodo, el control enfocable recibe el foco.
 - Condición y resultado observable: con Narrador, activar la fila de Kimi pone a Kimi a la vista, igual que Enter sobre la fila.
 - Fuente: unity/Assets/Interfaz/Lector.cs:49-50 ; unity/Assets/Interfaz/Lector.cs:119-141 ; unity/Assets/Interfaz/PantallaRonda.cs:314-315
-- Prueba: manual — 1. Abrir una ronda de prueba con Narrador activo. 2. Llevar el cursor de Narrador a la fila de Kimi y activarla. 3. Comprobar que Kimi queda a la vista. 4. Activar una casilla de Ajustes y comprobar que cambia.
+- Prueba: manual — 1. Abrir una ronda de prueba con Narrador activo. 2. Llevar el cursor de Narrador a la fila de Kimi y activarla. 3. Comprobar que Kimi queda a la vista. 4. Activar la casilla de un diálogo y comprobar que cambia. -pruebaronda comprueba la casilla de un diálogo y la activación de una fila.
 - Plataforma: ambas
 
 ### IFZ-023 · Símbolo dibujado de cada estado

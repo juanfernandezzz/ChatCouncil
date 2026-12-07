@@ -229,3 +229,23 @@
   - Outcome: El verificador recibe las respuestas de cada hallazgo, dice qué respuesta sostiene la fuente en las divergencias y tensiones, y no toma un «verificado» de otro sistema como evidencia
   - Evidence: recorded
 
+- [x] Part 46: Read `plans/PART46_PLAN.ai.md`
+  - Scenario: SCN-046
+  - Outcome: Las pruebas de foco pasan en release por su causa, un panel oculto no se queda con el foco, cada PR prueba con release, y PART-044 queda corregido
+  - Evidence: recorded
+
+- [x] Part 47: Read `plans/PART47_PLAN.ai.md`
+  - Scenario: SCN-047
+  - Outcome: E-1 a E-5 cerrados por su causa y la fila actual del tema oscuro con 3:1, con 60 secuencias seguidas sin fallas
+  - Evidence: recorded
+
+- [x] Part 48: Read `plans/PART48_PLAN.ai.md`
+  - Scenario: SCN-048
+  - Outcome: E-2 y E-5 cerrados por su causa y E-3 y E-4 como no reproducidos, con 60 secuencias locales y 60 corridas en el runner sin fallas
+  - Evidence: recorded
+
+- [x] Part 49: Read `plans/PART49_PLAN.ai.md`
+  - Scenario: SCN-049
+  - Outcome: Rojo provocado de E-2 y prueba de regresión «E-2 provocado»; esperas de condición previa (techo 5 s, tiempo anotado) en las pruebas de esa clase; 10 mediciones del retraso en uso normal; 60 secuencias locales y 3×20 corridas del runner sin fallas con el binario final.
+  - Evidence: recorded
+

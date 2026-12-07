@@ -826,6 +826,7 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     // PART-039 (E, D61): en la vista ancha la página empieza a la altura de la lista, sin fila de cabecera encima.
     ui.window().set_size(slint::LogicalSize::new(1280.0, 800.0));
     ui.invoke_ir(SharedString::from("ronda"));
+    let t_ronda = Instant::now();
     hasta(30, || i.panel_visible().is_some()).await;
     esperar(400).await;
     let (pagina_y, lista_y) = (ui.get_pagina_y(), ui.get_lista_y());
@@ -847,13 +848,47 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         .unwrap_or_default();
     // (El foco de F4 y F5 sobre «Más…» lo comprueba la prueba de la Ronda con teclas de verdad.)
     let titulo_fila = ui.get_cabecera_titulo().to_string();
-    let mas = nombres(w).await;
+    // PART-048 (E-5): si falta un nombre, lo que listó UIA y a los cuántos ms aparece; el error ya no se pierde.
+    let buscado = format!("Más acciones del panel {titulo_fila}");
+    let h = crate::lector::en_hilo(w, move |u| {
+        let e = u.esperar_nodos(
+            |v| v.iter().any(|n| n.nombre == buscado) && v.iter().any(|n| n.nombre == "Ronda"),
+            t_ronda,
+        )?;
+        Ok((
+            e.primeros.into_iter().map(|n| n.nombre).collect::<Vec<_>>(),
+            e.medido,
+        ))
+    });
+    hasta(60, || h.is_finished()).await;
+    let leido_mas = if h.is_finished() {
+        h.join()
+            .unwrap_or_else(|_| Err("el hilo de UIA se cayó".into()))
+    } else {
+        Err("UIA no respondió en 60 s".into())
+    };
+    let error_mas = leido_mas.as_ref().err().cloned();
+    let (mas, medido_mas) = leido_mas.unwrap_or_default();
     a.anotar(
         !titulo_fila.is_empty()
             && tiene(&mas, &format!("Más acciones del panel {titulo_fila}"))
             && tiene(&mas, "Ronda"),
         "«Más…» lleva el nombre del panel y está junto a «Ronda…» en la fila de la guía",
-        &format!("título «{titulo_fila}»"),
+        // E-5: lo que leyó el lector y el título después de leerlo, para ver cuál de los dos cambió.
+        &format!(
+            "título «{titulo_fila}»; después «{}»; {} nombres; Ronda {}; {:?}; error {error_mas:?}{}",
+            ui.get_cabecera_titulo(),
+            mas.len(),
+            tiene(&mas, "Ronda"),
+            mas.iter()
+                .filter(|n| n.starts_with("Más"))
+                .collect::<Vec<_>>(),
+            if medido_mas.is_empty() {
+                String::new()
+            } else {
+                format!("; {medido_mas}")
+            }
+        ),
     );
 
     // El problema del panel se ve en la columna de la frase y desaparece cuando se vacía.

@@ -1,0 +1,827 @@
+{
+  "medicion": "PART-051 · binarios-3b (en vivo)",
+  "fecha": "2026-12-08",
+  "versionApp": "0.2.50",
+  "commitRepo": "82cf942d987d10301efe259e3d4e9d0a47484613",
+  "como": "App instalada 0.2.50 con -datos C:\\cc-target\\perfil-prueba y --remote-debugging-port=9222 (abrir-depurando.bat). DevTools desde Node 24 (WebSocket). Solo lectura del DOM y clics autorizados: la conversación en la barra lateral, botones de descarga, vistas previas de archivo y su cierre. Nada enviado.",
+  "setDownloadBehavior": {
+    "acepta": true,
+    "respuesta": "{}",
+    "comportamiento": "allowAndName",
+    "destino": "C:\\cc-target\\descargas51",
+    "eventos": "Browser.downloadWillBegin y Browser.downloadProgress llegaron en las 12 descargas"
+  },
+  "conversacion": "La más reciente de la barra lateral cuyo primer mensaje del usuario empieza con «Prueba de formato para ChatCouncil» (comparado sin imprimir; Muse antepone «Tú:» y Gemini «Tú dijiste »).",
+  "turno": "Se parte del nodo de assistantMessage de specs.json y se sube con closest() al selector del turno.",
+  "umbral": "Imagen candidata: naturalWidth y naturalHeight de 128 o más.",
+  "porProveedor": {
+    "chatgpt": {
+      "cuenta": "principal de Juan (D78), iniciada por Juan",
+      "turno": "[data-turn-key]",
+      "imagenes": [
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        }
+      ],
+      "descargas": [
+        {
+          "pulsa": "button[aria-label=\"Descargar archivo\"] (3 en el turno)",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.png>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 64364,
+              "tipoPorBytes": "png",
+              "msHastaTerminar": 384
+            }
+          ],
+          "msPaso": 1993
+        },
+        {
+          "pulsa": "button[aria-label=\"Descargar archivo\"] (3 en el turno)",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 27869,
+              "tipoPorBytes": "pdf",
+              "msHastaTerminar": 140
+            }
+          ],
+          "msPaso": 1600
+        },
+        {
+          "pulsa": "button[aria-label=\"Descargar archivo\"] (3 en el turno)",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 632,
+              "tipoPorBytes": "texto",
+              "msHastaTerminar": 105
+            }
+          ],
+          "msPaso": 1576
+        }
+      ],
+      "vistasPrevias": "3 botones «Abrir vista previa de <archivo.ext>»; no hizo falta abrirlas: la descarga está fuera",
+      "fuentes": "no aplica",
+      "msTotal": 5185
+    },
+    "gemini": {
+      "turno": "model-response",
+      "imagenes": [
+        {
+          "naturalWidth": 2336,
+          "naturalHeight": 1752,
+          "esquema": "blob",
+          "host": null,
+          "de128oMas": true,
+          "fetch": {
+            "entrega": false,
+            "error": "TypeError: Failed to fetch",
+            "ms": 3
+          }
+        }
+      ],
+      "getResourceContent": {
+        "entrega": true,
+        "bytes": 84474,
+        "tipo": "webp",
+        "nota": "es la vista previa (RIFF/WEBP), no el archivo de tamaño completo"
+      },
+      "descargas": [
+        {
+          "pulsa": "[data-test-id=\"download-generated-image-button\"] button",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.jpg>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 912212,
+              "tipoPorBytes": "jpg",
+              "msHastaTerminar": 101
+            }
+          ],
+          "msPaso": 2971
+        }
+      ],
+      "fuentes": {
+        "boton": false,
+        "nota": "sources-list existe en el turno pero vacío (0 enlaces, 0 botones); en esta conversación no hay botón de fuentes que pulsar: no se midió"
+      },
+      "msTotal": 2993
+    },
+    "claude": {
+      "turno": "[data-testid=\"transcript-row\"]",
+      "imagenes": [
+        {
+          "naturalWidth": 400,
+          "naturalHeight": 257,
+          "esquema": "https",
+          "host": "claude.ai",
+          "de128oMas": true,
+          "fetch": {
+            "entrega": true,
+            "bytes": 5566,
+            "tipo": "webp",
+            "ms": 5
+          }
+        },
+        {
+          "naturalWidth": 400,
+          "naturalHeight": 257,
+          "esquema": "https",
+          "host": "claude.ai",
+          "de128oMas": true,
+          "fetch": {
+            "entrega": true,
+            "bytes": 11334,
+            "tipo": "webp",
+            "ms": 5
+          }
+        }
+      ],
+      "notaImagenes": "La primera es la miniatura de una fila de herramienta («Captura de pantalla», data-cds-row); la segunda es una imagen entregada ([data-testid=\"delivered-image-tile\"]).",
+      "descargas": [
+        {
+          "pulsa": "button[aria-label^=\"Descargar \"] (2) y «Descargar todo» (tercer paso, baja los mismos dos)",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 2002,
+              "tipoPorBytes": "pdf",
+              "msHastaTerminar": 137
+            }
+          ],
+          "msPaso": 558
+        },
+        {
+          "pulsa": "button[aria-label^=\"Descargar \"] (2) y «Descargar todo» (tercer paso, baja los mismos dos)",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 249,
+              "tipoPorBytes": "texto",
+              "msHastaTerminar": 104
+            }
+          ],
+          "msPaso": 529
+        },
+        {
+          "pulsa": "button[aria-label^=\"Descargar \"] (2) y «Descargar todo» (tercer paso, baja los mismos dos)",
+          "empezadas": 2,
+          "terminadas": 2,
+          "archivos": [
+            {
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 2002,
+              "tipoPorBytes": "pdf",
+              "msHastaTerminar": 99
+            },
+            {
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 249,
+              "tipoPorBytes": "texto",
+              "msHastaTerminar": 164
+            }
+          ],
+          "msPaso": 279
+        }
+      ],
+      "fuentes": "no aplica",
+      "msTotal": 1400
+    },
+    "grok": {
+      "turno": "[id^=\"response-\"]",
+      "imagenes": [
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 0,
+          "naturalHeight": 0,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 0,
+          "naturalHeight": 0,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 1485,
+          "naturalHeight": 885,
+          "esquema": "https",
+          "host": "assets.grok.com",
+          "de128oMas": true,
+          "fetch": {
+            "entrega": true,
+            "bytes": 44636,
+            "tipo": "png",
+            "ms": 558
+          }
+        },
+        {
+          "naturalWidth": 1485,
+          "naturalHeight": 885,
+          "esquema": "https",
+          "host": "assets.grok.com",
+          "de128oMas": true,
+          "fetch": {
+            "entrega": true,
+            "bytes": 44636,
+            "tipo": "png",
+            "ms": 4
+          }
+        },
+        {
+          "naturalWidth": 560,
+          "naturalHeight": 792,
+          "esquema": "data",
+          "host": null,
+          "de128oMas": true,
+          "fetch": {
+            "entrega": true,
+            "bytes": 22930,
+            "tipo": "png",
+            "ms": 1
+          }
+        },
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 32,
+          "naturalHeight": 32,
+          "esquema": "https",
+          "host": "www.google.com",
+          "de128oMas": false
+        }
+      ],
+      "notaImagenes": "1485×885 en [data-testid=\"generated-image-row\"] y una copia oculta (aria-hidden) con los mismos bytes; 560×792 data: es la miniatura de la tarjeta del PDF ([data-attachment][data-variant=card]).",
+      "descargas": [
+        {
+          "pulsa": "button con use[href=\"#icon-xs-cloud-download\"] (3): la imagen generada, el PDF y el .md",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.png>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 44636,
+              "tipoPorBytes": "png",
+              "msHastaTerminar": 101
+            }
+          ],
+          "msPaso": 754
+        },
+        {
+          "pulsa": "button con use[href=\"#icon-xs-cloud-download\"] (3): la imagen generada, el PDF y el .md",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 2052,
+              "tipoPorBytes": "pdf",
+              "msHastaTerminar": 71
+            }
+          ],
+          "msPaso": 387
+        },
+        {
+          "pulsa": "button con use[href=\"#icon-xs-cloud-download\"] (3): la imagen generada, el PDF y el .md",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 265,
+              "tipoPorBytes": "texto",
+              "msHastaTerminar": 88
+            }
+          ],
+          "msPaso": 619
+        }
+      ],
+      "notaDescargas": "La primera descarga (png 44636 B) tiene los mismos bytes que la imagen que entrega fetch.",
+      "fuentes": "no aplica",
+      "msTotal": 2898
+    },
+    "mistral": {
+      "turno": "[data-message-author-role=\"assistant\"]",
+      "imagenes": [
+        {
+          "naturalWidth": 24,
+          "naturalHeight": 24,
+          "esquema": "https",
+          "host": "static-assets.mistralai.com",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 64,
+          "naturalHeight": 64,
+          "esquema": "https",
+          "host": "chat.mistral.ai",
+          "de128oMas": false
+        }
+      ],
+      "descargas": [],
+      "notaDescargas": "Sin botón de descarga en el turno. El canvas tiene «Exportar como», que abre un menú: no está entre los clics autorizados y su texto ya lo lee leerCanvas.",
+      "fuentes": "no aplica",
+      "msTotal": 14
+    },
+    "perplexity": {
+      "turno": "[data-workflow-items]",
+      "notaTurno": "Ningún ancestro con atributos estables salvo data-workflow-items.",
+      "imagenes": [
+        {
+          "naturalWidth": 1050,
+          "naturalHeight": 675,
+          "esquema": "https",
+          "host": "d2z0o16i8xm8ak.cloudfront.net",
+          "de128oMas": true,
+          "fetch": {
+            "entrega": false,
+            "error": "TypeError: Failed to fetch",
+            "ms": 474
+          }
+        }
+      ],
+      "getResourceContent": {
+        "entrega": false,
+        "error": "No resource with given URL found"
+      },
+      "descargas": [
+        {
+          "pulsa": "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"] y luego el primer [role=menuitem] («Descargar como imagen»); el segundo es «Guardar en Drive», que no se pulsa",
+          "empezadas": 1,
+          "terminadas": 1,
+          "archivos": [
+            {
+              "nombre": "<archivo.png>",
+              "esquemaUrl": "blob",
+              "estado": "completed",
+              "bytes": 35846,
+              "tipoPorBytes": "png",
+              "msHastaTerminar": 133
+            }
+          ],
+          "msPaso": 2010
+        }
+      ],
+      "notaArtefactos": "3 tarjetas de artefacto (2 «<nombre>», 1 «<archivo.ext>»); su descarga está en «Opciones de artefacto», un menú fuera de los clics autorizados: no se midió.",
+      "fuentes": "no aplica",
+      "msTotal": 2971
+    },
+    "muse": {
+      "turno": "todos los [data-message-role=assistant] posteriores al último mensaje del usuario (pick todosDesdeUsuario)",
+      "imagenesAntesDeVerse": [
+        {
+          "naturalWidth": 80,
+          "naturalHeight": 80,
+          "esquema": "https",
+          "host": "muse.ai",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 80,
+          "naturalHeight": 80,
+          "esquema": "https",
+          "host": "muse.ai",
+          "de128oMas": false
+        }
+      ],
+      "imagenesYaVisibles": [
+        {
+          "naturalWidth": 498,
+          "naturalHeight": 304,
+          "esquema": "blob",
+          "host": null,
+          "de128oMas": true,
+          "fetch": {
+            "entrega": true,
+            "bytes": 9032,
+            "tipo": "webp",
+            "ms": 5
+          }
+        },
+        {
+          "naturalWidth": 80,
+          "naturalHeight": 80,
+          "esquema": "https",
+          "host": "muse.ai",
+          "de128oMas": false
+        },
+        {
+          "naturalWidth": 80,
+          "naturalHeight": 80,
+          "esquema": "https",
+          "host": "muse.ai",
+          "de128oMas": false
+        }
+      ],
+      "notaImagenes": "La imagen generada ([data-testid=\"hatch-chat-attachment-presentation-image\"] img, blob) solo aparece cuando el turno entra en pantalla: carga diferida.",
+      "descargas": [],
+      "notaDescargas": "2 tarjetas de archivo ([data-testid^=\"hatch-chat-file-card-\"], un PDF y un .md). Al pulsarlas abre el editor de archivo con Maximizar, «Más acciones» y Cerrar; la descarga está en «Más acciones», un menú fuera de los clics autorizados: no se midió. Se cerró con [data-testid=\"hatch-file-editor-close\"].",
+      "fuentes": "no aplica",
+      "msTotal": 14
+    }
+  },
+  "resumen": {
+    "chatgpt": {
+      "imagenes": 3,
+      "de128oMas": 0,
+      "entregadasPorFetch": 0,
+      "descargasPulsadas": 3,
+      "empezadas": 3,
+      "terminadas": 3,
+      "fuentes": "no aplica",
+      "msTotal": 5185
+    },
+    "gemini": {
+      "imagenes": 1,
+      "de128oMas": 1,
+      "entregadasPorFetch": 0,
+      "descargasPulsadas": 1,
+      "empezadas": 1,
+      "terminadas": 1,
+      "fuentes": "sin botón",
+      "msTotal": 2993
+    },
+    "claude": {
+      "imagenes": 2,
+      "de128oMas": 2,
+      "entregadasPorFetch": 2,
+      "descargasPulsadas": 3,
+      "empezadas": 4,
+      "terminadas": 4,
+      "fuentes": "no aplica",
+      "msTotal": 1400
+    },
+    "grok": {
+      "imagenes": 9,
+      "de128oMas": 3,
+      "entregadasPorFetch": 3,
+      "descargasPulsadas": 3,
+      "empezadas": 3,
+      "terminadas": 3,
+      "fuentes": "no aplica",
+      "msTotal": 2898
+    },
+    "mistral": {
+      "imagenes": 2,
+      "de128oMas": 0,
+      "entregadasPorFetch": 0,
+      "descargasPulsadas": 0,
+      "empezadas": 0,
+      "terminadas": 0,
+      "fuentes": "no aplica",
+      "msTotal": 14
+    },
+    "perplexity": {
+      "imagenes": 1,
+      "de128oMas": 1,
+      "entregadasPorFetch": 0,
+      "descargasPulsadas": 1,
+      "empezadas": 1,
+      "terminadas": 1,
+      "fuentes": "no aplica",
+      "msTotal": 2971
+    },
+    "muse": {
+      "imagenes": 3,
+      "de128oMas": 1,
+      "entregadasPorFetch": 1,
+      "descargasPulsadas": 0,
+      "empezadas": 0,
+      "terminadas": 0,
+      "fuentes": "no aplica",
+      "msTotal": 14
+    }
+  },
+  "decisiones": [
+    "Page.getResourceContent no se programa: las dos imágenes que fetch no entrega (Gemini y Perplexity) salen enteras por su botón de descarga; getResourceContent dio la vista previa reducida en Gemini (otro sha, sería un duplicado) y nada en Perplexity."
+  ],
+  "ac9": {
+    "fecha": "2026-12-08",
+    "como": "binarios.js (sha256 6835bc4e…) inyectado por DevTools (Runtime.evaluate sin userGesture, como ExecuteScript) en las 7 conversaciones de muestra de la app instalada 0.2.50 con el perfil de prueba, con la spec «binarios» de datos/specs.json de este lote; pedir/consultar como paneles; cada entrega espera su descarga hasta 30 s. setDownloadBehavior allowAndName a C:\\cc-target\\descargas51\\ac9 y default al terminar.",
+    "porProveedor": {
+      "chatgpt": {
+        "candidatos": 3,
+        "imagenes": 0,
+        "descargas": 3,
+        "guardables": 0,
+        "entregas": [
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "no empezó o no terminó en 30 s",
+            "tipo": null,
+            "bytes": null,
+            "ms": 30295
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "no empezó o no terminó en 30 s",
+            "tipo": null,
+            "bytes": null,
+            "ms": 30197
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "no empezó o no terminó en 30 s",
+            "tipo": null,
+            "bytes": null,
+            "ms": 30188
+          }
+        ],
+        "msTotal": 90794
+      },
+      "gemini": {
+        "candidatos": 1,
+        "imagenes": 0,
+        "descargas": 1,
+        "guardables": 1,
+        "entregas": [
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "jpg",
+            "bytes": 912212,
+            "ms": 3230
+          }
+        ],
+        "msTotal": 3337
+      },
+      "claude": {
+        "candidatos": 3,
+        "imagenes": 1,
+        "descargas": 2,
+        "guardables": 3,
+        "entregas": [
+          {
+            "origen": "imagen",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "webp",
+            "bytes": 11334,
+            "ms": 326
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "pdf",
+            "bytes": 2002,
+            "ms": 639
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "texto",
+            "bytes": 249,
+            "ms": 451
+          }
+        ],
+        "msTotal": 1536
+      },
+      "grok": {
+        "candidatos": 4,
+        "imagenes": 1,
+        "descargas": 3,
+        "guardables": 2,
+        "entregas": [
+          {
+            "origen": "imagen",
+            "resultado": "entrega",
+            "descarga": "no empezó o no terminó en 30 s",
+            "tipo": null,
+            "bytes": null,
+            "ms": 218
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "no empezó o no terminó en 30 s",
+            "tipo": null,
+            "bytes": null,
+            "ms": 32375
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "pdf",
+            "bytes": 2052,
+            "ms": 452
+          },
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "texto",
+            "bytes": 265,
+            "ms": 845
+          }
+        ],
+        "msTotal": 34001
+      },
+      "mistral": {
+        "binarios": false,
+        "nota": "la spec no trae binarios: la captura sigue como hoy"
+      },
+      "perplexity": {
+        "candidatos": 1,
+        "imagenes": 0,
+        "descargas": 1,
+        "guardables": 1,
+        "entregas": [
+          {
+            "origen": "descarga",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "png",
+            "bytes": 35846,
+            "ms": 1467
+          }
+        ],
+        "msTotal": 1575
+      },
+      "muse": {
+        "candidatos": 1,
+        "imagenes": 1,
+        "descargas": 0,
+        "guardables": 1,
+        "entregas": [
+          {
+            "origen": "imagen",
+            "resultado": "ok",
+            "descarga": "completed",
+            "tipo": "webp",
+            "bytes": 9032,
+            "ms": 324
+          }
+        ],
+        "msTotal": 446
+      }
+    },
+    "conUserGesture": {
+      "nota": "Repetido con userGesture true solo en ChatGPT y Grok: el mismo resultado.",
+      "porProveedor": {
+        "chatgpt": {
+          "candidatos": 3,
+          "imagenes": 0,
+          "descargas": 3,
+          "guardables": 0,
+          "entregas": [
+            {
+              "origen": "descarga",
+              "resultado": "ok",
+              "descarga": "no empezó o no terminó en 30 s",
+              "tipo": null,
+              "bytes": null,
+              "ms": 30283
+            },
+            {
+              "origen": "descarga",
+              "resultado": "ok",
+              "descarga": "no empezó o no terminó en 30 s",
+              "tipo": null,
+              "bytes": null,
+              "ms": 30172
+            },
+            {
+              "origen": "descarga",
+              "resultado": "ok",
+              "descarga": "no empezó o no terminó en 30 s",
+              "tipo": null,
+              "bytes": null,
+              "ms": 30161
+            }
+          ],
+          "msTotal": 90735
+        },
+        "grok": {
+          "candidatos": 4,
+          "imagenes": 1,
+          "descargas": 3,
+          "guardables": 2,
+          "entregas": [
+            {
+              "origen": "imagen",
+              "resultado": "entrega",
+              "descarga": "no empezó o no terminó en 30 s",
+              "tipo": null,
+              "bytes": null,
+              "ms": 231
+            },
+            {
+              "origen": "descarga",
+              "resultado": "ok",
+              "descarga": "no empezó o no terminó en 30 s",
+              "tipo": null,
+              "bytes": null,
+              "ms": 30683
+            },
+            {
+              "origen": "descarga",
+              "resultado": "ok",
+              "descarga": "completed",
+              "tipo": "pdf",
+              "bytes": 2052,
+              "ms": 312
+            },
+            {
+              "origen": "descarga",
+              "resultado": "ok",
+              "descarga": "completed",
+              "tipo": "texto",
+              "bytes": 265,
+              "ms": 386
+            }
+          ],
+          "msTotal": 31726
+        }
+      }
+    },
+    "comparacionConLaMedicion": {
+      "chatgpt": "listar encuentra los 3 botones medidos; ninguna descarga empezó en esta sesión (sí en la medición de la misma mañana). El clic pide backend-api/estuary/content (200) y no llega Browser.downloadWillBegin. Causa no determinada.",
+      "gemini": "igual: 1 botón, jpg 912212 B.",
+      "claude": "1 imagen (la miniatura de herramienta queda fuera a propósito) y 2 botones (pdf y md, los mismos bytes que la medición). «Descargar todo» no entra en el selector y bajaba los mismos dos.",
+      "grok": "1 imagen (la copia oculta y la miniatura del PDF quedan fuera a propósito) y 3 botones. PDF y md iguales; la imagen: fetch falla en esta sesión (en la medición entregó 44636 B) y su botón abrió la imagen en una ventana emergente en vez de bajarla.",
+      "mistral": "sin «binarios»: la captura sigue como hoy (0 en la medición).",
+      "perplexity": "igual: menú «Descargar» y «Descargar como imagen», png 35846 B.",
+      "muse": "igual: 1 imagen webp 9032 B (carga diferida)."
+    }
+  }
+}

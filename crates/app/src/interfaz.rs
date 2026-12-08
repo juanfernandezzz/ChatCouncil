@@ -1769,9 +1769,21 @@ impl Interfaz {
                 "deepseek" => "{\"kind\":\"click\",\"selector\":\"#enviar-div\"}",
                 _ => "{\"kind\":\"click\",\"selector\":\"#enviar\"}",
             };
+            // PART-051: Grok y Perplexity con «binarios» (y Grok con «fuentes») sobre ronda.html.
+            let binarios = match id {
+                "grok" => {
+                    ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]},\"fuentes\":{\"abrir\":\"button.fuentes\",\"enlaces\":\"#lista-fuentes a\"}"
+                }
+                "perplexity" => {
+                    ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]}"
+                }
+                _ => "",
+            };
             return SPEC_DE_LA_PRUEBA.replacen(
                 "\"version\"",
-                &format!("\"submit\":{submit},\"timeouts\":{{\"submitReadyMs\":1500}},\"version\""),
+                &format!(
+                    "\"submit\":{submit},\"timeouts\":{{\"submitReadyMs\":1500}}{binarios},\"version\""
+                ),
                 1,
             );
         }
@@ -2431,11 +2443,66 @@ impl Interfaz {
             .await
             .and_then(|x| x.map_err(|e| e.to_string()));
         let mut avisos_dichos: Vec<String> = Vec::new();
+        // PART-051 (CAP-017): los avisos de los archivos; el de éxito no pinta el resultado como problema.
+        let (mut avisos_archivos, mut archivos_problema) = (Vec::<String>::new(), false);
         if registro.is_ok() {
             for (id, p) in r.paneles.borrow().iter() {
                 r.navegaciones
                     .borrow_mut()
                     .insert(id.clone(), p.navegaciones());
+            }
+            // PART-051 (CAP-017): las imágenes y archivos de cada investigador cuya spec trae «binarios», de a uno:
+            // las descargas de todos los paneles pasan por el mismo manejador.
+            let mut con_archivos: Vec<String> = Vec::new();
+            if r.etapa.get() == "investigacion" {
+                for l in lecturas
+                    .iter()
+                    .filter(|l| !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0))
+                {
+                    let spec = self.spec_de(&l.id);
+                    let con_binarios = matches!(
+                        nucleo::json::leer(&spec),
+                        Some(nucleo::json::Valor::Objeto(o))
+                            if o.iter().any(|(k, _)| k.como_str() == Some("binarios"))
+                    );
+                    if !con_binarios {
+                        continue;
+                    }
+                    let Some(panel) = r.paneles.borrow().get(&l.id).cloned() else {
+                        continue;
+                    };
+                    let Ok(Some(parcial)) = r.nucleo.pedir(|p| p.carpeta_parcial()).await else {
+                        continue;
+                    };
+                    let quien = nombre_proveedor(&l.id);
+                    let entregas = match panel.capturar_binarios(&spec, &parcial).await {
+                        Ok(e) if e.is_empty() => continue,
+                        Ok(e) => e,
+                        Err(e) => {
+                            avisos_dichos.push(format!(
+                                "No se pudieron revisar los archivos de {quien}: {e}"
+                            ));
+                            continue;
+                        }
+                    };
+                    let id = l.id.clone();
+                    match r
+                        .nucleo
+                        .pedir(move |p| p.registrar_archivos(&id, &entregas))
+                        .await
+                        .and_then(|x| x.map_err(|e| e.to_string()))
+                    {
+                        Ok(Some(aviso)) => {
+                            archivos_problema |= aviso.contains(" No se guardaron: ");
+                            avisos_archivos.push(aviso);
+                            con_archivos.push(l.id.clone());
+                        }
+                        Ok(None) => {}
+                        Err(e) => avisos_dichos.push(format!(
+                            "No se pudieron guardar los archivos de {quien}: {e}"
+                        )),
+                    }
+                }
             }
             for (id, mensajes, enlace) in &avisos {
                 let mut dichos: Vec<String> = Vec::new();
@@ -2445,7 +2512,8 @@ impl Interfaz {
                         nombre_proveedor(id)
                     ));
                 }
-                if *enlace {
+                // PART-051: si la app ya guardó sus archivos, el aviso de los archivos reemplaza a este.
+                if *enlace && !con_archivos.contains(id) {
                     dichos.push(format!(
                         "La respuesta de {} trae un archivo o un enlace de descarga. La app solo recoge el texto del mensaje: si lo que pediste está en el archivo, pídele que lo escriba en el chat y vuelve a capturar.",
                         nombre_proveedor(id)
@@ -2484,11 +2552,14 @@ impl Interfaz {
                     })
                     .collect();
                 let (mut t, problema) = texto_de_captura(&filas, &aviso);
-                for dicho in &avisos_dichos {
+                for dicho in avisos_archivos.iter().chain(&avisos_dichos) {
                     t.push(' ');
                     t.push_str(dicho);
                 }
-                self.resultado(&t, problema || !avisos_dichos.is_empty());
+                self.resultado(
+                    &t,
+                    problema || !avisos_dichos.is_empty() || archivos_problema,
+                );
             }
         }
         // PART-037 (C2): la primera vez que todos los investigadores quedan capturados sin error, y la ronda

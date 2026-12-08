@@ -1074,3 +1074,80 @@ AC5 caso de falla: html con <img src=https://x.test/a.png width=512>, <a href=ht
 
 Artifacts:
 - python -c medidor.medir(html)
+
+### PART-051
+
+AC1 binarios-3b.json: medición en vivo de los siete (chatgpt, gemini, claude, grok, mistral, perplexity, muse) en la app 0.2.50 con el perfil de prueba y ChatGPT con la cuenta principal (D78); por proveedor: imágenes ≥128, botones de descarga, fuentes y el motivo cuando no se pudo; sin texto de las respuestas.
+
+Artifacts:
+- bench/resultados/binarios-3b.json
+
+### PART-051
+
+AC2 specs.json: grupo «binarios» en chatgpt, gemini, claude, grok, perplexity y muse (los seis con imagen ≥128 o descarga medida); Mistral sin grupo (nada medido). dependeDelIdioma en chatgpt, claude y perplexity (aria-label en español), nota _notaBinarios2026-12-08 en cada uno. DAT-001 actualiza el sha de specs.json.
+
+Artifacts:
+- datos/specs.json
+
+### PART-051
+
+AC3 rojo: archivos::pruebas::se_guarda_una_vez_con_su_sha256 FAILED y paneles fuera_de_una_captura… FAILED (todo!()); verde: pruebaronda debug 134/134 «OK archivos de Grok guardados: tipos ["png", "pdf"]; en disco 2; … De Grok se guardaron 1 imagen y 1 PDF de la respuesta. Quedan en el registro y van al informe.» (el ícono de 16 px no se guarda; dos hechos archivo; sin .parcial).
+
+Artifacts:
+- C:/cc-target/gates51c-1796715101485-pruebaronda-debug.txt
+
+### PART-051
+
+AC4 pruebaronda: «De Perplexity se guardaron 1 de 2 archivos de la respuesta. No se guardaron: Descargar lento (la descarga no terminó en 30 s). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.» y el panel queda Con problema; cargo test puerta::los_topes_dan_el_aviso_parcial_con_cada_motivo ok («pesa más de 25 MB», «pasó el tope de 12 archivos por respuesta»).
+
+Artifacts:
+- cargo test --workspace (265 passed)
+
+### PART-051
+
+AC5 archivos::pruebas::el_tipo_sale_de_los_bytes: png, jpg, webp, gif, svg, pdf, md, txt, csv, zip, docx, xlsx, otro, y un PNG con nombre informe.pdf queda png; ok. Rojo previo: FAILED (rojo1).
+
+Artifacts:
+- cargo test -p nucleo archivos
+
+### PART-051
+
+AC6 puerta::el_informe_trae_los_archivos_en_su_subcarpeta_y_en_la_seccion y sin_la_investigacion_el_informe_no_trae_archivos ok (rojo2: FAILED antes); pruebaronda: subcarpeta «Archivos de los investigadores» con ["Grok — 1.png","Grok — 2.pdf","Perplexity — 1.png"].
+
+Artifacts:
+- cargo test -p nucleo puerta
+
+### PART-051
+
+AC7 los proveedores sin binarios (chatgpt, gemini, claude, mistral, kimi de la ronda de prueba) capturan con los mismos avisos: pruebaronda 134/134 sin cambios en sus aserciones previas; la captura de binarios solo corre si la spec trae «binarios» y la etapa es investigación.
+
+Artifacts:
+- C:/cc-target/gates51c-1796715101485-pruebaronda-debug.txt
+
+### PART-051
+
+AC8 paneles::pruebas::fuera_de_una_captura_la_descarga_sigue_como_en_el_navegador ok: sin carpeta de captura el manejador devuelve None y la descarga no se toca (WebView2 la guarda y la muestra como el navegador); una descarga ajena que termina no se toma por la de la captura.
+
+Artifacts:
+- cargo test -p paneles (18 passed)
+
+### PART-051
+
+AC9 binarios.js por DevTools en las 7 conversaciones de muestra: listar encuentra lo medido (salvo exclusiones de diseño). Entregados: Gemini jpg 912212 B 3,2 s; Claude webp+pdf+md 1,5 s; Grok pdf+md; Perplexity png 35846 B; Muse webp 9032 B. ChatGPT 0/3 (el clic pide el archivo, 200, pero no empieza descarga; 90,8 s) e imagen de Grok (fetch falla, su botón abre emergentes): fallan en esta sesión, causa no determinada.
+
+Artifacts:
+- bench/resultados/binarios-3b.json clave ac9
+
+### PART-051
+
+AC10 techo corrido con el código actual (nodo inexistente, temporal y revertido): 135/135, «… último error None · esperó 5000 ms»; «E-2 provocado» anota «vueltas que probaron el retraso: 5 de 5» y solo falla si falta el campo.
+
+Artifacts:
+- C:/cc-target/gates51c-1796715101485-pruebaronda-debug.txt
+
+### PART-051
+
+Gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targets -D warnings limpio; cargo test --workspace 265+29+18 passed; autoprueba 68/68; pruebainterfaz 20/20, 10/10, 24/24; pruebaronda debug 134/134; pruebaronda release 134/134. Revisores rust-reviewer y security-reviewer: aplicados guardar sin abortar la lista, reescritura de un archivo truncado con su sha y temporales con pid; asignación por orden y descarga que pasa el techo sin cancelar quedan como shortcut comentado.
+
+Artifacts:
+- C:\cc-target\gates51d-1796716600358-pruebaronda-release.txt

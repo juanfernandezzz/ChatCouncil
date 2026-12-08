@@ -118,6 +118,20 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:447 (UnaRecapturaFallidaQuedaComoErrorYNoReemplaza) ; motor/Tests/Referencias.g.cs:584 (MensajeRecaptura)
 - Plataforma: ambas
 
+### CAP-017 · Imágenes y archivos de los investigadores
+- Qué hace: en la investigación, después de capturar el texto de un investigador cuya spec trae «binarios», guarda las imágenes de 128 × 128 o más y lo que bajan los botones de descarga del turno (pulsa solo lo que nombra la spec; nunca envía). Cada archivo queda en archivos\<rondaId>\<sha256>.<ext> con un hecho «archivo» después de su respuesta, y el informe los copia a la subcarpeta «Archivos de los investigadores» como «{Proveedor} — {n}.{ext}», con la sección "\n\n### Archivos de esta respuesta\n\n- {nombre}: {tipo}, {tamaño}" en la respuesta. Sin la parte de la investigación, ni subcarpeta ni sección. Un proveedor sin «binarios» captura y avisa como antes; fuera de una captura, una descarga sigue como en el navegador.
+- Condición y resultado observable: con todo guardado, «De {Proveedor} se guardaron {resumen} de la respuesta. Quedan en el registro y van al informe.»; si falta alguno, «De {Proveedor} se guardaron {g} de {t} archivos de la respuesta. No se guardaron: {lista}. Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.», con los motivos «la descarga no terminó en 30 s», «pesa más de 25 MB», «pasó el tope de 12 archivos por respuesta» y «la página no entregó el archivo». En la carpeta del informe: «{n} archivos de los investigadores, en la subcarpeta "Archivos de los investigadores".» o «{k} de {n} archivos de los investigadores se copiaron a su subcarpeta; faltan: {lista}.».
+- Fuente: crates/nucleo/src/archivos.rs ; crates/nucleo/src/puerta.rs (registrar_archivos, entregar_carpeta) ; crates/paneles/src/lib.rs (capturar_binarios, seguir_descargas) ; datos/pagina/binarios.js ; crates/app/src/interfaz.rs (capturar)
+- Prueba: vector — crates/nucleo/src/archivos.rs (el_tipo_sale_de_los_bytes, avisos_literales, se_guarda_una_vez_con_su_sha256) ; crates/nucleo/src/puerta.rs (los_archivos_de_la_investigacion_quedan_por_sha256_tras_su_respuesta, los_topes_dan_el_aviso_parcial_con_cada_motivo, el_informe_trae_los_archivos_en_su_subcarpeta_y_en_la_seccion, el_informe_nombra_el_archivo_que_no_se_pudo_copiar, sin_la_investigacion_el_informe_no_trae_archivos) ; crates/paneles/src/lib.rs (fuera_de_una_captura_la_descarga_sigue_como_en_el_navegador) ; crates/app/src/pruebaronda.rs («archivos de Grok guardados», «aviso parcial de los archivos de Perplexity», «archivos de los investigadores en su subcarpeta»)
+- Plataforma: Windows (las descargas se siguen con WebView2)
+
+### CAP-018 · Fuentes que la página muestra aparte
+- Qué hace: si la spec del proveedor trae «fuentes», al capturar abre el botón de fuentes del último turno, lee sus enlaces, lo cierra y los agrega al final del texto capturado. Si la página no las da, la respuesta se captura igual.
+- Condición y resultado observable: el texto capturado termina en "\n\nFuentes que la página muestra aparte:\n- {texto visible} — {url}", una línea por enlace.
+- Fuente: crates/paneles/src/lib.rs (leer) ; datos/pagina/binarios.js (fuentes)
+- Prueba: vector — crates/app/src/pruebaronda.rs («fuentes de Grok al final del texto»). Ningún proveedor real la trae todavía: en la medición del 2026-12-08 Gemini no mostró botón de fuentes.
+- Plataforma: ambas
+
 ## Invariantes
 
 ### INV-CAP-001 · Una lectura fallida nunca reemplaza a la buena
@@ -134,3 +148,8 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Qué nunca pasa: el sondeo deja un estado viejo o supuesto cuando la página no respondió.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:294-297
 - Prueba: manual — 1. Recargar un panel durante el sondeo. 2. Comprobar que su estado vuelve a «Pegado, falta que envíes» o «Por pegar» y no queda «Respondiendo».
+
+### INV-CAP-004 · Un archivo se guarda una vez y por su contenido
+- Qué nunca pasa: un archivo de un investigador queda con un nombre que dio la página, se escribe dos veces o se sobrescribe; la misma imagen por fetch y por su botón de descarga cuenta dos veces. El nombre es su sha256 y el tipo sale de los bytes, no de la extensión.
+- Fuente: crates/nucleo/src/archivos.rs (guardar, tipo) ; crates/nucleo/src/puerta.rs (registrar_archivos) ; crates/paneles/src/lib.rs (al_empezar_descarga)
+- Prueba: vector — crates/nucleo/src/archivos.rs (se_guarda_una_vez_con_su_sha256, el_tipo_sale_de_los_bytes) ; crates/nucleo/src/puerta.rs (los_archivos_de_la_investigacion_quedan_por_sha256_tras_su_respuesta)

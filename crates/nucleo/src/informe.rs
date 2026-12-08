@@ -159,6 +159,8 @@ const SIN_TABLA: &str = "La tabla de hallazgos de esta ronda está vacía: ning�
 /// Nombre literal de la subcarpeta, dentro de la carpeta del informe.
 pub const SUBCARPETA_RESPUESTAS: &str = "Respuestas de los investigadores";
 pub const SUBCARPETA_REVISIONES: &str = "Revisiones de pares";
+/// PART-051 (CAP-017): las imágenes y archivos que entregaron los investigadores.
+pub const SUBCARPETA_ARCHIVOS: &str = "Archivos de los investigadores";
 
 /// PART-037 (C): las partes del informe que la persona eligió conservar. El informe final siempre va.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -254,3 +254,8 @@
   - Outcome: Medición, por proveedor, de cómo entrega cada página sus imágenes, archivos y fuentes en una respuesta capturada, y de si la captura del redactor GLM pierde los bloques SVG; resultado en bench/resultados/archivos-3b.json, sin cambios en el código de la app.
   - Evidence: recorded
 
+- [x] Part 51: Read `plans/PART51_PLAN.ai.md`
+  - Scenario: SCN-051
+  - Outcome: Medición en vivo de los siete investigadores de la ronda de muestra (ChatGPT incluido), grupo «binarios» en specs.json, captura de imágenes y archivos en la investigación con guardado por sha256, hecho «archivo» en el registro, subcarpeta y sección en el informe, avisos literales, fuentes de Gemini si se miden, y los dos arrastres de PART-049.
+  - Evidence: recorded
+

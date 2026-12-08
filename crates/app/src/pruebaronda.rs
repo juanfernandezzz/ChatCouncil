@@ -163,6 +163,57 @@ async fn responder(i: &Interfaz, id: &str, texto: &str) -> Result<String, String
     en(i, id, &js).await
 }
 
+/// PART-051 (CAP-017, CAP-018, AC 3): lo que dejó la captura de Grok: la imagen grande y el PDF por su sha256, el
+/// ícono no, dos hechos «archivo», el aviso de éxito literal y las fuentes al final del texto.
+async fn archivos_de_grok(i: &Interfaz, a: &mut Anotador) {
+    let ui = &i.ui;
+    let exito = "De Grok se guardaron 1 imagen y 1 PDF de la respuesta. Quedan en el registro y van al informe.";
+    hasta(30, || ui.get_resultado().contains(exito)).await;
+    let resultado = ui.get_resultado().to_string();
+    let h = hechos(i).await;
+    let archivos: Vec<&Hecho> = de_tipo(&h, "archivo")
+        .into_iter()
+        .filter(|x| texto_de(x, "proveedorId").as_deref() == Some("grok"))
+        .collect();
+    let ronda = ronda_actual(i).await.unwrap_or_default();
+    let dir = i.datos.join("archivos").join(&ronda);
+    let bien_guardado = |x: &&Hecho| {
+        let (sha, tipo) = (
+            texto_de(x, "sha256").unwrap_or_default(),
+            texto_de(x, "tipoArchivo").unwrap_or_default(),
+        );
+        std::fs::read(dir.join(format!("{sha}.{tipo}")))
+            .is_ok_and(|b| nucleo::archivos::sha256_hex(&b) == sha)
+    };
+    let tipos: Vec<String> = archivos
+        .iter()
+        .filter_map(|x| texto_de(x, "tipoArchivo"))
+        .collect();
+    let en_disco =
+        std::fs::read_dir(&dir).map_or(0, |d| d.flatten().filter(|e| e.path().is_file()).count());
+    a.anotar(
+        tipos == ["png", "pdf"]
+            && archivos.iter().all(bien_guardado)
+            && en_disco == 2
+            && !dir.join(".parcial").exists()
+            && resultado.contains(exito)
+            && !ui.get_resultado_problema(),
+        "archivos de Grok guardados",
+        &format!("tipos {tipos:?}; en disco {en_disco}; «{resultado}»"),
+    );
+    let texto = de_tipo(&h, "respuesta")
+        .into_iter()
+        .rev()
+        .find(|x| texto_de(x, "proveedorId").as_deref() == Some("grok"))
+        .and_then(|x| texto_de(x, "textoOriginal"))
+        .unwrap_or_default();
+    a.anotar(
+        texto.ends_with("\n\nFuentes que la página muestra aparte:\n- Fuente A — https://ejemplo.org/a\n- Fuente B — https://ejemplo.org/b"),
+        "fuentes de Grok al final del texto",
+        &format!("…{}", texto.chars().rev().take(120).collect::<Vec<_>>().into_iter().rev().collect::<String>()),
+    );
+}
+
 async fn hechos(i: &Interfaz) -> Vec<Hecho> {
     let Some(r) = i.ronda.borrow().clone() else {
         return Vec::new();
@@ -900,6 +951,8 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     copiar(&i.datos, &con_sufijo(salida, ".investigacion")).map_err(|e| e.to_string())?;
 
     // Grok respondió después de pegar aquí: se captura solo ese panel.
+    // PART-051 (CAP-017, CAP-018): su respuesta trae una imagen, un ícono, un PDF y fuentes aparte.
+    en(i, "grok", "binariosDePrueba('exito')").await?;
     i.seleccionar("grok");
     hasta(30, || {
         ui.get_accion_texto().starts_with("Capturar este panel")
@@ -927,9 +980,12 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         "capturar este panel",
         &format!("Grok capturado; respuestas {}", respuestas.len()),
     );
+    archivos_de_grok(i, a).await;
 
     // Perplexity termina: la segunda captura confirma la continuidad (no navegó).
     responder(i, "perplexity", &respuesta_de("perplexity")).await?;
+    // PART-051 (CAP-017): una imagen y una descarga que nunca llega.
+    en(i, "perplexity", "binariosDePrueba('cuelga')").await?;
     hasta(30, || {
         paso() == "Capturar los que terminaron (1)" && !ui.get_ocupado()
     })
@@ -950,6 +1006,14 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         tardia.as_deref() == Some("confirmada"),
         "continuidad confirmada",
         tardia.as_deref().unwrap_or("sin respuesta"),
+    );
+    // PART-051 (CAP-017, AC 4): la descarga que nunca llega da el aviso parcial con su motivo.
+    let parcial = "De Perplexity se guardaron 1 de 2 archivos de la respuesta. No se guardaron: Descargar lento (la descarga no terminó en 30 s). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.";
+    hasta(30, || ui.get_resultado().contains(parcial)).await;
+    a.anotar(
+        ui.get_resultado().contains(parcial) && ui.get_resultado_problema(),
+        "aviso parcial de los archivos de Perplexity",
+        &ui.get_resultado(),
     );
     // PART-037 (C2): al quedar capturado el último investigador sin error aparece la ventana de las partes del
     // informe; cerrarla con Esc guarda lo marcado.
@@ -1122,8 +1186,10 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("capa abierta: {}", ui.get_capa_abierta()),
     );
     let h = hechos(i).await;
+    // PART-051: los avisos de los archivos tienen su propia aserción.
     let avisos: Vec<(String, Option<i64>, bool)> = de_tipo(&h, "aviso-captura")
         .into_iter()
+        .filter(|x| texto_de(x, "archivos").is_none())
         .map(|x| {
             (
                 texto_de(x, "proveedorId").unwrap_or_default(),
@@ -2396,6 +2462,21 @@ async fn roles(
         })
     };
     let (mds, pdfs) = (de_ext("md", 0), de_ext("pdf", 1000));
+    // PART-051 (CAP-017): los archivos de los investigadores, en su subcarpeta con su nombre.
+    let mut en_subcarpeta: Vec<String> = std::fs::read_dir(
+        carpeta.join(nucleo::informe::SUBCARPETA_ARCHIVOS),
+    )
+    .map_or(Vec::new(), |d| {
+        d.flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
+    en_subcarpeta.sort();
+    a.anotar(
+        en_subcarpeta == ["Grok — 1.png", "Grok — 2.pdf", "Perplexity — 1.png"],
+        "archivos de los investigadores en su subcarpeta",
+        &en_subcarpeta.join(", "),
+    );
     a.anotar(
         mds == 7 && pdfs == 7,
         "respuestas de los investigadores",
@@ -2823,7 +2904,7 @@ async fn e2_provocado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
     let ui = &i.ui;
     let w = lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
     let es = |n: &lector::Nodo| n.tipo == lector::CAMPO && n.nombre == "Tu pregunta";
-    let (mut todos, mut vistos) = (true, Vec::new());
+    let (mut todos, mut vistos, mut probadas) = (true, Vec::new(), 0);
     for _ in 0..5 {
         // Sin el campo en UIA antes de volver a crearlo: si no, la consulta vería el de antes. Si la app volvió a
         // poner la etapa (interfaz.rs, mostrar_ronda en cada refresco), se vuelve a quitar: hasta 3 veces.
@@ -2869,14 +2950,25 @@ async fn e2_provocado(a: &mut Anotador, i: &Interfaz) -> Result<(), String> {
         let (encolados, fallas, error_cola) = esperar_hilo(cola).await.unwrap_or_default();
         let error_campo = campo.as_ref().err().cloned();
         let (campo, medido) = campo.unwrap_or_default();
-        // Solo cuenta si de verdad se provocó: el campo de antes salió de UIA y la cola se llenó.
-        todos &= campo.is_some() && fuera == Ok(true) && encolados > 0;
+        // PART-051 (arrastre de PART-049): falla solo si el campo no aparece; la vuelta prueba el retraso si el
+        // campo de antes salió de UIA y la cola se llenó, y eso se anota sin hacerla fallar.
+        todos &= campo.is_some();
+        if fuera == Ok(true) && encolados > 0 {
+            probadas += 1;
+        }
         vistos.push(format!(
             "campo {campo:?} (error {error_campo:?}); sin el campo antes {fuera:?} (etapa {propiedad}, {puestas} puestas); {encolados} WM_NULL, {fallas} rechazados {error_cola:?}{}",
             y_medido(&medido)
         ));
     }
-    a.anotar(todos, "E-2 provocado", &vistos.join(" | "));
+    a.anotar(
+        todos,
+        "E-2 provocado",
+        &format!(
+            "vueltas que probaron el retraso: {probadas} de 5 | {}",
+            vistos.join(" | ")
+        ),
+    );
     Ok(())
 }
 

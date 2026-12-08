@@ -23,3 +23,10 @@
 - Nuevo en este repo, no viene de la Unity. Escrito a mano en JavaScript. Lo pide `crates/paneles` (`leer_crudo`) en lugar de `leer` solo cuando `assistantMessage.pick` es `todosDesdeUsuario` (Muse responde en varios mensajes): junta los mensajes del asistente posteriores al último mensaje del usuario. No envía nada.
 - Usa las funciones de `pagina.js` (`leer`, `buscarTodos`, `textoDelAsistente`), que se inyecta antes. `pagina.js` no se toca.
 - sha256 c9a8e7612b2878b5ca2820e2e6dc1ce749748c125e33a2f704f2a1c4faa6a007. `crates/paneles` lo incluye con `include_str!`.
+
+# Origen de binarios.js (PART-051, CAP-017, CAP-018)
+
+- Nuevo en este repo, no viene de la Unity. Escrito a mano en JavaScript. Lo pide `crates/paneles` (`capturar_binarios`, y `leer` para las fuentes) solo cuando la spec del proveedor trae `binarios` o `fuentes`. No usa `pagina.js`, que no cambia.
+- Operaciones: `listar` (imágenes de 128 × 128 o más y botones de descarga del turno), `entregar` (una por una: la imagen por fetch, entregada como descarga de la misma página; el botón pulsado, o su menú y luego el elemento) y `fuentes` (abre el botón de fuentes, lee los enlaces y lo cierra). Solo pulsa lo que nombra la spec. No envía nada.
+- sha256 6835bc4e7c65172072f1e22cc7deea856fe6c6c3c43ebb799709cf396c197399. `crates/paneles` lo incluye con `include_str!`; la prueba `binarios_js_tiene_el_sha256_de_origen` compara este sha256.
+- PART-052: la imagen que el fetch por defecto no trae (o trae con un estado de error) se pide otra vez con `credentials: "include"`, por la causa medida en Grok (assets.grok.com responde 403 sin las cookies de la cuenta). Una descarga con `abrirAntes` puede traer `pasos`: selectores que se pulsan en orden, cada uno esperado hasta 2 s, antes del botón (Muse: «Más acciones»). Si lo abierto no ofrece el botón, `entregar` devuelve `omitir` y el candidato no cuenta como falla (un artefacto de Perplexity sin descarga). sha256 fcc311325c93d450a064d50c8efc0a5f168960ae590c4ca1e709cd24449f103d.

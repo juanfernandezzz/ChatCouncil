@@ -126,6 +126,25 @@ const TIPOS: &[(&str, &[Campo])] = &[
             omitible("copiadaDe", Objeto(COPIA_RESPUESTA)),
         ],
     ),
+    // PART-051 (CAP-017, INV-CAP-004): una imagen o archivo de esa respuesta, guardado por su sha256.
+    (
+        "archivo",
+        &[
+            c("esquema", Esquema),
+            c("id", Texto),
+            c("rondaId", Texto),
+            c("respuestaId", Texto),
+            c("proveedorId", Texto),
+            c("origen", Texto),
+            c("nombreEnPagina", Texto),
+            // «tipo» ya es el tipo del hecho en la misma línea: con el mismo nombre ganaría el último.
+            c("tipoArchivo", Texto),
+            c("bytes", Entero),
+            c("sha256", Texto),
+            c("ruta", Texto),
+            c("capturadoEn", Texto),
+        ],
+    ),
     (
         "cita",
         &[
@@ -324,6 +343,8 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("proveedorId", Texto),
             omitible("mensajesDePersona", EnteroNulo),
             c("enlaceDescarga", Bool),
+            // PART-051: el aviso de éxito o parcial de los archivos de la respuesta.
+            omitible("archivos", Texto),
             c("avisadoEn", Texto),
         ],
     ),

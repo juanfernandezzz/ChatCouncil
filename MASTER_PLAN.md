@@ -249,3 +249,18 @@
   - Outcome: Rojo provocado de E-2 y prueba de regresión «E-2 provocado»; esperas de condición previa (techo 5 s, tiempo anotado) en las pruebas de esa clase; 10 mediciones del retraso en uso normal; 60 secuencias locales y 3×20 corridas del runner sin fallas con el binario final.
   - Evidence: recorded
 
+- [x] Part 50: Read `plans/PART50_PLAN.ai.md`
+  - Scenario: SCN-050
+  - Outcome: Medición, por proveedor, de cómo entrega cada página sus imágenes, archivos y fuentes en una respuesta capturada, y de si la captura del redactor GLM pierde los bloques SVG; resultado en bench/resultados/archivos-3b.json, sin cambios en el código de la app.
+  - Evidence: recorded
+
+- [x] Part 51: Read `plans/PART51_PLAN.ai.md`
+  - Scenario: SCN-051
+  - Outcome: Medición en vivo de los siete investigadores de la ronda de muestra (ChatGPT incluido), grupo «binarios» en specs.json, captura de imágenes y archivos en la investigación con guardado por sha256, hecho «archivo» en el registro, subcarpeta y sección en el informe, avisos literales, fuentes de Gemini si se miden, y los dos arrastres de PART-049.
+  - Evidence: recorded
+
+- [x] Part 52: Read `plans/PART52_PLAN.ai.md`
+  - Scenario: SCN-052
+  - Outcome: Causa medida de las descargas fallidas de ChatGPT y de la imagen de Grok, con su arreglo; cada descarga seguida por su DownloadOperation y cancelada al vencer; techos de 10 s, 30 s y 90 s; SVG con código activo como texto en el informe; archivos de Muse y Perplexity; prueba de punta a punta con una ronda real en el perfil de prueba.
+  - Evidence: recorded
+

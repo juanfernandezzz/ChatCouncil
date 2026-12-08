@@ -1,0 +1,186 @@
+{
+  "lote": "PART-052",
+  "fecha": "2026-12-08",
+  "ronda": "<rondaId de prueba>",
+  "perfil": "C:\\cc-target\\perfil-prueba",
+  "binario": "release de part-050 con PART-052",
+  "lecturaDelTexto": "2026-12-08T14:20:49.102Z (las siete a la vez)",
+  "medicionDelTiempo": "los archivos se capturan de a un proveedor, en el orden gemini, claude, grok, mistral, chatgpt, perplexity, muse; msCapturaArchivos = desde el último hecho del proveedor anterior hasta el aviso de este",
+  "proveedores": {
+    "gemini": {
+      "binariosEnSpec": true,
+      "archivosHechos": 1,
+      "archivos": [
+        {
+          "origen": "descarga",
+          "tipo": "jpg",
+          "bytes": 941037,
+          "nombre": "<archivo.jpeg>"
+        }
+      ],
+      "aviso": "De Gemini se guardaron 1 imagen de la respuesta. Quedan en el registro y van al informe.",
+      "msCapturaArchivos": 4614
+    },
+    "claude": {
+      "binariosEnSpec": true,
+      "archivosHechos": 0,
+      "archivos": [],
+      "aviso": null,
+      "msCapturaArchivos": null,
+      "observado": {
+        "errorCaptura": "respuesta sospechosamente corta: puede haber quedado fuera de la captura",
+        "caracteresCapturados": 209,
+        "htmlCapturadoConDescargasOImagenes": 0,
+        "despuesEnLaPagina": {
+          "botonesDescargar": 2,
+          "imagenesEntregadas": 1,
+          "caracteresDelTurno": 1118
+        },
+        "causa": "se capturó mientras seguía generando: capturar_binarios no encontró candidatos y volvió vacío, sin aviso; los selectores de la spec sí calzan con la página después"
+      },
+      "recaptura": {
+        "cuando": "2026-12-08T17:00:18.022Z",
+        "como": "«Capturar este panel (Revisión de pares)» antes de armar la revisión de pares, con el arreglo E1 B",
+        "caracteres": 754,
+        "archivosHechos": 3,
+        "archivos": [
+          {
+            "origen": "imagen",
+            "tipo": "webp",
+            "bytes": 10032
+          },
+          {
+            "origen": "descarga",
+            "tipo": "pdf",
+            "bytes": 14275,
+            "nombre": "<archivo.pdf>"
+          },
+          {
+            "origen": "descarga",
+            "tipo": "md",
+            "bytes": 232,
+            "nombre": "<archivo.md>"
+          }
+        ],
+        "aviso": "De Claude se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+        "msCapturaArchivos": 3354
+      }
+    },
+    "grok": {
+      "binariosEnSpec": true,
+      "archivosHechos": 2,
+      "archivos": [
+        {
+          "origen": "descarga",
+          "tipo": "pdf",
+          "bytes": 1998,
+          "nombre": "<archivo.pdf>"
+        },
+        {
+          "origen": "descarga",
+          "tipo": "md",
+          "bytes": 220,
+          "nombre": "<archivo.md>"
+        }
+      ],
+      "aviso": "De Grok se guardaron 2 de 3 archivos de la respuesta. No se guardaron: <archivo.png> (la página no entregó el archivo). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.",
+      "msCapturaArchivos": 2488,
+      "observado": "la imagen (png) quedó sin entregar; ningún hecho con origen «imagen»: el reintento con cookies no quedó comprobado en vivo"
+    },
+    "mistral": {
+      "binariosEnSpec": false,
+      "archivosHechos": 0,
+      "archivos": [],
+      "aviso": null,
+      "msCapturaArchivos": null,
+      "observado": {
+        "botonesDescargar": 0,
+        "imagenes128": 0,
+        "causa": "sin «binarios» en la spec y sin archivos en la página"
+      }
+    },
+    "chatgpt": {
+      "binariosEnSpec": true,
+      "archivosHechos": 3,
+      "archivos": [
+        {
+          "origen": "descarga",
+          "tipo": "png",
+          "bytes": 58310,
+          "nombre": "<archivo.png>"
+        },
+        {
+          "origen": "descarga",
+          "tipo": "pdf",
+          "bytes": 26884,
+          "nombre": "<archivo.pdf>"
+        },
+        {
+          "origen": "descarga",
+          "tipo": "md",
+          "bytes": 191,
+          "nombre": "<archivo.md>"
+        }
+      ],
+      "aviso": "De ChatGPT se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "msCapturaArchivos": 11087
+    },
+    "perplexity": {
+      "binariosEnSpec": true,
+      "archivosHechos": 4,
+      "archivos": [
+        {
+          "origen": "descarga",
+          "tipo": "png",
+          "bytes": 39225,
+          "nombre": "<archivo.png>"
+        },
+        {
+          "origen": "descarga",
+          "tipo": "md",
+          "bytes": 756,
+          "nombre": "<archivo.md>"
+        },
+        {
+          "origen": "descarga",
+          "tipo": "pdf",
+          "bytes": 49246,
+          "nombre": "<archivo.pdf>"
+        },
+        {
+          "origen": "descarga",
+          "tipo": "pdf",
+          "bytes": 1928,
+          "nombre": "<archivo.pdf>"
+        }
+      ],
+      "aviso": "De Perplexity se guardaron 1 imagen, 2 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "msCapturaArchivos": 14642
+    },
+    "muse": {
+      "binariosEnSpec": true,
+      "archivosHechos": 2,
+      "archivos": [
+        {
+          "origen": "imagen",
+          "tipo": "webp",
+          "bytes": 7790,
+          "nombre": ""
+        },
+        {
+          "origen": "descarga",
+          "tipo": "pdf",
+          "bytes": 2221,
+          "nombre": "<archivo.pdf>"
+        }
+      ],
+      "aviso": "De Muse se guardaron 2 de 3 archivos de la respuesta. No se guardaron: archivo 3 (la página no entregó el archivo). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.",
+      "msCapturaArchivos": 5845
+    }
+  },
+  "ac7": {
+    "cumple": true,
+    "motivo": "tras la recaptura de Claude (E1 B), cada investigador que ofreció archivos tiene ≥1 hecho «archivo»: ChatGPT 3, Gemini 1, Claude 3, Grok 2, Perplexity 4, Muse 2; Mistral no ofreció",
+    "primeraCaptura": "Claude se capturó mientras seguía generando: 0 hechos"
+  }
+}

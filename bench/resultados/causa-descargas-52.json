@@ -1,0 +1,850 @@
+{
+  "lote": "PART-052",
+  "fecha": "2026-12-08",
+  "entorno": "Release de 961d705 (PART-051, con seguir_descargas y permitir_descargas), perfil de prueba C:\\cc-target\\perfil-prueba, puerto 9222 solo en ese perfil. Medición por CDP con Browser.setDownloadBehavior allowAndName hacia C:\\cc-target\\descargas52 y eventsEnabled. Sin texto de las respuestas; los nombres van como «<archivo.ext>». Horas en hora de Chile.",
+  "chatgpt": {
+    "cuadro2x2": {
+      "nuevo": {
+        "script": [
+          {
+            "metodo": "script",
+            "k": 0,
+            "botones": 2,
+            "punto": null,
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1589,
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1935,
+              "bytes": 26421,
+              "bytesEnDisco": 26421
+            },
+            "tipoPorBytes": "pdf",
+            "peticiones": [
+              {
+                "t": 27,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1357,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "application/pdf"
+              }
+            ],
+            "consola": []
+          },
+          {
+            "metodo": "script",
+            "k": 1,
+            "botones": 2,
+            "punto": null,
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1335,
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1460,
+              "bytes": 81,
+              "bytesEnDisco": 81
+            },
+            "tipoPorBytes": "texto",
+            "peticiones": [
+              {
+                "t": 19,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1147,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "text/markdown"
+              }
+            ],
+            "consola": []
+          }
+        ],
+        "devtools": [
+          {
+            "metodo": "devtools",
+            "k": 0,
+            "botones": 2,
+            "punto": {
+              "x": 632,
+              "y": 247.25,
+              "aLaVista": false
+            },
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 2210,
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 2341,
+              "bytes": 26421,
+              "bytesEnDisco": 26421
+            },
+            "tipoPorBytes": "pdf",
+            "peticiones": [
+              {
+                "t": 116,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 145,
+                "tipo": "Fetch",
+                "metodo": "POST",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/codex/notification/subscriptions",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "account_user_id",
+                  "account_id",
+                  "renewal_seconds"
+                ]
+              },
+              {
+                "t": 2204,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "application/pdf"
+              }
+            ],
+            "consola": []
+          },
+          {
+            "metodo": "devtools",
+            "k": 1,
+            "botones": 2,
+            "punto": {
+              "x": 632,
+              "y": 246.75,
+              "aLaVista": true
+            },
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1418,
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1576,
+              "bytes": 81,
+              "bytesEnDisco": 81
+            },
+            "tipoPorBytes": "texto",
+            "peticiones": [
+              {
+                "t": 62,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1412,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "text/markdown"
+              }
+            ],
+            "consola": []
+          }
+        ]
+      },
+      "viejo": {
+        "script": [
+          {
+            "metodo": "script",
+            "k": 2,
+            "botones": 5,
+            "punto": null,
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1746,
+              "nombre": "<archivo.png>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1927,
+              "bytes": 64364,
+              "bytesEnDisco": 64364
+            },
+            "tipoPorBytes": "png",
+            "peticiones": [
+              {
+                "t": 16,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 613,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "image/png"
+              },
+              {
+                "t": 1734,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "image/png"
+              }
+            ],
+            "consola": []
+          },
+          {
+            "metodo": "script",
+            "k": 3,
+            "botones": 5,
+            "punto": null,
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1363,
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1467,
+              "bytes": 27869,
+              "bytesEnDisco": 27869
+            },
+            "tipoPorBytes": "pdf",
+            "peticiones": [
+              {
+                "t": 15,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1178,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "application/pdf"
+              }
+            ],
+            "consola": []
+          },
+          {
+            "metodo": "script",
+            "k": 4,
+            "botones": 5,
+            "punto": null,
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1475,
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1606,
+              "bytes": 632,
+              "bytesEnDisco": 632
+            },
+            "tipoPorBytes": "texto",
+            "peticiones": [
+              {
+                "t": 16,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1278,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "text/markdown"
+              }
+            ],
+            "consola": []
+          }
+        ],
+        "devtools": [
+          {
+            "metodo": "devtools",
+            "k": 2,
+            "botones": 5,
+            "punto": {
+              "x": 820,
+              "y": 330.75,
+              "aLaVista": false
+            },
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1347,
+              "nombre": "<archivo.png>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1457,
+              "bytes": 64364,
+              "bytesEnDisco": 64364
+            },
+            "tipoPorBytes": "png",
+            "peticiones": [
+              {
+                "t": 91,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1340,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "image/png"
+              }
+            ],
+            "consola": []
+          },
+          {
+            "metodo": "devtools",
+            "k": 3,
+            "botones": 5,
+            "punto": {
+              "x": 820,
+              "y": 284.25,
+              "aLaVista": false
+            },
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1222,
+              "nombre": "<archivo.pdf>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1313,
+              "bytes": 27869,
+              "bytesEnDisco": 27869
+            },
+            "tipoPorBytes": "pdf",
+            "peticiones": [
+              {
+                "t": 98,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1216,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "application/pdf"
+              }
+            ],
+            "consola": []
+          },
+          {
+            "metodo": "devtools",
+            "k": 4,
+            "botones": 5,
+            "punto": {
+              "x": 820,
+              "y": 342.75,
+              "aLaVista": false
+            },
+            "downloadWillBegin": true,
+            "empezo": {
+              "ms": 1188,
+              "nombre": "<archivo.md>",
+              "esquemaUrl": "blob"
+            },
+            "termino": {
+              "estado": "completed",
+              "ms": 1287,
+              "bytes": 632,
+              "bytesEnDisco": 632
+            },
+            "tipoPorBytes": "texto",
+            "peticiones": [
+              {
+                "t": 94,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/conversation/<id>/interpreter/download",
+                "estado": 200,
+                "contentType": "application/json",
+                "clavesJson": [
+                  "status",
+                  "download_url",
+                  "metadata",
+                  "file_name",
+                  "creation_time",
+                  "no_auth_user_upload",
+                  "mime_type",
+                  "file_size_bytes"
+                ]
+              },
+              {
+                "t": 1181,
+                "tipo": "Fetch",
+                "metodo": "GET",
+                "esquema": "https",
+                "host": "chatgpt.com",
+                "ruta": "/backend-api/estuary/content",
+                "estado": 200,
+                "contentType": "text/markdown"
+              }
+            ],
+            "consola": []
+          }
+        ]
+      }
+    },
+    "notaPunto": "En 4 de las 5 celdas de DevTools el punto del botón no estaba a la vista (aLaVista false) y el clic igual bajó el archivo.",
+    "secuenciaDeRed": "Cada clic, de script o de DevTools: GET /backend-api/conversation/<id>/interpreter/download (200, JSON con status, download_url, metadata, file_name, creation_time, no_auth_user_upload, mime_type, file_size_bytes) y después GET /backend-api/estuary/content (200, con el tipo del archivo); la página baja un blob.",
+    "causa": "No reproducido. Las 10 celdas (archivo nuevo y viejo, clic del script y de DevTools) completaron con los bytes y el tipo correctos entre las 08:50 y las 08:52. No se cumple (a) isTrusted ni (b) vencimiento del archivo. El clic de la app queda igual y la spec lleva la nota. Diferencias con AC9 de PART-051: allí era la app 0.2.50 (sin el manejador propio de DownloadStarting ni el permiso de descargas múltiples) tras una sesión larga; aquí es la build 961d705 recién abierta. AC9 vio estuary/content 200 sin Browser.downloadWillBegin, compatible con un bloqueo de descargas del navegador para esa pestaña; no se pudo probar. Si vuelve, el techo de 10 s para empezar lo corta con «la página no empezó la descarga en 10 s» sin correr la asignación."
+  },
+  "grok": {
+    "imagen": {
+      "url": "https://assets.grok.com/users/<id>/generated/<id>/image.png, 1485 × 885, sin consulta, sin crossorigin",
+      "fetchPorDefecto": {
+        "ok": false,
+        "estado": 403,
+        "tipo": null,
+        "ms": 239
+      },
+      "consola": [
+        {
+          "nivel": "error",
+          "fuente": "network",
+          "texto": "Failed to load resource: the server responded with a status of 403 ()"
+        }
+      ],
+      "fetchConCredenciales": {
+        "estado": 200,
+        "tipo": "image/png",
+        "bytes": 44636
+      },
+      "fetchSinCredenciales": {
+        "estado": 403,
+        "tipo": null,
+        "bytes": 0
+      }
+    },
+    "botonDescargarDeLaFilaDeImagen": {
+      "selector": "button:has(use[href=\"#icon-xs-cloud-download\"]) dentro de [data-testid=\"generated-image-row\"]",
+      "clicDevTools": {
+        "metodo": "devtools",
+        "punto": {
+          "x": 978,
+          "y": 267.359375,
+          "aLaVista": true
+        },
+        "abiertos": [],
+        "cambiados": [],
+        "downloadWillBegin": [
+          {
+            "ms": 682,
+            "nombre": "<archivo.png>",
+            "esquemaUrl": "blob",
+            "fin": {
+              "estado": "canceled",
+              "bytes": 0
+            }
+          }
+        ],
+        "peticiones": [
+          {
+            "t": 238,
+            "tipo": "Fetch",
+            "esquema": "https:",
+            "host": "assets.grok.com",
+            "ruta": "/users/<id>/generated/<id>/image.png",
+            "estado": 200
+          },
+          {
+            "t": 2725,
+            "tipo": "XHR",
+            "esquema": "https:",
+            "host": "grok.com",
+            "ruta": "/mp/track",
+            "estado": 200
+          }
+        ]
+      },
+      "clicScript": {
+        "metodo": "script",
+        "punto": null,
+        "abiertos": [],
+        "cambiados": [],
+        "downloadWillBegin": [
+          {
+            "ms": 556,
+            "nombre": "<archivo.png>",
+            "esquemaUrl": "blob",
+            "fin": {
+              "estado": "canceled",
+              "bytes": 0
+            }
+          }
+        ],
+        "peticiones": [
+          {
+            "t": 98,
+            "tipo": "Fetch",
+            "esquema": "https:",
+            "host": "assets.grok.com",
+            "ruta": "/users/<id>/generated/<id>/image.png",
+            "estado": 200
+          },
+          {
+            "t": 4107,
+            "tipo": "XHR",
+            "esquema": "https:",
+            "host": "grok.com",
+            "ruta": "/mp/track",
+            "estado": 200
+          }
+        ]
+      },
+      "resultado": "La página trae image.png (200) y baja un blob que termina canceled con 0 B, con los dos clics (ver validezDeLaEntregaPorDevTools). No abre emergentes (en PART-051 sí abrió)."
+    },
+    "otrosBotones": {
+      "sinFilaDeImagen": 2,
+      "etiquetas": [
+        "Descargar <archivo.pdf>",
+        "Descargar <archivo.md>"
+      ]
+    },
+    "causa": "Medida: la imagen está en otro origen (assets.grok.com) y responde 403 sin cookies; fetch por defecto (credentials same-origin) no las manda. Con credentials include responde 200, image/png, 44636 B. Arreglo: binarios.js reintenta con credentials include solo si el fetch por defecto falla o no es ok, y la spec saca de «descargas» el botón de la fila de imagen, cuyos bytes ya llegan por la imagen."
+  },
+  "muse": {
+    "pasos": "tarjeta [data-testid^=\"hatch-chat-file-card-\"] → [data-testid=\"hatch-file-editor-more-actions\"] («Más acciones», aria-haspopup menu) → [data-testid=\"hatch-file-editor-download\"] («Descargar») → [data-testid=\"hatch-file-editor-close\"]",
+    "menu": [
+      "hatch-file-editor-download",
+      "hatch-file-editor-print",
+      "hatch-file-editor-delete"
+    ],
+    "tarjetasEnLaRespuesta": 4,
+    "descargas": [
+      {
+        "k": 0,
+        "pasos": 4,
+        "msTotal": 2165,
+        "descargas": [
+          {
+            "ms": 527,
+            "nombre": "<archivo.pdf>",
+            "esquemaUrl": "blob",
+            "estado": "canceled",
+            "msFin": 606
+          }
+        ]
+      },
+      {
+        "k": 1,
+        "pasos": 4,
+        "msTotal": 2207,
+        "descargas": [
+          {
+            "ms": 899,
+            "nombre": "<archivo.md>",
+            "esquemaUrl": "blob",
+            "estado": "canceled",
+            "msFin": 930
+          }
+        ]
+      },
+      {
+        "k": 2,
+        "pasos": 4,
+        "msTotal": 2160,
+        "descargas": [
+          {
+            "ms": 432,
+            "nombre": "<archivo.pdf>",
+            "esquemaUrl": "blob",
+            "estado": "canceled",
+            "msFin": 614
+          }
+        ]
+      },
+      {
+        "k": 3,
+        "pasos": 4,
+        "msTotal": 2156,
+        "descargas": [
+          {
+            "ms": 706,
+            "nombre": "<archivo.md>",
+            "esquemaUrl": "blob",
+            "estado": "canceled",
+            "msFin": 748
+          }
+        ]
+      }
+    ],
+    "entregaPropiaDeLaImagen": [
+      {
+        "ms": 38,
+        "esquemaUrl": "blob",
+        "estado": "canceled",
+        "bytes": null,
+        "tipo": null
+      }
+    ],
+    "nota": "Cuatro tarjetas: dos <archivo.pdf> y dos <archivo.md>, en dos mensajes del asistente. No se pudo comparar su sha (las descargas por CDP terminaron canceled); si son iguales, registrar_archivos los salta por sha."
+  },
+  "perplexity": {
+    "pasos": "button[aria-label=\"Opciones de artefacto\"] → [role=\"menuitem\"] con «Descargar como» (el primero: Markdown en un documento, PDF en un PDF). Un artefacto sin opción de descarga (solo «Copiar» y «Fijar artefacto») no entrega nada y no es falla.",
+    "menus": [
+      [
+        "Fijar artefacto",
+        "Descargar como Markdown",
+        "Descargar como DOCX",
+        "Descargar como PDF"
+      ],
+      [
+        "Fijar artefacto",
+        "Descargar como PDF"
+      ],
+      [
+        "Copiar",
+        "Fijar artefacto"
+      ]
+    ],
+    "descargas": [
+      {
+        "k": 0,
+        "item": "Descargar como Markdown",
+        "descargas": [
+          {
+            "ms": 1114,
+            "nombre": "<archivo.md>",
+            "esquemaUrl": "blob",
+            "estado": "canceled",
+            "bytesRecibidosAntesDelFin": 217
+          }
+        ]
+      },
+      {
+        "k": 1,
+        "item": "Descargar como PDF",
+        "descargas": [
+          {
+            "ms": 1566,
+            "nombre": "<archivo.pdf>",
+            "esquemaUrl": "https",
+            "estado": "canceled",
+            "bytesRecibidosAntesDelFin": 1962
+          }
+        ]
+      },
+      {
+        "k": 2,
+        "item": null,
+        "descargas": []
+      }
+    ]
+  },
+  "validezDeLaEntregaPorDevTools": {
+    "hallazgo": "Después de las 08:52, toda descarga bajo CDP en esta app termina canceled: el mismo botón de ChatGPT que completó a las 08:52 (png, 64364 B) terminó canceled a las 09:22, y un blob local de 12 B creado por consola terminó canceled tras recibir sus 12 B, en Muse, ChatGPT y Perplexity. Las descargas https (PDF de Perplexity) también.",
+    "blobLocal": {
+      "muse": "canceled tras 12 de 12 B",
+      "chatgpt": "canceled",
+      "perplexity": "canceled"
+    },
+    "chatgptRepetido": [
+      {
+        "ms": 1585,
+        "nombre": "<archivo.png>",
+        "esquemaUrl": "blob",
+        "estado": "canceled",
+        "msFin": 1603
+      }
+    ],
+    "conclusion": "Los pasos (downloadWillBegin con nombre y esquema) quedan medidos en vivo; el estado final de las descargas de Muse, Perplexity y el botón de imagen de Grok no es evidencia contra la página. La entrega se comprueba en el paso 9 por la ruta de la app (DownloadStarting con SetResultFilePath), con setDownloadBehavior devuelto a default antes."
+  }
+}

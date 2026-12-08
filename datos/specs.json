@@ -2,6 +2,19 @@
   "_nota": "Selectores DERIVADOS del DOM real de cada proveedor y validados en el navegador de Juan (v2, secciones 0.19 y 0.35). Es conocimiento del DOM ajeno, no del armazon que los usaba: sobrevive intacto a la reconstruccion. SOLO datos declarativos, nunca codigo.",
   "specs": {
     "chatgpt": {
+      "binarios": {
+        "turno": "[data-turn-key]",
+        "descargas": [
+          {
+            "boton": "button[aria-label=\"Descargar archivo\"]"
+          }
+        ],
+        "dependeDelIdioma": [
+          "button[aria-label=\"Descargar archivo\"]"
+        ]
+      },
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051, bench/resultados/binarios-3b.json) con la cuenta principal de Juan en el perfil de prueba: 3 botones «Descargar archivo» en el turno (png, pdf, md) por blob; las imagenes del turno eran favicons de 32 px, sin imagenes de 128 o mas.",
+      "_notaBinariosPART052": "Medido el 2026-12-08 (PART-052, bench/resultados/causa-descargas-52.json): el cuadro de 2 x 2 (archivo nuevo o viejo, clic del script o de DevTools) completo las 10 descargas con sus bytes; la falla de AC9 de PART-051 no se reprodujo y el clic queda igual. Si una descarga no empieza en 10 s, la captura la corta con su motivo y no corre la asignacion.",
       "newConversationUrl": "https://chatgpt.com/",
       "escritura": "lineaParrafo",
       "composer": {
@@ -88,6 +101,19 @@
       "_notaIdioma": "derivado con la cuenta de Juan en INGLES: completion usa [aria-label=\"Stop\"] y modelLabel usa button[aria-label=\"Select a model\"]. Ambos son localizados. Si esa cuenta pasa a espanol, los dos dejan de matchear: el sintoma seria 'generating' siempre falso y el gate de modelo abortando por etiqueta ilegible, ninguno de los dos parecido a la causa. Latente desde la Fase 0; lo detecto guard:specs en su primera corrida."
     },
     "claude": {
+      "binarios": {
+        "turno": "[data-testid=\"transcript-row\"]",
+        "imagenes": "[data-testid=\"delivered-image-tile\"] img",
+        "descargas": [
+          {
+            "boton": "button[aria-label^=\"Descargar \"]"
+          }
+        ],
+        "dependeDelIdioma": [
+          "button[aria-label^=\"Descargar \"]"
+        ]
+      },
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): delivered-image-tile es la imagen entregada; la miniatura de la fila de herramienta (data-cds-row) queda fuera. Botones «Descargar <archivo>» (2) y «Descargar todo», que baja los mismos (el sha256 los cuenta una vez).",
       "newConversationUrl": "https://claude.ai/new",
       "escritura": "pegado",
       "composer": {
@@ -134,6 +160,15 @@
       "_notaFin": "claude, interfaz nueva medida el 2026-10-25: el mensaje del asistente es [data-testid=assistant-message] y lleva data-is-streaming (true mientras escribe, false al terminar). Antes el selector div.font-claude-response ya no encontraba nada: la respuesta nunca terminaba ni se capturaba. Se conserva como alternativa."
     },
     "gemini": {
+      "binarios": {
+        "turno": "model-response",
+        "descargas": [
+          {
+            "boton": "[data-test-id=\"download-generated-image-button\"] button"
+          }
+        ]
+      },
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada es un blob que fetch no entrega; su boton de descarga baja el jpg completo (912212 B). getResourceContent daba solo la vista previa: no se usa. sources-list vacio y sin boton de fuentes en esta conversacion: «fuentes» queda fuera de la spec hasta medirlo.",
       "newConversationUrl": "https://gemini.google.com/app",
       "escritura": "insertText",
       "composer": {
@@ -182,6 +217,17 @@
       "_notaUsuario": "Derivado por sondeo (contenedoresDeTextoLargo) el 2026-08-26, confirmado en dos corridas distintas: div.query-text contiene el ultimo mensaje del usuario, con el prefijo de accesibilidad \"Tu dijiste\" incluido en el texto -no se filtra porque esta funcion solo se usa para COMPARAR prompts entre proveedores, no para mostrar el texto; el prefijo no cambia si dos prompts son iguales o no. CORREGIDO 2026-09-06: pick paso de \"last\" a \"first\". Medido con una conversacion real de Deep Research: \"last\" traia \"Empezar la investigacion\" -el clic de confirmacion del plan, que gemini registra como un turno de usuario mas-, no la pregunta original. \"first\" es lo que hay que comparar entre proveedores para saber si recibieron la MISMA pregunta."
     },
     "grok": {
+      "binarios": {
+        "turno": "[id^=\"response-\"]",
+        "imagenes": "[data-testid=\"generated-image-row\"] img",
+        "descargas": [
+          {
+            "boton": "button:has(use[href=\"#icon-xs-cloud-download\"]):not([data-testid=\"generated-image-row\"] button)"
+          }
+        ]
+      },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): la imagen esta en assets.grok.com y responde 403 al fetch sin cookies y 200 con credentials include; binarios.js reintenta con include solo si el fetch por defecto falla. El boton de descarga de la fila de la imagen baja un blob que terminaba cancelado y ya no se pulsa: sus bytes llegan por la imagen. Quedan los botones del PDF y del .md.",
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada (1485x885) y su copia oculta tienen los mismos bytes; la miniatura data: de la tarjeta del PDF queda fuera. Los 3 botones con el icono cloud-download bajan imagen, PDF y .md; la imagen repetida se cuenta una vez por sha256.",
       "newConversationUrl": "https://grok.com/",
       "escritura": "lineaParrafo",
       "composer": {
@@ -394,6 +440,34 @@
       "_notaEnvio": "submit es un div[role=\"button\"] (clase ds-button--primary), NO un <button>: el metodo de clic nativo sobre un HTMLElement funciona igual, y a diferencia de kimi el compositor es un TEXTAREA (kind:\"textarea\"), no un contenteditable rico -la misma categoria que qwen, donde el clic con escritura por DOM ya funciona-. No se le puso envioConfiable:true por eso: el corte medido entre kimi y el resto es el TIPO de compositor (contenteditable vs. textarea), no el proveedor (ver BLUEPRINT, regla de compositor). Sin confirmar todavia con un envio real en esta cuenta -promovido a INVESTIGADORES el 2026-08-23 sin haber gastado un envio de verificacion; se confirma en la primera ronda real."
     },
     "perplexity": {
+      "binarios": {
+        "turno": "[data-workflow-items]",
+        "descargas": [
+          {
+            "abrirAntes": "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como imagen"
+          },
+          {
+            "abrirAntes": "button[aria-label=\"Opciones de artefacto\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como Markdown"
+          },
+          {
+            "abrirAntes": "button[aria-label=\"Opciones de artefacto\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como PDF"
+          }
+        ],
+        "dependeDelIdioma": [
+          "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"]",
+          "texto «Descargar como imagen»",
+          "button[aria-label=\"Opciones de artefacto\"]",
+          "textos «Descargar como Markdown» y «Descargar como PDF»"
+        ]
+      },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): «Opciones de artefacto» abre un menu; en un documento trae «Descargar como Markdown», DOCX y PDF, en un PDF solo «Descargar como PDF», y en un artefacto sin archivo solo Copiar y Fijar. Se pulsan solo las opciones Markdown y PDF; si el menu no tiene la que toca, el candidato se omite sin falla. «Guardar en Drive» y «Fijar artefacto» nunca se pulsan.",
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen es de cloudfront y fetch no la entrega; el boton «Descargar» abre un menu y «Descargar como imagen» baja el png. «Guardar en Drive» no se pulsa. La descarga de los artefactos esta en «Opciones de artefacto», fuera de los clics medidos: no verificado.",
       "newConversationUrl": "https://www.perplexity.ai/",
       "escritura": "pegado",
       "composer": {
@@ -432,6 +506,21 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-bubble=right] trae solo el texto enviado."
     },
     "muse": {
+      "binarios": {
+        "imagenes": "[data-testid=\"hatch-chat-attachment-presentation-image\"] img",
+        "descargas": [
+          {
+            "abrirAntes": "[data-testid^=\"hatch-chat-file-card-\"]",
+            "pasos": [
+              "[data-testid=\"hatch-file-editor-more-actions\"]"
+            ],
+            "boton": "[data-testid=\"hatch-file-editor-download\"]",
+            "cerrarDespues": "[data-testid=\"hatch-file-editor-close\"]"
+          }
+        ]
+      },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): cada tarjeta de archivo abre el editor; «Mas acciones» (hatch-file-editor-more-actions) abre un menu con Descargar, Imprimir y Eliminar; solo se pulsa Descargar (hatch-file-editor-download) y despues se cierra el editor. Los pasos llegaron a Browser.downloadWillBegin con el nombre del archivo; la entrega completa se comprueba por la ruta de la app (punta a punta).",
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada es un blob con carga diferida (binarios.js la trae a la vista y espera hasta 3 s). Las tarjetas de archivo abren un editor cuya descarga esta en «Mas acciones», fuera de los clics medidos: no verificado.",
       "nombre": "Muse",
       "newConversationUrl": "https://muse.ai/",
       "_notaEnLaRonda": "Entra en la ronda desde PART-044: puede ser investigador u operador y es investigador por defecto. Antes era solo panel (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",

@@ -2,6 +2,7 @@
 //! que dejan sus hechos en el registro. REG-008 a REG-011, REG-014 a REG-016 y la revisión de pares (OPE-001,
 //! OPE-002, OPE-012, OPE-013); el resto de la Puerta llega con las partes que portan sus etapas.
 
+use crate::archivos;
 use crate::datos;
 use crate::dominio;
 use crate::informe;
@@ -569,11 +570,14 @@ fn escribir_nuevo(ruta: &Path, texto: &Texto) -> io::Result<()> {
 
 /// EntregarCarpeta: la carpeta del informe. Una respuesta cuyo .md o PDF falla no se omite en
 /// silencio: las demás se escriben igual y un archivo FALTAN las nombra (INF-008 a INF-010).
+#[allow(clippy::too_many_arguments)]
 fn entregar_carpeta(
     dir_informes: &Path,
     nombre_base: &str,
     texto_informe: &Texto,
     respuestas: &[(String, String, Texto)],
+    // PART-051 (CAP-017): cada archivo de los investigadores (su ruta en los datos) y su nombre en la subcarpeta.
+    archivos: &[(Option<PathBuf>, String)],
     // PART-037 (C4): la parte «investigación» fuera del informe no deja subcarpeta ni dice que faltan respuestas.
     con_respuestas: bool,
     revisiones: &[(String, String, Texto)],
@@ -662,9 +666,43 @@ fn entregar_carpeta(
             }
         )
     };
+    let mut detalle = detalle;
+    let mut archivos_completos = true;
+    if con_respuestas && !archivos.is_empty() {
+        let dir = carpeta_informe.join(informe::SUBCARPETA_ARCHIVOS);
+        let creada = fs::create_dir_all(&dir).is_ok();
+        let faltan: Vec<&str> = archivos
+            .iter()
+            .filter(|(desde, nombre)| {
+                !(creada
+                    && desde
+                        .as_ref()
+                        .is_some_and(|d| fs::copy(d, dir.join(nombre)).is_ok()))
+            })
+            .map(|(_, nombre)| nombre.as_str())
+            .collect();
+        let n = archivos.len();
+        archivos_completos = faltan.is_empty();
+        let dicho = if archivos_completos {
+            format!(
+                "{n} archivos de los investigadores, en la subcarpeta \"{}\".",
+                informe::SUBCARPETA_ARCHIVOS
+            )
+        } else {
+            format!(
+                "{} de {n} archivos de los investigadores se copiaron a su subcarpeta; faltan: {}.",
+                n - faltan.len(),
+                faltan.join(", ")
+            )
+        };
+        detalle = if detalle.is_empty() {
+            dicho
+        } else {
+            format!("{detalle} {dicho}")
+        };
+    }
     // PART-037 (C4): las salidas de la etapa 3, en su subcarpeta, también en .md y en PDF.
     let mut revisiones_completas = true;
-    let mut detalle = detalle;
     if !revisiones.is_empty() {
         let dir = carpeta_informe.join(informe::SUBCARPETA_REVISIONES);
         let dicho = match fs::create_dir_all(&dir) {
@@ -722,7 +760,10 @@ fn entregar_carpeta(
             mensaje: format!(
                 "Carpeta del informe: {carpeta}. El informe está en .md y en PDF. {detalle}"
             ),
-            completo: faltantes.is_empty() && fallo_subcarpeta.is_none() && revisiones_completas,
+            completo: faltantes.is_empty()
+                && fallo_subcarpeta.is_none()
+                && revisiones_completas
+                && archivos_completos,
             ruta: Some(carpeta_informe),
         },
     })
@@ -792,6 +833,132 @@ impl Puerta {
 
     pub fn ronda_actual(&self) -> Option<&str> {
         self.ronda_actual.as_deref()
+    }
+
+    /// PART-051 (CAP-017): donde el panel deja las descargas de la ronda antes de guardarlas.
+    pub fn carpeta_parcial(&self) -> Option<PathBuf> {
+        let r = self.ronda_actual.as_ref()?;
+        Some(self.carpeta.join("archivos").join(r).join(".parcial"))
+    }
+
+    /// PART-051 (CAP-017, INV-CAP-004): guarda lo que entregó la página de `proveedor` en la investigación,
+    /// un hecho «archivo» por archivo distinto (después de su respuesta) y el aviso de éxito o parcial, que
+    /// también queda registrado. None si no hubo nada que guardar ni que avisar.
+    pub fn registrar_archivos(
+        &mut self,
+        proveedor: &str,
+        entregas: &[archivos::Entrega],
+    ) -> io::Result<Option<String>> {
+        self.profundidad += 1;
+        let r = (|| -> io::Result<Option<String>> {
+            let parcial = self.carpeta_parcial();
+            let quitar_temporales = || {
+                for e in entregas {
+                    if let Ok(t) = &e.archivo {
+                        let _ = fs::remove_file(t);
+                    }
+                }
+                // Sin recursión: si quedó algo (una descarga que terminó tarde), la carpeta queda.
+                if let Some(d) = &parcial {
+                    let _ = fs::remove_dir(d);
+                }
+            };
+            let Some(ronda_id) = self.ronda_actual.clone() else {
+                quitar_temporales();
+                return Ok(None);
+            };
+            let id = Texto::from(ronda_id.as_str());
+            let leido = self.leer_registro()?;
+            let Some(respuesta_id) = leido
+                .hechos
+                .iter()
+                .rev()
+                .find(|h| {
+                    es_de(h, "respuesta", &id)
+                        && h.texto("proveedorId").and_then(Texto::como_str) == Some(proveedor)
+                })
+                .and_then(|h| h.texto("id").cloned())
+            else {
+                quitar_temporales();
+                return Ok(None);
+            };
+            let (mut tipos, mut shas, mut faltan) = (Vec::new(), Vec::new(), Vec::new());
+            let mut imagenes = 0;
+            for (i, e) in entregas.iter().enumerate() {
+                if e.origen == "imagen" {
+                    imagenes += 1;
+                }
+                let nombre = match e.nombre.trim() {
+                    "" if e.origen == "imagen" => format!("imagen {imagenes}"),
+                    "" => format!("archivo {}", i + 1),
+                    n => n.to_string(),
+                };
+                let guardado = match &e.archivo {
+                    Err(m) => Err(*m),
+                    Ok(t) if i >= archivos::TOPE_ARCHIVOS => {
+                        let _ = fs::remove_file(t);
+                        Err(archivos::MOTIVO_TOPE)
+                    }
+                    // Revisión PART-051: un error de disco en un archivo no deja a los demás sin guardar ni sin aviso.
+                    Ok(t) => archivos::guardar(&self.carpeta, &ronda_id, t, &e.nombre)
+                        .unwrap_or(Err(archivos::MOTIVO_NO_ENTREGO)),
+                };
+                let g = match guardado {
+                    Err(m) => {
+                        faltan.push((nombre, m));
+                        continue;
+                    }
+                    Ok(g) => g,
+                };
+                // La misma imagen por fetch y por su botón de descarga cuenta una vez.
+                if shas.contains(&g.sha256) {
+                    continue;
+                }
+                shas.push(g.sha256.clone());
+                tipos.push(g.tipo);
+                let h = Hecho::nuevo(
+                    "archivo",
+                    &[
+                        ("id", Valor::Texto((self.nuevo_id)().into())),
+                        ("rondaId", Valor::Texto(id.clone())),
+                        ("respuestaId", Valor::Texto(respuesta_id.clone())),
+                        ("proveedorId", Valor::Texto(proveedor.into())),
+                        ("origen", Valor::Texto(e.origen.into())),
+                        ("nombreEnPagina", Valor::Texto(e.nombre.as_str().into())),
+                        ("tipoArchivo", Valor::Texto(g.tipo.into())),
+                        ("bytes", Valor::Entero(g.bytes as i64)),
+                        ("sha256", Valor::Texto(g.sha256.as_str().into())),
+                        ("ruta", Valor::Texto(g.ruta.as_str().into())),
+                        ("capturadoEn", Valor::Texto(self.ahora().into())),
+                    ],
+                )?;
+                self.escribir(&h)?;
+            }
+            quitar_temporales();
+            let quien = dominio::nombre_proveedor(proveedor);
+            let aviso = if !faltan.is_empty() {
+                archivos::aviso_parcial(&quien, tipos.len(), tipos.len() + faltan.len(), &faltan)
+            } else if !tipos.is_empty() {
+                archivos::aviso_exito(&quien, &tipos)
+            } else {
+                return Ok(None);
+            };
+            let h = Hecho::nuevo(
+                "aviso-captura",
+                &[
+                    ("id", Valor::Texto((self.nuevo_id)().into())),
+                    ("rondaId", Valor::Texto(id)),
+                    ("etapa", Valor::Texto("investigacion".into())),
+                    ("proveedorId", Valor::Texto(proveedor.into())),
+                    ("enlaceDescarga", Valor::Bool(false)),
+                    ("archivos", Valor::Texto(aviso.as_str().into())),
+                    ("avisadoEn", Valor::Texto(self.ahora().into())),
+                ],
+            )?;
+            self.escribir(&h)?;
+            Ok(Some(aviso))
+        })();
+        self.asentar(r)
     }
 
     fn ahora(&self) -> String {
@@ -2018,6 +2185,8 @@ impl Puerta {
             .into_owned();
             // Las respuestas de los INVESTIGADORES a la pregunta, en el orden del pool; nunca las salidas de investigador.
             let mut respuestas = Vec::new();
+            // PART-051 (CAP-017): los archivos de cada respuesta, con su nombre en la subcarpeta.
+            let mut archivos_informe: Vec<(Option<PathBuf>, String)> = Vec::new();
             for (i, op) in pool.iter().enumerate() {
                 let Some(r) = del_pool
                     .iter()
@@ -2026,6 +2195,33 @@ impl Puerta {
                     continue;
                 };
                 let procedencia = r.valor("procedencia");
+                let suyos: Vec<&Hecho> = hechos
+                    .iter()
+                    .filter(|h| h.tipo() == "archivo" && h.texto("respuestaId") == r.texto("id"))
+                    .collect();
+                let mut seccion = String::new();
+                for (n, a) in suyos.iter().enumerate() {
+                    let cad = |k: &str| a.texto(k).and_then(Texto::como_str).unwrap_or_default();
+                    let tipo = cad("tipoArchivo");
+                    let nombre = format!(
+                        "{} — {}.{}",
+                        dominio::nombre_proveedor(op),
+                        n + 1,
+                        archivos::extension(tipo)
+                    );
+                    seccion.push_str(&format!(
+                        "\n- {nombre}: {}, {}",
+                        archivos::etiqueta(tipo),
+                        archivos::tamano(a.entero("bytes").unwrap_or(0).max(0) as u64)
+                    ));
+                    // La ruta viene del registro: solo se sigue si es relativa y sin «..».
+                    let ruta = cad("ruta");
+                    let segura = ruta.starts_with("archivos/")
+                        && ruta
+                            .split('/')
+                            .all(|c| !matches!(c, "" | "." | "..") && !c.contains(['\\', ':']));
+                    archivos_informe.push((segura.then(|| self.carpeta.join(ruta)), nombre));
+                }
                 respuestas.push((
                     informe::nombre_archivo_respuesta(i, op),
                     format!(
@@ -2046,9 +2242,15 @@ impl Puerta {
                         },
                     ),
                 ));
+                if !seccion.is_empty()
+                    && let Some((_, _, md)) = respuestas.last_mut()
+                {
+                    md.empujar_str(&format!("\n\n### Archivos de esta respuesta\n{seccion}"));
+                }
             }
             if !partes.investigacion {
                 respuestas.clear();
+                archivos_informe.clear();
             }
             // PART-037 (C4): la salida vigente de cada investigador en la etapa 3, en el orden del pool.
             let mut revisiones: Vec<(String, String, Texto)> = Vec::new();
@@ -2079,6 +2281,7 @@ impl Puerta {
                 &nombre,
                 &texto,
                 &respuestas,
+                &archivos_informe,
                 partes.investigacion,
                 &revisiones,
                 pdf,
@@ -2951,6 +3154,8 @@ impl Puerta {
                     .iter()
                     .filter(|h| {
                         h.tipo() == "aviso-captura"
+                            // PART-051: el aviso de los archivos no es uno que una recaptura limpia reemplace.
+                            && h.texto("archivos").is_none()
                             && h.texto("rondaId")
                                 .is_some_and(|t| t.para_mostrar() == ronda_id.as_str())
                     })
@@ -3581,7 +3786,10 @@ fn seccion_avisos(hechos: &[Hecho], ronda: &Texto) -> Vec<String> {
     let mut ultimos: Vec<&Hecho> = Vec::new();
     for h in hechos.iter().filter(|h| es_de(h, "aviso-captura", ronda)) {
         match ultimos.iter().position(|u| {
-            cad(u, "proveedorId") == cad(h, "proveedorId") && cad(u, "etapa") == cad(h, "etapa")
+            cad(u, "proveedorId") == cad(h, "proveedorId")
+                && cad(u, "etapa") == cad(h, "etapa")
+                // PART-051: el aviso de los archivos no reemplaza al de los mensajes ni al revés.
+                && u.texto("archivos").is_some() == h.texto("archivos").is_some()
         }) {
             Some(i) => ultimos[i] = h,
             None => ultimos.push(h),
@@ -3601,6 +3809,9 @@ fn seccion_avisos(hechos: &[Hecho], ronda: &Texto) -> Vec<String> {
             lineas.push(format!(
                 "{quien}: la respuesta traía un archivo o un enlace de descarga."
             ));
+        }
+        if let Some(t) = h.texto("archivos").and_then(Texto::como_str) {
+            lineas.push(format!("{quien}: {t}"));
         }
     }
     lineas
@@ -4842,6 +5053,7 @@ mod pruebas {
             "2026-10-06 0900 informe",
             &Texto::from("nuevo"),
             &[],
+            &[],
             true,
             &[],
             &pdf,
@@ -6007,6 +6219,299 @@ mod pruebas {
         )
         .unwrap();
         p
+    }
+
+    // PART-051 (CAP-017): los temporales que dejaría la captura de un panel, en la carpeta .parcial de la ronda.
+    fn temporales(p: &Puerta, archivos: &[(&str, Vec<u8>)]) -> Vec<PathBuf> {
+        let parcial = p.carpeta_parcial().unwrap();
+        fs::create_dir_all(&parcial).unwrap();
+        archivos
+            .iter()
+            .map(|(n, b)| {
+                let r = parcial.join(n);
+                fs::write(&r, b).unwrap();
+                r
+            })
+            .collect()
+    }
+
+    fn png_de(largo: usize, semilla: u8) -> Vec<u8> {
+        let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+        b.resize(largo, semilla);
+        b
+    }
+
+    fn pdf_de(largo: usize) -> Vec<u8> {
+        let mut b = b"%PDF-1.4\n".to_vec();
+        b.resize(largo, b' ');
+        b
+    }
+
+    fn entrega(
+        origen: &'static str,
+        nombre: &str,
+        archivo: Result<PathBuf, &'static str>,
+    ) -> archivos::Entrega {
+        archivos::Entrega {
+            origen,
+            nombre: nombre.into(),
+            archivo,
+        }
+    }
+
+    /// Grok entrega una imagen, un PDF y la misma imagen otra vez (por su botón de descarga).
+    fn con_archivos_de_grok(c: &Path) -> (Puerta, Option<String>) {
+        let mut p = con_investigacion(c, "¿Pregunta de prueba?");
+        let t = temporales(
+            &p,
+            &[
+                ("grok-1.parcial", png_de(2048, 7)),
+                ("grok-2.parcial", pdf_de(1536)),
+                ("grok-3.parcial", png_de(2048, 7)),
+            ],
+        );
+        let aviso = p
+            .registrar_archivos(
+                "grok",
+                &[
+                    entrega("imagen", "", Ok(t[0].clone())),
+                    entrega("descarga", "informe.pdf", Ok(t[1].clone())),
+                    entrega("descarga", "grafico.png", Ok(t[2].clone())),
+                ],
+            )
+            .unwrap();
+        (p, aviso)
+    }
+
+    // AC3, INV-CAP-004: cada archivo queda una vez, nombrado por su sha256, con su hecho después de su respuesta.
+    #[test]
+    fn los_archivos_de_la_investigacion_quedan_por_sha256_tras_su_respuesta() {
+        let c = Carpeta::nueva("archivos-grok");
+        let (p, aviso) = con_archivos_de_grok(&c.0);
+        assert_eq!(
+            aviso.as_deref(),
+            Some(
+                "De Grok se guardaron 1 imagen y 1 PDF de la respuesta. Quedan en el registro y van al informe."
+            )
+        );
+        let hechos = hechos_de(&c.0, &p);
+        let respuesta = hechos
+            .iter()
+            .rposition(|h| h.tipo() == "respuesta" && s(h, "proveedorId") == Some("grok"))
+            .unwrap();
+        let archivos: Vec<(usize, &Hecho)> = hechos
+            .iter()
+            .enumerate()
+            .filter(|(_, h)| h.tipo() == "archivo")
+            .collect();
+        let leido = registro::leer_archivo(&c.0, p.conversacion_actual().unwrap()).unwrap();
+        assert!(leido.lineas_ilegibles.is_empty());
+        assert_eq!(archivos.len(), 2, "la imagen repetida cuenta una vez");
+        let ronda = p.ronda_actual().unwrap().to_string();
+        for (i, a) in &archivos {
+            assert!(*i > respuesta, "el archivo va después de su respuesta");
+            assert_eq!(s(a, "respuestaId"), s(&hechos[respuesta], "id"));
+            assert_eq!(s(a, "rondaId"), Some(ronda.as_str()));
+            assert_eq!(s(a, "proveedorId"), Some("grok"));
+            let sha = s(a, "sha256").unwrap();
+            let ruta = s(a, "ruta").unwrap();
+            assert_eq!(
+                ruta,
+                format!("archivos/{ronda}/{sha}.{}", s(a, "tipoArchivo").unwrap())
+            );
+            assert_eq!(
+                archivos::sha256_hex(&fs::read(c.0.join(ruta)).unwrap()),
+                sha
+            );
+        }
+        let de = |k: &str| {
+            archivos
+                .iter()
+                .map(|(_, a)| s(a, k).unwrap_or("").to_string())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(de("tipoArchivo"), ["png", "pdf"]);
+        assert_eq!(de("origen"), ["imagen", "descarga"]);
+        assert_eq!(de("nombreEnPagina"), ["", "informe.pdf"]);
+        assert_eq!(archivos[0].1.entero("bytes"), Some(2048));
+        assert!(!p.carpeta_parcial().unwrap().exists(), "sin temporales");
+        let aviso_registrado: Vec<&str> = de_tipo(&hechos, "aviso-captura")
+            .filter_map(|h| s(h, "archivos"))
+            .collect();
+        assert_eq!(aviso_registrado, [aviso.unwrap().as_str()]);
+    }
+
+    // AC4: los topes y la descarga que no terminó dan el aviso parcial, cada uno con su motivo literal.
+    #[test]
+    fn los_topes_dan_el_aviso_parcial_con_cada_motivo() {
+        let c = Carpeta::nueva("archivos-topes");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let mut t = temporales(&p, &[("grok-1.parcial", png_de(300, 1))]);
+        let grande = p.carpeta_parcial().unwrap().join("grok-2.parcial");
+        fs::File::create(&grande)
+            .unwrap()
+            .set_len(archivos::TOPE_BYTES + 1)
+            .unwrap();
+        t.push(grande);
+        let textos: Vec<(String, Vec<u8>)> = (3..=13)
+            .map(|n| {
+                (
+                    format!("grok-{n}.parcial"),
+                    format!("texto {n}").into_bytes(),
+                )
+            })
+            .collect();
+        let textos: Vec<(&str, Vec<u8>)> = textos
+            .iter()
+            .map(|(n, b)| (n.as_str(), b.clone()))
+            .collect();
+        t.extend(temporales(&p, &textos));
+        let mut entregas = vec![
+            entrega("imagen", "", Ok(t[0].clone())),
+            entrega(
+                "descarga",
+                "Descargar lento",
+                Err(archivos::MOTIVO_NO_TERMINO),
+            ),
+            entrega("descarga", "datos.zip", Ok(t[1].clone())),
+        ];
+        for (i, r) in t[2..].iter().enumerate() {
+            entregas.push(entrega(
+                "descarga",
+                &format!("notas-{}.txt", i + 1),
+                Ok(r.clone()),
+            ));
+        }
+        assert_eq!(entregas.len(), 14);
+        let aviso = p.registrar_archivos("grok", &entregas).unwrap();
+        assert_eq!(
+            aviso.as_deref(),
+            Some(
+                "De Grok se guardaron 10 de 14 archivos de la respuesta. No se guardaron: Descargar lento (la descarga no terminó en 30 s); datos.zip (pesa más de 25 MB); notas-10.txt (pasó el tope de 12 archivos por respuesta); notas-11.txt (pasó el tope de 12 archivos por respuesta). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar."
+            )
+        );
+        assert_eq!(de_tipo(&hechos_de(&c.0, &p), "archivo").count(), 10);
+        assert!(
+            !p.carpeta_parcial().unwrap().exists(),
+            "ni el grande ni los de más quedan"
+        );
+    }
+
+    // AC6: la subcarpeta y la sección con sus textos literales.
+    #[test]
+    fn el_informe_trae_los_archivos_en_su_subcarpeta_y_en_la_seccion() {
+        let c = Carpeta::nueva("archivos-informe");
+        let (mut p, _) = con_archivos_de_grok(&c.0);
+        todas_las_partes(&mut p);
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok && r.completo, "{}", r.mensaje);
+        let carpeta = r.ruta.unwrap();
+        let sub = carpeta.join(informe::SUBCARPETA_ARCHIVOS);
+        let mut nombres: Vec<String> = fs::read_dir(&sub)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        nombres.sort();
+        assert_eq!(nombres, ["Grok — 1.png", "Grok — 2.pdf"]);
+        assert_eq!(fs::read(sub.join("Grok — 2.pdf")).unwrap(), pdf_de(1536));
+        let md = fs::read_to_string(
+            carpeta
+                .join(informe::SUBCARPETA_RESPUESTAS)
+                .join("4 - Grok.md"),
+        )
+        .unwrap();
+        assert!(
+            md.ends_with("\n\n### Archivos de esta respuesta\n\n- Grok — 1.png: imagen PNG, 2,0 KB\n- Grok — 2.pdf: PDF, 1,5 KB"),
+            "{md}"
+        );
+        assert!(
+            r.mensaje.ends_with(" 2 archivos de los investigadores, en la subcarpeta \"Archivos de los investigadores\"."),
+            "{}",
+            r.mensaje
+        );
+    }
+
+    // PART-052 (AC5): el SVG con código activo va como texto en la subcarpeta y en la sección; el inerte, como .svg.
+    #[test]
+    fn el_svg_con_codigo_va_como_texto_en_el_informe() {
+        let c = Carpeta::nueva("archivos-svg");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let activo = b"<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"x()\"/>".to_vec();
+        let inerte = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>".to_vec();
+        let t = temporales(
+            &p,
+            &[
+                ("grok-1.parcial", activo.clone()),
+                ("grok-2.parcial", inerte),
+            ],
+        );
+        p.registrar_archivos(
+            "grok",
+            &[
+                entrega("descarga", "grafico.svg", Ok(t[0].clone())),
+                entrega("descarga", "otro.svg", Ok(t[1].clone())),
+            ],
+        )
+        .unwrap();
+        todas_las_partes(&mut p);
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok && r.completo, "{}", r.mensaje);
+        let carpeta = r.ruta.unwrap();
+        let sub = carpeta.join(informe::SUBCARPETA_ARCHIVOS);
+        let mut nombres: Vec<String> = fs::read_dir(&sub)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        nombres.sort();
+        assert_eq!(nombres, ["Grok — 1.svg.txt", "Grok — 2.svg"]);
+        assert_eq!(fs::read(sub.join("Grok — 1.svg.txt")).unwrap(), activo);
+        let md = fs::read_to_string(
+            carpeta
+                .join(informe::SUBCARPETA_RESPUESTAS)
+                .join("4 - Grok.md"),
+        )
+        .unwrap();
+        assert!(
+            md.contains("\n- Grok — 1.svg.txt: imagen SVG con código, guardada como texto, ")
+                && md.contains("\n- Grok — 2.svg: imagen SVG, "),
+            "{md}"
+        );
+    }
+
+    #[test]
+    fn el_informe_nombra_el_archivo_que_no_se_pudo_copiar() {
+        let c = Carpeta::nueva("archivos-informe-falta");
+        let (mut p, _) = con_archivos_de_grok(&c.0);
+        let pdf = hechos_de(&c.0, &p)
+            .into_iter()
+            .find(|h| h.tipo() == "archivo" && s(h, "tipoArchivo") == Some("pdf"))
+            .unwrap();
+        fs::remove_file(c.0.join(s(&pdf, "ruta").unwrap())).unwrap();
+        todas_las_partes(&mut p);
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok && !r.completo, "{}", r.mensaje);
+        assert!(
+            r.mensaje.ends_with(" 1 de 2 archivos de los investigadores se copiaron a su subcarpeta; faltan: Grok — 2.pdf."),
+            "{}",
+            r.mensaje
+        );
+    }
+
+    // AC6: sin la parte de investigación, ni subcarpeta, ni sección, ni línea.
+    #[test]
+    fn sin_la_investigacion_el_informe_no_trae_archivos() {
+        let c = Carpeta::nueva("archivos-sin-investigacion");
+        let (mut p, _) = con_archivos_de_grok(&c.0);
+        p.registrar_partes_informe(&["integracion"]).unwrap();
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok, "{}", r.mensaje);
+        let carpeta = r.ruta.unwrap();
+        assert!(!carpeta.join(informe::SUBCARPETA_ARCHIVOS).exists());
+        assert!(
+            !r.mensaje.contains("archivos de los investigadores"),
+            "{}",
+            r.mensaje
+        );
     }
 
     // INF-009 e INF-010: una respuesta que no llega a PDF queda nombrada en la carpeta; si no, se

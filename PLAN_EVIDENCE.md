@@ -1039,3 +1039,38 @@ AC6 tandas sobre 9b1a255: local 60/60 sin fallas (corridas49\final2\resumen.txt,
 
 Artifacts:
 - gh run view 47747372047 --repo juanfernandezzz/ChatCouncil
+
+### PART-050
+
+AC1 copia: un solo archivo, aacbf12c-93be-4ae4-bb21-d70881225c57.v2.jsonl; sha256 b3603c859c22233a893ac5e101d1768d80ca213b02b5d10bfc1663fb91d645b1 en el origen antes, en el origen después y en C:\cc-target\muestra50 (los tres iguales).
+
+Artifacts:
+- sha256sum C:/cc-target/muestra50/*.v2.jsonl
+
+### PART-050
+
+AC2 ronda de muestra 07612700-e75c-4488-9f75-6395a366f302 (única con ese prompt): los siete investigadores capturados con todas las claves (chatgpt, gemini, claude, grok, mistral, perplexity, muse). Operadores kimi (integradorRegistrado), qwen, deepseek y glm sin hecho respuesta en la ronda, listados aparte. Resumen: chatgpt img 4 (https 3, data 1) pdf 1 tarjetas 3 fuentesHref 3; gemini img 0 pdf 3 fuentesHref 3; claude img 0 sin enlaces fuentesHref 0; grok img 6 (https 5, data 1) tarjetas 2 fuentesHref 3; mistral img 1 (https 1) fuentesHref 2; perplexity img 0 pdf 3 tarjetas 2 fuentesHref 3; muse img 3 (blob 1, otro 2) canvas 1 fuentesHref 3. aDownload 0 e iframe 0 en todos.
+
+Artifacts:
+- bench/resultados/archivos-3b.json
+
+### PART-050
+
+AC3 CC-3 (ronda 3bd1441a-105b-40de-94ed-334bb09eab4d), respuesta-redactor de glm: «<svg» en html 18, en textoCrudo 0; html: pre 11, svg 18 (fueraDeBotones 0), img 0, iframe 0; «&lt;svg» escapado 0; pre que empiezan con <svg 0. Los 18 svg son íconos de botones: el html registrado no trae bloques SVG.
+
+Artifacts:
+- bench/resultados/archivos-3b.json, clave cc3RedactorGlm
+
+### PART-050
+
+AC4 búsqueda de los primeros 40 caracteres de los 7 textoOriginal medidos y del textoCrudo de glm en archivos-3b.json: buscados 8, coincidencias 0 (forma literal y escapada JSON). Búsqueda extra de chile, censo, poblaci, 2002, 2017, 2024, millones, habitantes, ine.gob, gráfico, tabla: 0 cada una. Dos etiquetas de Muse se redactaron antes (título de la imagen generada y data-testid con la ruta del archivo en hex).
+
+Artifacts:
+- python medir50.py (salida AC4)
+
+### PART-050
+
+AC5 caso de falla: html con <img src=https://x.test/a.png width=512>, <a href=https://x.test/t.pdf> y <a download href=blob:x> → {"img": 1, "aArchivo.pdf": 1, "aDownload": 1}; html vacío → {"img": 0, "aArchivo.pdf": 0, "aDownload": 0}. Medidor: Python 3.14, html.parser (stdlib), fuera del repo.
+
+Artifacts:
+- python -c medidor.medir(html)

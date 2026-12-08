@@ -249,6 +249,11 @@ Next: COMPLETE
   - Outcome: Rojo provocado de E-2 y prueba de regresión «E-2 provocado»; esperas de condición previa (techo 5 s, tiempo anotado) en las pruebas de esa clase; 10 mediciones del retraso en uso normal; 60 secuencias locales y 3×20 corridas del runner sin fallas con el binario final.
   - Evidence: recorded
 
+- [x] Part 50: plans/PART50_PLAN.ai.md
+  - Scenario: SCN-050
+  - Outcome: Medición, por proveedor, de cómo entrega cada página sus imágenes, archivos y fuentes en una respuesta capturada, y de si la captura del redactor GLM pierde los bloques SVG; resultado en bench/resultados/archivos-3b.json, sin cambios en el código de la app.
+  - Evidence: recorded
+
 ## Notes
 
 - This file is generated from MASTER_PLAN.md and PLAN_EVIDENCE.md.

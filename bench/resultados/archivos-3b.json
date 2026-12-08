@@ -1,0 +1,634 @@
+{
+  "medicion": "PART-050 · archivos-3b",
+  "fecha": "2026-12-07",
+  "versionApp": "0.2.50",
+  "commitRepo": "08ec34d855095805619a94926db6ff3310c8109c",
+  "copias": {
+    "aacbf12c-93be-4ae4-bb21-d70881225c57.v2.jsonl": {
+      "sha256": "b3603c859c22233a893ac5e101d1768d80ca213b02b5d10bfc1663fb91d645b1"
+    }
+  },
+  "rondaMuestra": {
+    "rondaId": "07612700-e75c-4488-9f75-6395a366f302",
+    "rondasConEsePrompt": 1,
+    "investigadores": [
+      "chatgpt",
+      "gemini",
+      "claude",
+      "grok",
+      "mistral",
+      "perplexity",
+      "muse"
+    ]
+  },
+  "dominioProveedor": {
+    "chatgpt": "chatgpt.com",
+    "gemini": "google.com",
+    "claude": "claude.ai",
+    "grok": "grok.com",
+    "mistral": "mistral.ai",
+    "perplexity": "perplexity.ai",
+    "muse": "muse.ai"
+  },
+  "operadores": [
+    "glm",
+    "kimi",
+    "qwen",
+    "deepseek"
+  ],
+  "integradorRegistrado": "kimi",
+  "operadoresConRespuesta": [],
+  "porProveedor": {
+    "chatgpt": {
+      "capturada": true,
+      "htmlBytes": 129818,
+      "textoChars": 800,
+      "fuentesHref": 3,
+      "img": {
+        "total": 4,
+        "porEsquema": {
+          "https": 3,
+          "blob": 0,
+          "data": 1,
+          "otro": 0
+        },
+        "hosts": [
+          "www.google.com"
+        ],
+        "conTamano": 0,
+        "contenedores": [
+          {
+            "d": "div[role=presentation].yCxyxVkK",
+            "n": 3
+          },
+          {
+            "d": "div.jwTUgKzh",
+            "n": 1
+          }
+        ]
+      },
+      "svg": {
+        "total": 14,
+        "fueraDeBotones": 11
+      },
+      "canvas": {
+        "total": 0
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 3,
+        "externos": 3,
+        "aArchivo": {
+          "pdf": 1,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 3,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [
+        {
+          "d": "Abrir vista previa de <archivo.ext>",
+          "n": 3
+        },
+        {
+          "d": "Descargar archivo",
+          "n": 3
+        }
+      ],
+      "tarjetas": [
+        {
+          "d": "span.truncate < -",
+          "n": 3
+        }
+      ],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    },
+    "gemini": {
+      "capturada": true,
+      "htmlBytes": 1300,
+      "textoChars": 305,
+      "fuentesHref": 3,
+      "img": {
+        "total": 0,
+        "porEsquema": {
+          "https": 0,
+          "blob": 0,
+          "data": 0,
+          "otro": 0
+        },
+        "hosts": [],
+        "conTamano": 0,
+        "contenedores": []
+      },
+      "svg": {
+        "total": 0,
+        "fueraDeBotones": 0
+      },
+      "canvas": {
+        "total": 0
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 3,
+        "externos": 3,
+        "aArchivo": {
+          "pdf": 3,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 3,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [],
+      "tarjetas": [],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    },
+    "claude": {
+      "capturada": true,
+      "htmlBytes": 4285,
+      "textoChars": 228,
+      "fuentesHref": 0,
+      "img": {
+        "total": 0,
+        "porEsquema": {
+          "https": 0,
+          "blob": 0,
+          "data": 0,
+          "otro": 0
+        },
+        "hosts": [],
+        "conTamano": 0,
+        "contenedores": []
+      },
+      "svg": {
+        "total": 0,
+        "fueraDeBotones": 0
+      },
+      "canvas": {
+        "total": 0
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 0,
+        "externos": 0,
+        "aArchivo": {
+          "pdf": 0,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 0,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [],
+      "tarjetas": [],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    },
+    "grok": {
+      "capturada": true,
+      "htmlBytes": 53646,
+      "textoChars": 319,
+      "fuentesHref": 3,
+      "img": {
+        "total": 6,
+        "porEsquema": {
+          "https": 5,
+          "blob": 0,
+          "data": 1,
+          "otro": 0
+        },
+        "hosts": [
+          "assets.grok.com",
+          "www.google.com"
+        ],
+        "conTamano": 0,
+        "contenedores": [
+          {
+            "d": "span.grok-ueeyul",
+            "n": 3
+          },
+          {
+            "d": "span.grok-1lliihq",
+            "n": 1
+          },
+          {
+            "d": "div.grok-78zum5",
+            "n": 1
+          },
+          {
+            "d": "div.grok--default-marker",
+            "n": 1
+          }
+        ]
+      },
+      "svg": {
+        "total": 4,
+        "fueraDeBotones": 0
+      },
+      "canvas": {
+        "total": 0
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 3,
+        "externos": 3,
+        "aArchivo": {
+          "pdf": 0,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 3,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [
+        {
+          "d": "/home/workdir/artifacts/<archivo.ext>",
+          "n": 1
+        },
+        {
+          "d": "Crear video",
+          "n": 1
+        },
+        {
+          "d": "Descargar",
+          "n": 1
+        },
+        {
+          "d": "Abrir <archivo.ext>",
+          "n": 2
+        },
+        {
+          "d": "Descargar <archivo.ext>",
+          "n": 2
+        }
+      ],
+      "tarjetas": [
+        {
+          "d": "span.grok-3r3qe3 < -",
+          "n": 2
+        }
+      ],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    },
+    "mistral": {
+      "capturada": true,
+      "htmlBytes": 5840,
+      "textoChars": 1998,
+      "fuentesHref": 2,
+      "img": {
+        "total": 1,
+        "porEsquema": {
+          "https": 1,
+          "blob": 0,
+          "data": 0,
+          "otro": 0
+        },
+        "hosts": [
+          "chat.mistral.ai"
+        ],
+        "conTamano": 0,
+        "contenedores": [
+          {
+            "d": "a.markdown-link",
+            "n": 1
+          }
+        ]
+      },
+      "svg": {
+        "total": 1,
+        "fueraDeBotones": 1
+      },
+      "canvas": {
+        "total": 0
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 2,
+        "externos": 2,
+        "aArchivo": {
+          "pdf": 0,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 2,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [],
+      "tarjetas": [],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    },
+    "perplexity": {
+      "capturada": true,
+      "htmlBytes": 10417,
+      "textoChars": 573,
+      "fuentesHref": 3,
+      "img": {
+        "total": 0,
+        "porEsquema": {
+          "https": 0,
+          "blob": 0,
+          "data": 0,
+          "otro": 0
+        },
+        "hosts": [],
+        "conTamano": 0,
+        "contenedores": []
+      },
+      "svg": {
+        "total": 3,
+        "fueraDeBotones": 3
+      },
+      "canvas": {
+        "total": 0
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 3,
+        "externos": 3,
+        "aArchivo": {
+          "pdf": 3,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 3,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [],
+      "tarjetas": [
+        {
+          "d": "p.my-2 < -",
+          "n": 2
+        }
+      ],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    },
+    "muse": {
+      "capturada": true,
+      "htmlBytes": 68570,
+      "textoChars": 896,
+      "fuentesHref": 3,
+      "img": {
+        "total": 3,
+        "porEsquema": {
+          "https": 0,
+          "blob": 1,
+          "data": 0,
+          "otro": 2
+        },
+        "hosts": [],
+        "conTamano": 0,
+        "contenedores": [
+          {
+            "d": "button.hatch-chat-groupable-bubble",
+            "n": 1
+          },
+          {
+            "d": "span.inline-flex",
+            "n": 2
+          }
+        ]
+      },
+      "svg": {
+        "total": 15,
+        "fueraDeBotones": 0
+      },
+      "canvas": {
+        "total": 1
+      },
+      "iframe": {
+        "total": 0,
+        "origenes": []
+      },
+      "enlaces": {
+        "total": 6,
+        "externos": 6,
+        "aArchivo": {
+          "pdf": 0,
+          "md": 0,
+          "csv": 0,
+          "txt": 0,
+          "png": 0,
+          "jpg": 0,
+          "jpeg": 0,
+          "webp": 0,
+          "gif": 0,
+          "svg": 0,
+          "zip": 0,
+          "docx": 0,
+          "xlsx": 0,
+          "otro": 0
+        },
+        "aDownload": 0,
+        "esquemasHref": {
+          "https": 6,
+          "blob": 0,
+          "sandbox": 0,
+          "data": 0,
+          "otro": 0
+        }
+      },
+      "botones": [
+        {
+          "d": "Reaccionar",
+          "n": 5
+        },
+        {
+          "d": "Responder",
+          "n": 5
+        },
+        {
+          "d": "Más opciones",
+          "n": 5
+        },
+        {
+          "d": "Abrir imagen generada <texto>",
+          "n": 1
+        },
+        {
+          "d": "hatch-chat-file-card-<hex de la ruta del archivo>",
+          "n": 1
+        },
+        {
+          "d": "hatch-chat-file-card-<hex de la ruta del archivo>",
+          "n": 1
+        }
+      ],
+      "tarjetas": [],
+      "pre": {
+        "total": 0,
+        "empiezanConSvg": 0
+      }
+    }
+  },
+  "cc3RedactorGlm": {
+    "encontrada": true,
+    "redactorId": "glm",
+    "svgEnHtml": 18,
+    "svgEnTextoCrudo": 0,
+    "pre": 11,
+    "svg": 18,
+    "img": 0,
+    "iframe": 0,
+    "htmlBytes": 46444,
+    "textoCrudoChars": 20128,
+    "svgEscapadoEnHtml": 0,
+    "svgFueraDeBotones": 0,
+    "preEmpiezanConSvg": 0,
+    "svgContenedores": [
+      {
+        "d": "button.inline-flex",
+        "n": 10
+      },
+      {
+        "d": "span.flex",
+        "n": 1
+      },
+      {
+        "d": "button.flex",
+        "n": 1
+      },
+      {
+        "d": "div.flex",
+        "n": 6
+      }
+    ]
+  }
+}

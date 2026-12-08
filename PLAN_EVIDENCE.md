@@ -1207,3 +1207,24 @@ AC8 y gates tras la revisión: cargo fmt --check limpio; clippy --workspace --al
 
 Artifacts:
 - C:/cc-target/tmp/pr52-gates-b-debug-pruebaronda.txt; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+Precisión AC3: lo probado es el mecanismo (sin candidato que espere, al_empezar_descarga da Cancelar; paneles::pruebas) y la cuarentena tras «no empezó» (pruebaronda). La espera de 5 s tras un pedido de descarga fallido, agregada en la revisión, no tiene prueba propia.
+
+Artifacts:
+- cargo test -p paneles
+
+### PART-052
+
+Precisión AC7: la ronda real se midió con el release previo a la revisión (antes de last_mut en DownloadStarting, la cancelación si falla seguirla, la cuarentena tras pedido fallido, el .svg.txt en los datos y el orden de Cancel). Esos arreglos quedan cubiertos por pruebaronda debug y release 135/135 con páginas falsas; la ronda no se repitió (capturar lo decide Juan).
+
+Artifacts:
+- bench\resultados\punta-a-punta-52.json; C;C:\Program Files\Git\cc-target\tmp\pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+CI de b369cdc en verde (push y pull_request): rust (fmt, clippy, cargo test --workspace, autoprueba, pruebainterfaz, pruebaronda debug) y migracion (pruebaronda release, instaladores, migración): corridas 48162680034 y 48162694118.
+
+Artifacts:
+- gh pr checks 34

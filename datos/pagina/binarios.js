@@ -87,16 +87,20 @@
         if (!c || !c.el.isConnected)
             return { motivo: "entrega" };
         if (c.origen === "imagen") {
-            let blob;
-            try {
-                const r = await fetch(c.el.currentSrc || c.el.src);
-                if (!r.ok)
-                    return { motivo: "entrega" };
-                blob = await r.blob();
-            }
-            catch {
+            // PART-052 (causa medida en Grok): la imagen de otro origen responde 403 sin las cookies de la cuenta;
+            // solo si el fetch por defecto falla se repite con ellas.
+            const traer = async (opciones) => {
+                try {
+                    const r = await fetch(c.el.currentSrc || c.el.src, opciones);
+                    return r.ok ? await r.blob() : null;
+                }
+                catch {
+                    return null;
+                }
+            };
+            const blob = (await traer()) || (await traer({ credentials: "include" }));
+            if (!blob)
                 return { motivo: "entrega" };
-            }
             if (blob.size > TOPE_BYTES)
                 return { motivo: "grande" };
             // Se entrega como descarga de la misma página: así la guarda el manejador de descargas del panel.
@@ -115,11 +119,25 @@
         let boton = c.el;
         if (d.abrirAntes) {
             pulsar(c.el);
+            // PART-052 (Muse): los pasos entre lo que se abre y el botón, cada uno esperado hasta 2 s.
+            for (const paso of d.pasos || []) {
+                let el = null;
+                for (let i = 0; i < 20 && !el; i++) {
+                    await dormir(100);
+                    el = todos(paso)[0];
+                }
+                if (!el) {
+                    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+                    return { motivo: "entrega" };
+                }
+                pulsar(el);
+            }
             await dormir(800);
             boton = conTexto(d, todos(d.boton))[0];
+            // Lo abierto no ofrece descarga (un artefacto de Perplexity sin archivo): no es una falla.
             if (!boton) {
                 document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-                return { motivo: "entrega" };
+                return { omitir: true };
             }
         }
         pulsar(boton);

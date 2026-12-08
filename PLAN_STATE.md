@@ -259,6 +259,11 @@ Next: COMPLETE
   - Outcome: Medición en vivo de los siete investigadores de la ronda de muestra (ChatGPT incluido), grupo «binarios» en specs.json, captura de imágenes y archivos en la investigación con guardado por sha256, hecho «archivo» en el registro, subcarpeta y sección en el informe, avisos literales, fuentes de Gemini si se miden, y los dos arrastres de PART-049.
   - Evidence: recorded
 
+- [x] Part 52: plans/PART52_PLAN.ai.md
+  - Scenario: SCN-052
+  - Outcome: Causa medida de las descargas fallidas de ChatGPT y de la imagen de Grok, con su arreglo; cada descarga seguida por su DownloadOperation y cancelada al vencer; techos de 10 s, 30 s y 90 s; SVG con código activo como texto en el informe; archivos de Muse y Perplexity; prueba de punta a punta con una ronda real en el perfil de prueba.
+  - Evidence: recorded
+
 ## Notes
 
 - This file is generated from MASTER_PLAN.md and PLAN_EVIDENCE.md.

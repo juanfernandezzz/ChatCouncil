@@ -984,7 +984,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
 
     // Perplexity termina: la segunda captura confirma la continuidad (no navegó).
     responder(i, "perplexity", &respuesta_de("perplexity")).await?;
-    // PART-051 (CAP-017): una imagen y una descarga que nunca llega.
+    // PART-051 (CAP-017): una imagen y descargas que llegan tarde, enseguida o nunca (PART-052, AC 3 y 4).
     en(i, "perplexity", "binariosDePrueba('cuelga')").await?;
     hasta(30, || {
         paso() == "Capturar los que terminaron (1)" && !ui.get_ocupado()
@@ -1007,13 +1007,22 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         "continuidad confirmada",
         tardia.as_deref().unwrap_or("sin respuesta"),
     );
-    // PART-051 (CAP-017, AC 4): la descarga que nunca llega da el aviso parcial con su motivo.
-    let parcial = "De Perplexity se guardaron 1 de 2 archivos de la respuesta. No se guardaron: Descargar lento (la descarga no terminó en 30 s). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.";
+    // PART-052 (CAP-017, AC 3 y 4): la descarga tardía se cancela y no pasa al candidato siguiente, que recibe su
+    // propio archivo; los que quedan al vencer el techo de la respuesta llevan su motivo.
+    let parcial = "De Perplexity se guardaron 2 de 5 archivos de la respuesta. No se guardaron: Descargar tarde (la página no empezó la descarga en 10 s); Descargar lento 1 (la página no empezó la descarga en 10 s); Descargar lento 2 (se acabó el tiempo de captura de esta respuesta (90 s)). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.";
     hasta(30, || ui.get_resultado().contains(parcial)).await;
+    let de_perplexity: Vec<String> = de_tipo(&hechos(i).await, "archivo")
+        .into_iter()
+        .filter(|x| texto_de(x, "proveedorId").as_deref() == Some("perplexity"))
+        .filter_map(|x| texto_de(x, "nombreEnPagina"))
+        .collect();
     a.anotar(
-        ui.get_resultado().contains(parcial) && ui.get_resultado_problema(),
+        ui.get_resultado().contains(parcial)
+            && ui.get_resultado_problema()
+            && de_perplexity.iter().any(|n| n == "tabla.md")
+            && !de_perplexity.iter().any(|n| n == "tarde.pdf"),
         "aviso parcial de los archivos de Perplexity",
-        &ui.get_resultado(),
+        &format!("{}; archivos {de_perplexity:?}", ui.get_resultado()),
     );
     // PART-037 (C2): al quedar capturado el último investigador sin error aparece la ventana de las partes del
     // informe; cerrarla con Esc guarda lo marcado.
@@ -1069,6 +1078,34 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             paso(),
             estados_en_la_lista(i)
         ),
+    );
+    // PART-052 (E1 B): antes de armar la revisión de pares, recapturar a un investigador vuelve a buscar sus
+    // archivos y los ata a su respuesta nueva (la última gana): uno capturado antes de tiempo se corrige.
+    let de_grok = |x: &&Hecho| texto_de(x, "proveedorId").as_deref() == Some("grok");
+    let avisos_de = |h: &[Hecho]| {
+        de_tipo(h, "aviso-captura")
+            .into_iter()
+            .filter(|x| de_grok(x) && texto_de(x, "archivos").is_some())
+            .count()
+    };
+    let avisos_antes = avisos_de(&hechos(i).await);
+    i.capturar(vec!["grok".into()]).await;
+    let h = hechos(i).await;
+    let ultima = de_tipo(&h, "respuesta")
+        .into_iter()
+        .rev()
+        .find(de_grok)
+        .and_then(|x| texto_de(x, "id"));
+    let suyos: Vec<String> = de_tipo(&h, "archivo")
+        .into_iter()
+        .filter(|x| de_grok(x) && ultima.is_some() && texto_de(x, "respuestaId") == ultima)
+        .filter_map(|x| texto_de(x, "tipoArchivo"))
+        .collect();
+    let avisos = avisos_de(&h);
+    a.anotar(
+        suyos == ["png", "pdf"] && avisos == avisos_antes + 1,
+        "recapturar antes de la revisión de pares busca los archivos",
+        &format!("de la respuesta nueva {suyos:?}; avisos {avisos_antes} → {avisos}"),
     );
     revision_pares(a, i, salida).await?;
 
@@ -2473,7 +2510,13 @@ async fn roles(
     });
     en_subcarpeta.sort();
     a.anotar(
-        en_subcarpeta == ["Grok — 1.png", "Grok — 2.pdf", "Perplexity — 1.png"],
+        en_subcarpeta
+            == [
+                "Grok — 1.png",
+                "Grok — 2.pdf",
+                "Perplexity — 1.png",
+                "Perplexity — 2.md",
+            ],
         "archivos de los investigadores en su subcarpeta",
         &en_subcarpeta.join(", "),
     );

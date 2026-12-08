@@ -35,6 +35,18 @@ const BINARIOS: (&str, &str, &str) = ("__ccBinarios", BINARIOS_JS, "cc-binarios"
 /// termina no alarga la prueba 30 s; el motivo que se dice es el mismo.
 const TECHO_DESCARGA: Duration = Duration::from_secs(30);
 const TECHO_DESCARGA_PRUEBA: Duration = Duration::from_secs(3);
+/// PART-052 (CAP-017): lo que se espera a que la página empiece la descarga de cada candidato, y la captura entera
+/// de una respuesta. En las páginas de prueba son más cortos; los motivos dicen los de verdad.
+const TECHO_EMPEZAR: Duration = Duration::from_secs(10);
+const TECHO_EMPEZAR_PRUEBA: Duration = Duration::from_secs(1);
+const TECHO_RESPUESTA: Duration = Duration::from_secs(90);
+const TECHO_RESPUESTA_PRUEBA: Duration = Duration::from_secs(8);
+/// Tras un candidato que no empezó, lo que se espera sin aceptar descargas: la tardía se cancela ahí y no pasa al
+/// siguiente. En las páginas de prueba, 3 s: la descarga tardía de prueba empieza a los 3,5 s del clic.
+const CUARENTENA: Duration = Duration::from_secs(5);
+const CUARENTENA_PRUEBA: Duration = Duration::from_secs(3);
+/// Después de terminar las descargas de un candidato, lo que se espera por una segunda del mismo clic.
+const QUIETUD: Duration = Duration::from_millis(500);
 /// Lo que espera un envío: el botón hasta submitReadyMs (8 s) más la comprobación de 15 s, con margen.
 const ESPERA_ENVIAR: Duration = Duration::from_secs(40);
 
@@ -346,21 +358,60 @@ struct Descargas {
     carpeta: Option<PathBuf>,
     prefijo: String,
     siguiente: u32,
+    /// PART-052: el candidato que espera su descarga. En una captura, sin candidato que espere, toda descarga se
+    /// cancela: así una tardía nunca pasa al siguiente.
+    espera: Option<usize>,
     hechas: Vec<Descarga>,
 }
 
 struct Descarga {
+    /// El candidato que esperaba cuando empezó: las dos descargas de un mismo clic son suyas.
+    candidato: usize,
     /// El nombre que dio la página: solo texto, nunca forma la ruta.
     nombre: String,
     ruta: PathBuf,
     terminada: Option<bool>,
+    /// Cancela su DownloadOperation (Windows).
+    cancelar: Option<Box<dyn Fn()>>,
 }
 
-/// AC8: fuera de una captura, None: la descarga no se toca y sigue como en el navegador. En una captura, la ruta
-/// propia en la carpeta .parcial; el nombre que sugirió la página solo se anota.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn al_empezar_descarga(d: &mut Descargas, sugerida: &Path) -> Option<PathBuf> {
-    let carpeta = d.carpeta.as_ref()?;
+#[derive(Debug, PartialEq)]
+enum AlEmpezar {
+    /// AC8: fuera de una captura la descarga no se toca y sigue como en el navegador.
+    Navegador,
+    /// En una captura, sin candidato que la espere.
+    Cancelar,
+    /// La ruta propia en la carpeta .parcial.
+    Guardar(PathBuf),
+}
+
+impl Descargas {
+    /// Marca como no terminadas las descargas en curso del candidato (o de todos) y devuelve cómo cancelarlas. Se
+    /// llaman con el préstamo suelto: WebView2 puede avisar el cambio de estado dentro de Cancel.
+    #[must_use]
+    fn cancelar_en_curso(&mut self, candidato: Option<usize>) -> Vec<Box<dyn Fn()>> {
+        self.hechas
+            .iter_mut()
+            .filter(|x| x.terminada.is_none() && candidato.is_none_or(|c| c == x.candidato))
+            .filter_map(|x| {
+                x.terminada = Some(false);
+                x.cancelar.take()
+            })
+            .collect()
+    }
+}
+
+/// En una captura, la descarga va al candidato que espera, con la ruta propia en .parcial; el nombre que sugirió
+/// la página solo se anota.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn al_empezar_descarga(d: &mut Descargas, sugerida: &Path) -> AlEmpezar {
+    let Some(carpeta) = d.carpeta.as_ref() else {
+        return AlEmpezar::Navegador;
+    };
+    let Some(candidato) = d.espera else {
+        return AlEmpezar::Cancelar;
+    };
     d.siguiente += 1;
     // Con el pid: un temporal huérfano de otra ejecución nunca tiene el mismo nombre.
     let nueva = carpeta.join(format!(
@@ -374,11 +425,13 @@ fn al_empezar_descarga(d: &mut Descargas, sugerida: &Path) -> Option<PathBuf> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     d.hechas.push(Descarga {
+        candidato,
         nombre,
         ruta: nueva.clone(),
         terminada: None,
+        cancelar: None,
     });
-    Some(nueva)
+    AlEmpezar::Guardar(nueva)
 }
 
 #[cfg_attr(not(windows), allow(dead_code))]
@@ -926,13 +979,33 @@ impl Panel {
         spec: &str,
         parcial: &Path,
     ) -> Result<Vec<Entrega>, String> {
+        let (empezar, terminar, respuesta, cuarentena) = if self.de_prueba {
+            (
+                TECHO_EMPEZAR_PRUEBA,
+                TECHO_DESCARGA_PRUEBA,
+                TECHO_RESPUESTA_PRUEBA,
+                CUARENTENA_PRUEBA,
+            )
+        } else {
+            (TECHO_EMPEZAR, TECHO_DESCARGA, TECHO_RESPUESTA, CUARENTENA)
+        };
+        // CAP-017: la captura de una respuesta no pasa de su techo, contando lo que tarda la página en contestar.
+        let vence = Instant::now() + respuesta;
+        let resta = || vence.saturating_duration_since(Instant::now());
+        let o_vencido = |m| {
+            if resta().is_zero() {
+                archivos::MOTIVO_TIEMPO_RESPUESTA
+            } else {
+                m
+            }
+        };
         let pedir = |op: &'static str, k: Option<Texto>| async move {
             self.pedir_al_script(
                 Some(BINARIOS),
                 op,
                 spec,
                 k.as_ref(),
-                ESPERA_LEER,
+                ESPERA_LEER.min(resta()),
                 &Cell::new(false),
             )
             .await
@@ -955,24 +1028,37 @@ impl Panel {
         }
         std::fs::create_dir_all(parcial)
             .map_err(|e| format!("no se pudo crear {}: {e}", parcial.display()))?;
-        let techo = if self.de_prueba {
-            TECHO_DESCARGA_PRUEBA
-        } else {
-            TECHO_DESCARGA
-        };
         {
             let mut d = self.descargas.borrow_mut();
             d.carpeta = Some(parcial.to_path_buf());
+            d.espera = None;
             d.hechas.clear();
         }
-        // Al salir, también por un error, las descargas vuelven a ser las del navegador.
+        // Al salir, también por un error, se cancela lo que siga en curso y las descargas vuelven a ser las del
+        // navegador.
         struct Fin<'a>(&'a RefCell<Descargas>);
         impl Drop for Fin<'_> {
             fn drop(&mut self) {
-                self.0.borrow_mut().carpeta = None;
+                let cancelar = {
+                    let mut d = self.0.borrow_mut();
+                    d.espera = None;
+                    d.carpeta = None;
+                    let c = d.cancelar_en_curso(None);
+                    // Suelta las operaciones terminadas: su manejador guarda una referencia a las descargas.
+                    d.hechas.iter_mut().for_each(|x| x.cancelar = None);
+                    c
+                };
+                cancelar.iter().for_each(|c| c());
             }
         }
         let _fin = Fin(&self.descargas);
+        let esperar = |hasta: Instant| {
+            dormir(
+                hasta
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(100)),
+            )
+        };
         let mut entregas = Vec::new();
         for (k, (origen, nombre)) in candidatos.into_iter().enumerate() {
             let con = |archivo| Entrega {
@@ -984,47 +1070,96 @@ impl Panel {
                 entregas.push(con(Err(archivos::MOTIVO_TOPE)));
                 continue;
             }
-            let antes = self.descargas.borrow().hechas.len();
-            let motivo = match pedir("entregar", Some(k.to_string().into())).await {
-                Err(_) => Some(archivos::MOTIVO_NO_ENTREGO),
-                Ok(v) => match texto_de(campo(&v, "motivo")).as_deref() {
+            if resta().is_zero() {
+                entregas.push(con(Err(archivos::MOTIVO_TIEMPO_RESPUESTA)));
+                continue;
+            }
+            self.descargas.borrow_mut().espera = Some(k);
+            let pedido = pedir("entregar", Some(k.to_string().into())).await;
+            let motivo = match &pedido {
+                Err(_) => Some(o_vencido(archivos::MOTIVO_NO_ENTREGO)),
+                Ok(v) if matches!(campo(v, "omitir"), Some(Valor::Bool(true))) => {
+                    self.descargas.borrow_mut().espera = None;
+                    continue;
+                }
+                Ok(v) => match texto_de(campo(v, "motivo")).as_deref() {
                     None => None,
                     Some("grande") => Some(archivos::MOTIVO_GRANDE),
                     Some(_) => Some(archivos::MOTIVO_NO_ENTREGO),
                 },
             };
+            // Sin candidato que espere, una descarga tardía de este (el clic pudo pedirla) se cancela al empezar.
+            let aislar = async || {
+                let hasta = (Instant::now() + cuarentena).min(vence);
+                while Instant::now() < hasta {
+                    esperar(hasta).await?;
+                }
+                Ok::<(), String>(())
+            };
             if let Some(m) = motivo {
+                self.descargas.borrow_mut().espera = None;
                 entregas.push(con(Err(m)));
+                if origen == "descarga" {
+                    aislar().await?;
+                }
                 continue;
             }
-            // shortcut: la descarga se asigna por orden de llegada y la que pasa el techo no se cancela; si una
-            // página baja dos archivos por clic o uno llega tarde, se corre al candidato siguiente. Si pasa,
-            // seguir cada descarga por su DownloadOperation y cancelarla al vencer el techo.
-            let limite = Instant::now() + techo;
-            let hecha = loop {
-                let estado = self
-                    .descargas
-                    .borrow()
-                    .hechas
-                    .get(antes)
-                    .map(|x| (x.terminada, x.ruta.clone(), x.nombre.clone()));
-                match estado {
-                    Some((Some(true), ruta, n)) => break Ok((ruta, n)),
-                    Some((Some(false), _, _)) => break Err(archivos::MOTIVO_NO_ENTREGO),
-                    _ if Instant::now() >= limite => break Err(archivos::MOTIVO_NO_TERMINO),
-                    _ => dormir(Duration::from_millis(100)).await?,
-                }
-            };
-            entregas.push(match hecha {
-                // La descarga trae el nombre que le da la página; la imagen, el de su alt.
-                Ok((ruta, n)) if origen == "descarga" && !n.is_empty() => Entrega {
-                    origen,
-                    nombre: n,
-                    archivo: Ok(ruta),
-                },
-                Ok((ruta, _)) => con(Ok(ruta)),
-                Err(m) => con(Err(m)),
-            });
+            let suyas = |d: &Descargas| d.hechas.iter().filter(|x| x.candidato == k).count();
+            // Que empiece: hasta 10 s (y nunca después del techo de la respuesta).
+            let limite = (Instant::now() + empezar).min(vence);
+            while suyas(&self.descargas.borrow()) == 0 && Instant::now() < limite {
+                esperar(limite).await?;
+            }
+            if suyas(&self.descargas.borrow()) == 0 {
+                self.descargas.borrow_mut().espera = None;
+                entregas.push(con(Err(o_vencido(archivos::MOTIVO_NO_EMPEZO))));
+                aislar().await?;
+                continue;
+            }
+            // Que terminen todas las suyas, con un momento de quietud por si el mismo clic baja otra.
+            let limite = (Instant::now() + terminar).min(vence);
+            let mut quieto: Option<(Instant, usize)> = None;
+            while Instant::now() < limite {
+                let (n, abiertas) = {
+                    let d = self.descargas.borrow();
+                    let n = suyas(&d);
+                    let abiertas = d
+                        .hechas
+                        .iter()
+                        .any(|x| x.candidato == k && x.terminada.is_none());
+                    (n, abiertas)
+                };
+                quieto = match quieto {
+                    _ if abiertas => None,
+                    Some((desde, m)) if m == n => {
+                        if desde.elapsed() >= QUIETUD {
+                            break;
+                        }
+                        Some((desde, m))
+                    }
+                    _ => Some((Instant::now(), n)),
+                };
+                esperar(limite).await?;
+            }
+            let mut d = self.descargas.borrow_mut();
+            d.espera = None;
+            let vencida = o_vencido(archivos::MOTIVO_NO_TERMINO);
+            for x in d.hechas.iter().filter(|x| x.candidato == k) {
+                entregas.push(match x.terminada {
+                    // La descarga trae el nombre que le da la página; la imagen, el de su alt.
+                    Some(true) if origen == "descarga" && !x.nombre.is_empty() => Entrega {
+                        origen,
+                        nombre: x.nombre.clone(),
+                        archivo: Ok(x.ruta.clone()),
+                    },
+                    Some(true) => con(Ok(x.ruta.clone())),
+                    Some(false) => con(Err(archivos::MOTIVO_NO_ENTREGO)),
+                    None => con(Err(vencida)),
+                });
+            }
+            let cancelar = d.cancelar_en_curso(Some(k));
+            drop(d);
+            cancelar.iter().for_each(|c| c());
         }
         Ok(entregas)
     }
@@ -1713,11 +1848,14 @@ mod windows {
                 args.ResultFilePath(&mut sugerida)?;
                 webview2_com::take_pwstr(sugerida)
             };
-            let Some(nueva) =
-                super::al_empezar_descarga(&mut descargas.borrow_mut(), Path::new(&sugerida))
-            else {
-                return Ok(());
-            };
+            let nueva =
+                match super::al_empezar_descarga(&mut descargas.borrow_mut(), Path::new(&sugerida))
+                {
+                    super::AlEmpezar::Navegador => return Ok(()),
+                    // SAFETY: args es válido mientras dura el evento.
+                    super::AlEmpezar::Cancelar => return unsafe { args.SetCancel(true) },
+                    super::AlEmpezar::Guardar(n) => n,
+                };
             let (d, ruta) = (descargas.clone(), nueva.clone());
             let cambia = StateChangedEventHandler::create(Box::new(move |op, _| {
                 let Some(op) = op else { return Ok(()) };
@@ -1735,11 +1873,37 @@ mod windows {
             }));
             let mut token = 0i64;
             // SAFETY: args y su operación son válidos mientras dura el evento; la operación es dueña del manejador.
-            unsafe {
-                args.DownloadOperation()?
-                    .add_StateChanged(&cambia, &mut token)?;
+            let seguida = unsafe { args.DownloadOperation() }.and_then(|op| unsafe {
+                op.add_StateChanged(&cambia, &mut token)?;
                 args.SetResultFilePath(&HSTRING::from(nueva.as_path()))?;
-                args.SetHandled(true)
+                Ok(op)
+            });
+            // PART-052: al_empezar_descarga acaba de anotarla al final (el evento es del mismo hilo). La captura
+            // cancela la que pasa su techo; la referencia a la operación se suelta al terminar la captura.
+            let mut d = descargas.borrow_mut();
+            let x = d.hechas.last_mut();
+            match seguida {
+                Ok(op) => {
+                    if let Some(x) = x {
+                        x.cancelar = Some(Box::new(move || {
+                            // SAFETY: la operación es un objeto COM con su referencia propia; Cancel en una terminada no hace nada.
+                            let _ = unsafe { op.Cancel() };
+                        }));
+                    }
+                    drop(d);
+                    // SAFETY: args es válido mientras dura el evento.
+                    unsafe { args.SetHandled(true) }
+                }
+                Err(e) => {
+                    // Sin seguirla iría a la carpeta Descargas: se cancela y queda como no entregada.
+                    if let Some(x) = x {
+                        x.terminada = Some(false);
+                    }
+                    drop(d);
+                    // SAFETY: args es válido mientras dura el evento.
+                    unsafe { args.SetCancel(true)? };
+                    Err(e)
+                }
             }
         }));
         let mut token = 0i64;
@@ -2343,29 +2507,39 @@ mod pruebas {
             .collect();
         assert_eq!(
             sha,
-            "6835bc4e7c65172072f1e22cc7deea856fe6c6c3c43ebb799709cf396c197399"
+            "fcc311325c93d450a064d50c8efc0a5f168960ae590c4ca1e709cd24449f103d"
         );
     }
 
     #[test]
     fn fuera_de_una_captura_la_descarga_sigue_como_en_el_navegador() {
-        // AC8: sin captura, true y la ruta intacta; nada queda anotado.
+        // AC8: sin captura, la ruta intacta; nada queda anotado.
+        let guardar = |a| match a {
+            AlEmpezar::Guardar(r) => r,
+            otro => panic!("{otro:?}"),
+        };
         let mut d = Descargas::default();
         let original = PathBuf::from(r"C:\Users\x\Downloads\informe.pdf");
-        assert_eq!(al_empezar_descarga(&mut d, &original), None);
+        assert_eq!(al_empezar_descarga(&mut d, &original), AlEmpezar::Navegador);
         assert!(d.hechas.is_empty());
-        // En una captura va a .parcial con un nombre propio: el de la página no forma la ruta.
+        // PART-052: en una captura sin candidato que espere, se cancela y no se anota.
         let parcial = PathBuf::from(r"C:\datos\archivos\r1\.parcial");
         d.carpeta = Some(parcial.clone());
         d.prefijo = "grok".into();
+        assert_eq!(al_empezar_descarga(&mut d, &original), AlEmpezar::Cancelar);
+        assert!(d.hechas.is_empty());
+        // Con un candidato esperando va a .parcial con un nombre propio: el de la página no forma la ruta.
+        d.espera = Some(2);
         let malo = PathBuf::from(r"C:\Users\x\Downloads\..\..\malo.exe");
-        let ruta = al_empezar_descarga(&mut d, &malo).unwrap();
+        let ruta = guardar(al_empezar_descarga(&mut d, &malo));
         assert_eq!(
             ruta,
             parcial.join(format!("grok-{}-1.parcial", std::process::id()))
         );
         assert_eq!(d.hechas[0].nombre, "malo.exe");
-        let otra = al_empezar_descarga(&mut d, &original).unwrap();
+        // Las dos descargas de un mismo clic son del candidato que esperaba.
+        let otra = guardar(al_empezar_descarga(&mut d, &original));
+        assert_eq!((d.hechas[0].candidato, d.hechas[1].candidato), (2, 2));
         // Una descarga ajena que termina no se toma por la de la captura; la fallida se reconoce por su ruta.
         al_terminar_descarga(&mut d, &original, true);
         assert_eq!(d.hechas[0].terminada, None);
@@ -2373,6 +2547,16 @@ mod pruebas {
         al_terminar_descarga(&mut d, &ruta, true);
         assert_eq!(d.hechas[0].terminada, Some(true));
         assert_eq!(d.hechas[1].terminada, Some(false));
+        // Al vencer un techo, solo la que sigue en curso se cancela, y la cancelada no vuelve a terminar bien.
+        let tercera = guardar(al_empezar_descarga(&mut d, &original));
+        let canceladas = Rc::new(Cell::new(0));
+        let c = canceladas.clone();
+        d.hechas[2].cancelar = Some(Box::new(move || c.set(c.get() + 1)));
+        d.cancelar_en_curso(Some(2)).iter().for_each(|c| c());
+        al_terminar_descarga(&mut d, &tercera, true);
+        assert_eq!((d.hechas[2].terminada, canceladas.get()), (Some(false), 1));
+        assert!(d.cancelar_en_curso(None).is_empty());
+        assert_eq!(canceladas.get(), 1);
     }
 
     #[test]

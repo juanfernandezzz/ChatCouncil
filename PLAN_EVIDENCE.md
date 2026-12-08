@@ -1151,3 +1151,59 @@ Gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targ
 
 Artifacts:
 - C:\cc-target\gates51d-1796716600358-pruebaronda-release.txt
+
+### PART-052
+
+AC1 causa-descargas-52.json: cuadro de 2 × 2 de ChatGPT (archivo nuevo y viejo × clic del script y de DevTools): las 10 celdas completaron con bytes y tipo correctos; no reproducido, ni isTrusted ni vencimiento; el clic de la app queda igual y el techo de 10 s la corta si vuelve. Imagen de Grok: assets.grok.com responde 403 sin cookies y 200 image/png 44636 B con credentials include; arreglo: reintento con cookies y fuera el botón de la fila de imagen.
+
+Artifacts:
+- bench/resultados/causa-descargas-52.json
+
+### PART-052
+
+AC2 rojo y verde con la página falsa (tests/paginas/ronda.html): rojo 131/134 «FALLA archivos de Grok guardados: tipos ["pdf"] … imagen 1 (la página no entregó el archivo)» y «FALLA aviso parcial de los archivos de Perplexity … la descarga no terminó en 30 s»; verde 135/135 «OK archivos de Grok guardados: tipos ["png", "pdf"]; en disco 2».
+
+Artifacts:
+- C:/cc-target/tmp/pr52-rojo.txt; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+AC3 la descarga tardía no pasa al siguiente: paneles::pruebas::la_anterior_que_empieza_tarde_no_toma_la_espera_de_la_nueva ok; pruebaronda «Descargar tarde (la página no empezó la descarga en 10 s)» y el siguiente con su propio archivo «tabla.md». Tras la revisión la cuarentena de 5 s también corre cuando el pedido de una descarga falla.
+
+Artifacts:
+- cargo test -p paneles; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+AC4 techo de 90 s: paneles::pruebas::un_techo_corta_una_respuesta_que_no_llega ok; pruebaronda «Descargar lento 2 (se acabó el tiempo de captura de esta respuesta (90 s))».
+
+Artifacts:
+- cargo test -p paneles; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+AC5 puerta::pruebas::el_svg_con_codigo_va_como_texto_en_el_informe ok: ["Grok — 1.svg.txt", "Grok — 2.svg"], «imagen SVG con código, guardada como texto». Tras la revisión de seguridad: el detector respeta comillas y detecta >-en-comillas, atributo pegado a comillas, entidades numéricas, java<TAB>script:, <set>/<animate>, data:text/html; el SVG con código se guarda también como .svg.txt en los datos (INV-CAP-005).
+
+Artifacts:
+- cargo test -p nucleo archivos::pruebas::el_tipo_sale_de_los_bytes
+
+### PART-052
+
+AC6 Muse y Perplexity con «descargas» en datos/specs.json, medidos en vivo (downloadWillBegin con nombre y esquema en causa-descargas-52.json); entrega por la app en la punta a punta: Perplexity 4, Muse 2 de 3.
+
+Artifacts:
+- bench/resultados/causa-descargas-52.json; bench/resultados/punta-a-punta-52.json
+
+### PART-052
+
+AC7 punta a punta (ronda real, perfil de prueba): ChatGPT 3, Gemini 1, Claude 3 (tras recapturar con E1 B), Grok 2 de 3 (png «la página no entregó el archivo»), Perplexity 4, Muse 2 de 3; Mistral no ofreció archivos. Avisos literales y msCapturaArchivos por proveedor en el JSON. E1 B: rojo 133/135 «FALLA recapturar antes de la revisión de pares busca los archivos: de la respuesta nueva []», verde «OK … ["png", "pdf"]; avisos 1 → 2».
+
+Artifacts:
+- bench\resultados\punta-a-punta-52.json; C;C:\Program Files\Git\cc-target\tmp\pr52-rojo-e1b.txt
+
+### PART-052
+
+AC8 y gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targets -D warnings limpio; cargo test --workspace (266+29+18+14+11) ok; autoprueba 68/68; pruebainterfaz 20/20, 10/10, 24/24; pruebaronda debug 135/135; pruebaronda release 135/135. Revisión aplicada: cancelar sin préstamo tomado (reentrada de Cancel), referencias a operaciones sueltas al cerrar, descarga cancelada si falla seguirla, motivo vencido en un solo lugar.
+
+Artifacts:
+- C:/cc-target/tmp/pr52-gates-b-debug-pruebaronda.txt; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt

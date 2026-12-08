@@ -6431,6 +6431,53 @@ mod pruebas {
         );
     }
 
+    // PART-052 (AC5): el SVG con código activo va como texto en la subcarpeta y en la sección; el inerte, como .svg.
+    #[test]
+    fn el_svg_con_codigo_va_como_texto_en_el_informe() {
+        let c = Carpeta::nueva("archivos-svg");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let activo = b"<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"x()\"/>".to_vec();
+        let inerte = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><rect/></svg>".to_vec();
+        let t = temporales(
+            &p,
+            &[
+                ("grok-1.parcial", activo.clone()),
+                ("grok-2.parcial", inerte),
+            ],
+        );
+        p.registrar_archivos(
+            "grok",
+            &[
+                entrega("descarga", "grafico.svg", Ok(t[0].clone())),
+                entrega("descarga", "otro.svg", Ok(t[1].clone())),
+            ],
+        )
+        .unwrap();
+        todas_las_partes(&mut p);
+        let r = p.armar_informe(&HttpFalso::default(), &PdfFalso::default());
+        assert!(r.ok && r.completo, "{}", r.mensaje);
+        let carpeta = r.ruta.unwrap();
+        let sub = carpeta.join(informe::SUBCARPETA_ARCHIVOS);
+        let mut nombres: Vec<String> = fs::read_dir(&sub)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        nombres.sort();
+        assert_eq!(nombres, ["Grok — 1.svg.txt", "Grok — 2.svg"]);
+        assert_eq!(fs::read(sub.join("Grok — 1.svg.txt")).unwrap(), activo);
+        let md = fs::read_to_string(
+            carpeta
+                .join(informe::SUBCARPETA_RESPUESTAS)
+                .join("4 - Grok.md"),
+        )
+        .unwrap();
+        assert!(
+            md.contains("\n- Grok — 1.svg.txt: imagen SVG con código, guardada como texto, ")
+                && md.contains("\n- Grok — 2.svg: imagen SVG, "),
+            "{md}"
+        );
+    }
+
     #[test]
     fn el_informe_nombra_el_archivo_que_no_se_pudo_copiar() {
         let c = Carpeta::nueva("archivos-informe-falta");

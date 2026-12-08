@@ -2428,6 +2428,15 @@ impl Interfaz {
                 })
                 .collect()
         };
+        // PART-052 (E1 B): antes de armar la revisión de pares, capturar recaptura la investigación (gana la última),
+        // así que también vuelve a buscar los archivos. Se pregunta antes de registrar: después la etapa avanza.
+        let etapa = r.etapa.get();
+        let de_la_investigacion = etapa == "investigacion"
+            || (etapa == "revision-pares"
+                && matches!(
+                    r.nucleo.pedir(|p| p.revision_pares_armada()).await,
+                    Ok(Ok(false))
+                ));
         let enviadas = lecturas.clone();
         let registro = r
             .nucleo
@@ -2454,7 +2463,7 @@ impl Interfaz {
             // PART-051 (CAP-017): las imágenes y archivos de cada investigador cuya spec trae «binarios», de a uno:
             // las descargas de todos los paneles pasan por el mismo manejador.
             let mut con_archivos: Vec<String> = Vec::new();
-            if r.etapa.get() == "investigacion" {
+            if de_la_investigacion {
                 for l in lecturas
                     .iter()
                     .filter(|l| !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0))

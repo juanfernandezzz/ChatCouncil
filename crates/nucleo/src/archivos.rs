@@ -12,6 +12,8 @@ pub const MOTIVO_GRANDE: &str = "pesa más de 25 MB";
 pub const MOTIVO_NO_TERMINO: &str = "la descarga no terminó en 30 s";
 pub const MOTIVO_NO_ENTREGO: &str = "la página no entregó el archivo";
 pub const MOTIVO_TOPE: &str = "pasó el tope de 12 archivos por respuesta";
+pub const MOTIVO_NO_EMPEZO: &str = "la página no empezó la descarga en 10 s";
+pub const MOTIVO_TIEMPO_RESPUESTA: &str = "se acabó el tiempo de captura de esta respuesta (90 s)";
 
 /// Lo que dejó la página por cada candidato, en su orden: el temporal en .parcial o el motivo por el que no está.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,7 +70,7 @@ pub fn tipo(bytes: &[u8], nombre: &str) -> &'static str {
         return "otro";
     }
     if es_svg(t) {
-        return "svg";
+        return if tiene_codigo(t) { "svg-codigo" } else { "svg" };
     }
     match ext.as_str() {
         "md" => "md",
@@ -96,8 +98,73 @@ fn es_svg(mut t: &str) -> bool {
     }
 }
 
+/// PART-052: un SVG con código activo (script, enlace javascript:, foreignObject o un atributo on…=) no se
+/// abre como imagen: se guarda igual y en el informe va como texto.
+fn tiene_codigo(t: &str) -> bool {
+    let t = t.to_ascii_lowercase();
+    // Sin espacios ni controles: «java<TAB>script:» y «< script» cuentan igual que juntos.
+    let junto: String = t
+        .chars()
+        .filter(|c| !c.is_ascii_whitespace() && !c.is_ascii_control())
+        .collect();
+    if [
+        "<script",
+        "javascript:",
+        "vbscript:",
+        "data:text/html",
+        "<foreignobject",
+        "<!entity",
+        "<set",
+        "<animate",
+        "<iframe",
+        "<embed",
+        "<object",
+    ]
+    .iter()
+    .any(|p| junto.contains(p))
+    {
+        return true;
+    }
+    // Dentro de las etiquetas, respetando las comillas: un atributo on…= o una entidad numérica (puede esconder
+    // «javascript:»). El texto del dibujo no cuenta.
+    let b = t.as_bytes();
+    let (mut en_etiqueta, mut comilla) = (false, 0u8);
+    for i in 0..b.len() {
+        let c = b[i];
+        if !en_etiqueta {
+            en_etiqueta = c == b'<';
+        } else if b[i..].starts_with(b"&#") {
+            return true;
+        } else if comilla != 0 {
+            if c == comilla {
+                comilla = 0;
+            }
+        } else if c == b'>' {
+            en_etiqueta = false;
+        } else if c == b'"' || c == b'\'' {
+            comilla = c;
+        } else if matches!(b[i - 1], b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'"' | b'\'')
+            && es_evento(&b[i..])
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Empieza con on, letras y, tras espacios, un «=».
+fn es_evento(e: &[u8]) -> bool {
+    let Some(resto) = e.strip_prefix(b"on") else {
+        return false;
+    };
+    let n = resto.iter().take_while(|c| c.is_ascii_alphabetic()).count();
+    n > 0 && resto[n..].iter().find(|c| !c.is_ascii_whitespace()) == Some(&b'=')
+}
+
 pub fn extension(tipo: &str) -> &'static str {
     match tipo {
+        // Como texto también en los datos: abrirlo nunca corre su código.
+        "svg-codigo" => "svg.txt",
         "png" => "png",
         "jpg" => "jpg",
         "webp" => "webp",
@@ -122,6 +189,7 @@ pub fn etiqueta(tipo: &str) -> &'static str {
         "webp" => "imagen WebP",
         "gif" => "imagen GIF",
         "svg" => "imagen SVG",
+        "svg-codigo" => "imagen SVG con código, guardada como texto",
         "pdf" => "PDF",
         "md" => "texto Markdown (.md)",
         "txt" => "texto (.txt)",
@@ -303,6 +371,35 @@ mod pruebas {
         for (bytes, nombre, esperado) in casos {
             assert_eq!(tipo(bytes, nombre), esperado, "{nombre}");
         }
+        // PART-052 (AC5): el SVG con código activo se guarda y va al informe como texto.
+        for activo in [
+            "<svg><script>alert(1)</script></svg>",
+            "<svg><a href=\"JavaScript:alert(1)\"/></svg>",
+            "<svg><foreignObject/></svg>",
+            "<svg onload=\"x()\"/>",
+            "<svg><rect\n ONCLICK = 'x()'/></svg>",
+            "<svg><rect title=\">\" onclick=x()/></svg>",
+            "<svg><g a=\"1\"onclick=\"x()\"/></svg>",
+            "<svg><a href=\"&#106;avascript:x()\"/></svg>",
+            "<svg><a href=\"java\tscript:x()\"/></svg>",
+            "<svg><set attributeName=\"onload\"/></svg>",
+        ] {
+            assert_eq!(tipo(activo.as_bytes(), "a.svg"), "svg-codigo", "{activo}");
+        }
+        for inerte in [
+            "<svg><text>la función onda = seno</text></svg>",
+            "<svg class=\"online\"><g id=\"one\"/></svg>",
+        ] {
+            assert_eq!(tipo(inerte.as_bytes(), "a.svg"), "svg", "{inerte}");
+        }
+        assert_eq!(
+            (extension("svg-codigo"), extension("svg")),
+            ("svg.txt", "svg")
+        );
+        assert_eq!(
+            etiqueta("svg-codigo"),
+            "imagen SVG con código, guardada como texto"
+        );
         // Texto con NUL o sin extensión de texto no es md, txt ni csv.
         assert_eq!(tipo(b"a\0b", "a.txt"), "otro");
         assert_eq!(tipo(b"texto", "a.html"), "otro");

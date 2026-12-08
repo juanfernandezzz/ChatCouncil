@@ -59,6 +59,7 @@
         i.src = c.toDataURL("image/png");
         resp.append(i);
       };
+      const pdf = new Blob(["%PDF-1.4\n%prueba de ChatCouncil\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"], { type: "application/pdf" });
       const boton = (clase, etiqueta, accion) => {
         const b = document.createElement("button");
         b.type = "button";
@@ -67,18 +68,25 @@
         b.addEventListener("click", accion);
         resp.append(b);
       };
+      const descargar = (blob, nombre) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = nombre;
+        document.body.append(a);
+        a.click();
+        a.remove();
+      };
       if (modo === "exito") {
         imagen(200, "#2a6");
+        // PART-052 (causa medida en Grok): la imagen está en otro origen y responde 403 sin las cookies de la cuenta.
+        const conCookies = resp.querySelector("img").src;
+        const original = window.fetch;
+        window.fetch = (u, o) =>
+          String(u) === conCookies && !(o && o.credentials === "include")
+            ? Promise.resolve(new Response("", { status: 403 }))
+            : original(u, o);
         imagen(16, "#a26");
-        boton("bajar", "Descargar PDF", () => {
-          const pdf = new Blob(["%PDF-1.4\n%prueba de ChatCouncil\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"], { type: "application/pdf" });
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(pdf);
-          a.download = "informe.pdf";
-          document.body.append(a);
-          a.click();
-          a.remove();
-        });
+        boton("bajar", "Descargar PDF", () => descargar(pdf, "informe.pdf"));
         const lista = document.createElement("div");
         lista.id = "lista-fuentes";
         lista.hidden = true;
@@ -86,8 +94,13 @@
         document.body.append(lista);
         boton("fuentes", "Fuentes", () => { lista.hidden = !lista.hidden; });
       } else {
+        // PART-052 (CAP-017, AC 3 y 4): una descarga que empieza a los 3,5 s, una que llega enseguida y dos que
+        // nunca empiezan, con los techos de prueba.
         imagen(200, "#26a");
-        boton("bajar", "Descargar lento", () => {});
+        boton("bajar", "Descargar tarde", () => setTimeout(() => descargar(pdf, "tarde.pdf"), 3500));
+        boton("bajar", "Descargar MD", () => descargar(new Blob(["| censo | población |\n"], { type: "text/markdown" }), "tabla.md"));
+        boton("bajar", "Descargar lento 1", () => {});
+        boton("bajar", "Descargar lento 2", () => {});
       }
       return "ok";
     }

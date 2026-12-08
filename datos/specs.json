@@ -14,6 +14,7 @@
         ]
       },
       "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051, bench/resultados/binarios-3b.json) con la cuenta principal de Juan en el perfil de prueba: 3 botones «Descargar archivo» en el turno (png, pdf, md) por blob; las imagenes del turno eran favicons de 32 px, sin imagenes de 128 o mas.",
+      "_notaBinariosPART052": "Medido el 2026-12-08 (PART-052, bench/resultados/causa-descargas-52.json): el cuadro de 2 x 2 (archivo nuevo o viejo, clic del script o de DevTools) completo las 10 descargas con sus bytes; la falla de AC9 de PART-051 no se reprodujo y el clic queda igual. Si una descarga no empieza en 10 s, la captura la corta con su motivo y no corre la asignacion.",
       "newConversationUrl": "https://chatgpt.com/",
       "escritura": "lineaParrafo",
       "composer": {
@@ -221,10 +222,11 @@
         "imagenes": "[data-testid=\"generated-image-row\"] img",
         "descargas": [
           {
-            "boton": "button:has(use[href=\"#icon-xs-cloud-download\"])"
+            "boton": "button:has(use[href=\"#icon-xs-cloud-download\"]):not([data-testid=\"generated-image-row\"] button)"
           }
         ]
       },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): la imagen esta en assets.grok.com y responde 403 al fetch sin cookies y 200 con credentials include; binarios.js reintenta con include solo si el fetch por defecto falla. El boton de descarga de la fila de la imagen baja un blob que terminaba cancelado y ya no se pulsa: sus bytes llegan por la imagen. Quedan los botones del PDF y del .md.",
       "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada (1485x885) y su copia oculta tienen los mismos bytes; la miniatura data: de la tarjeta del PDF queda fuera. Los 3 botones con el icono cloud-download bajan imagen, PDF y .md; la imagen repetida se cuenta una vez por sha256.",
       "newConversationUrl": "https://grok.com/",
       "escritura": "lineaParrafo",
@@ -445,13 +447,26 @@
             "abrirAntes": "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"]",
             "boton": "[role=\"menuitem\"]",
             "texto": "Descargar como imagen"
+          },
+          {
+            "abrirAntes": "button[aria-label=\"Opciones de artefacto\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como Markdown"
+          },
+          {
+            "abrirAntes": "button[aria-label=\"Opciones de artefacto\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como PDF"
           }
         ],
         "dependeDelIdioma": [
           "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"]",
-          "texto «Descargar como imagen»"
+          "texto «Descargar como imagen»",
+          "button[aria-label=\"Opciones de artefacto\"]",
+          "textos «Descargar como Markdown» y «Descargar como PDF»"
         ]
       },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): «Opciones de artefacto» abre un menu; en un documento trae «Descargar como Markdown», DOCX y PDF, en un PDF solo «Descargar como PDF», y en un artefacto sin archivo solo Copiar y Fijar. Se pulsan solo las opciones Markdown y PDF; si el menu no tiene la que toca, el candidato se omite sin falla. «Guardar en Drive» y «Fijar artefacto» nunca se pulsan.",
       "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen es de cloudfront y fetch no la entrega; el boton «Descargar» abre un menu y «Descargar como imagen» baja el png. «Guardar en Drive» no se pulsa. La descarga de los artefactos esta en «Opciones de artefacto», fuera de los clics medidos: no verificado.",
       "newConversationUrl": "https://www.perplexity.ai/",
       "escritura": "pegado",
@@ -492,8 +507,19 @@
     },
     "muse": {
       "binarios": {
-        "imagenes": "[data-testid=\"hatch-chat-attachment-presentation-image\"] img"
+        "imagenes": "[data-testid=\"hatch-chat-attachment-presentation-image\"] img",
+        "descargas": [
+          {
+            "abrirAntes": "[data-testid^=\"hatch-chat-file-card-\"]",
+            "pasos": [
+              "[data-testid=\"hatch-file-editor-more-actions\"]"
+            ],
+            "boton": "[data-testid=\"hatch-file-editor-download\"]",
+            "cerrarDespues": "[data-testid=\"hatch-file-editor-close\"]"
+          }
+        ]
       },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): cada tarjeta de archivo abre el editor; «Mas acciones» (hatch-file-editor-more-actions) abre un menu con Descargar, Imprimir y Eliminar; solo se pulsa Descargar (hatch-file-editor-download) y despues se cierra el editor. Los pasos llegaron a Browser.downloadWillBegin con el nombre del archivo; la entrega completa se comprueba por la ruta de la app (punta a punta).",
       "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada es un blob con carga diferida (binarios.js la trae a la vista y espera hasta 3 s). Las tarjetas de archivo abren un editor cuya descarga esta en «Mas acciones», fuera de los clics medidos: no verificado.",
       "nombre": "Muse",
       "newConversationUrl": "https://muse.ai/",

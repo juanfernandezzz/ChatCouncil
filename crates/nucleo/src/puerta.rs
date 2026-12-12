@@ -437,7 +437,6 @@ pub fn desfase_local_del_sistema(_: SystemTime) -> i64 {
     0
 }
 
-/// Los .v2.jsonl de conversaciones/, en orden de nombre (el de NTFS); los .jsonl de antes no se listan (D59).
 /// PART-053 (AC5): lo que pasa a la página de un destino en una etapa y lo que no.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Adjuntos {
@@ -502,6 +501,7 @@ pub struct ArchivoDeEtapa {
     pub copia: Result<(PathBuf, String), &'static str>,
 }
 
+/// Los .v2.jsonl de conversaciones/, en orden de nombre (el de NTFS); los .jsonl de antes no se listan (D59).
 fn archivos_de_conversacion(carpeta: &Path) -> Vec<String> {
     let Ok(dir) = fs::read_dir(carpeta.join("conversaciones")) else {
         return Vec::new();
@@ -1536,22 +1536,35 @@ impl Puerta {
         }
         let pool = self.pool.clone();
         let pool = &strs(&pool)[..];
-        let (leido, ronda, _, ultimas) = self.preparar_ronda(pool)?;
-        let ronda_id = ronda
-            .texto("id")
-            .and_then(Texto::como_str)
-            .unwrap_or_default();
+        let Some(ronda_id) = self.ronda_actual.clone() else {
+            return Err(falla("no hay una ronda activa"));
+        };
+        let leido = self.leer_registro()?;
+        let id = Texto::from(ronda_id.as_str());
+        // La última captura de cada uno; un proveedor sin respuesta no aporta archivos ni frena la etapa.
+        let mut ultimas: HashMap<&str, &Hecho> = HashMap::new();
+        for r in leido
+            .hechos
+            .iter()
+            .filter(|h| h.tipo() == "respuesta" && h.texto("rondaId") == Some(&id))
+        {
+            if let Some(p) = r.texto("proveedorId").and_then(Texto::como_str) {
+                ultimas.insert(p, r);
+            }
+        }
         let codigos = revision_pares::codigos_estables(pool);
         let carpeta = self
             .carpeta
             .join("archivos")
-            .join(ronda_id)
+            .join(&ronda_id)
             .join("etapas")
             .join(etapa)
             .join(destino);
         let mut v = Vec::new();
         for p in pool.iter().filter(|p| origenes.contains(p)) {
-            let respuesta = ultimas[*p].texto("id");
+            let Some(respuesta) = ultimas.get(p).map(|r| r.texto("id")) else {
+                continue;
+            };
             let de_la_respuesta = leido
                 .hechos
                 .iter()
@@ -6547,6 +6560,24 @@ mod pruebas {
     }
 
     // PART-053 (AC3): los archivos de las respuestas pasan anónimos a una etapa; k cuenta todos, pasen o no.
+    #[test]
+    fn un_proveedor_sin_respuesta_no_frena_los_archivos_de_la_integracion() {
+        let c = Carpeta::nueva("sin-respuesta");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let t = temporales(&p, &[("g1.parcial", pdf_de(1536))]);
+        p.registrar_archivos("grok", &[entrega("descarga", "a.pdf", Ok(t[0].clone()))])
+            .unwrap();
+        p.pool.push("sin-respuesta".into());
+        let pool = p.pool.clone();
+        let pool = strs(&pool);
+        let a = p
+            .archivos_para_etapa("integracion", "deepseek", &pool)
+            .unwrap();
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0].proveedor_id, "grok");
+        assert!(a[0].copia.is_ok());
+    }
+
     #[test]
     fn un_archivo_que_no_se_lee_no_frena_a_los_demas() {
         let c = Carpeta::nueva("archivo-falta");

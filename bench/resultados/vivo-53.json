@@ -188,7 +188,8 @@
     "La recaptura no se repitió con el binario final: los archivos guardados son de la captura con el binario inicial del lote.",
     "Los nombres P#-k no están en el texto de las páginas (miniaturas y chips); salen del hecho «pegado» y se vieron en la captura de Grok («P2-2.pdf»).",
     "ChatGPT no recibió adjuntos: la página reescribió «(https://» como «( https://» en el carácter 4955, dentro de las respuestas, así que la app no arrastró. En esta ronda no hay otro pegado de revisión de pares en ChatGPT para saber si la falla es anterior a este lote.",
-    "Muse figura «Parece terminado» en la lista, pero su compositor sigue con el prompt y el botón de envío activo: no se envió; la etiqueta es incorrecta."
+    "Muse figura «Parece terminado» en la lista, pero su compositor sigue con el prompt y el botón de envío activo: no se envió; la etiqueta es incorrecta.",
+    "Los adjuntos por página son los que la app arrastró según el hecho «pegado», no un conteo en las páginas: la sonda del DOM vio 9 imágenes en Claude (13 registradas), 0 en Grok y 3 en Perplexity (0 arrastradas); solo la captura de Grok muestra los chips. Una página que descarta parte de un arrastre en silencio no aparece en el registro."
   ],
   "perplexityCuota": {
     "medidoEn": "2026-12-12T16:02Z",

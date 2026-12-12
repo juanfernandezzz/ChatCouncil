@@ -2,6 +2,7 @@
 //! que dejan sus hechos en el registro. REG-008 a REG-011, REG-014 a REG-016 y la revisión de pares (OPE-001,
 //! OPE-002, OPE-012, OPE-013); el resto de la Puerta llega con las partes que portan sus etapas.
 
+use crate::anonimizar;
 use crate::archivos;
 use crate::datos;
 use crate::dominio;
@@ -437,6 +438,70 @@ pub fn desfase_local_del_sistema(_: SystemTime) -> i64 {
 }
 
 /// Los .v2.jsonl de conversaciones/, en orden de nombre (el de NTFS); los .jsonl de antes no se listan (D59).
+/// PART-053 (AC5): lo que pasa a la página de un destino en una etapa y lo que no.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Adjuntos {
+    /// (nombre anónimo, proveedor de origen, copia, sha256 de la copia), en orden de P y k.
+    pub archivos: Vec<(String, String, PathBuf, String)>,
+    /// (nombre anónimo, proveedor de origen, motivo).
+    pub no_pasan: Vec<(String, String, String)>,
+}
+
+impl Adjuntos {
+    pub fn nombres(&self) -> Vec<String> {
+        self.archivos.iter().map(|(n, _, _, _)| n.clone()).collect()
+    }
+
+    pub fn rutas(&self) -> Vec<PathBuf> {
+        self.archivos.iter().map(|(_, _, r, _)| r.clone()).collect()
+    }
+
+    /// Para el hecho «pegado»: (nombre, sha256).
+    pub fn para_registro(&self) -> Vec<(String, String)> {
+        self.archivos
+            .iter()
+            .map(|(n, _, _, s)| (n.clone(), s.clone()))
+            .collect()
+    }
+
+    /// El arrastre falló: ninguno llegó a la página.
+    pub fn no_recibidos(&mut self) {
+        for (n, p, _, _) in self.archivos.drain(..) {
+            self.no_pasan
+                .push((n, p, archivos::MOTIVO_NO_RECIBIO.into()));
+        }
+    }
+
+    /// «A {Proveedor} no pasaron {k} de {n} archivos de las respuestas: {lista}.»; None si pasaron todos.
+    pub fn aviso(&self, destino: &str) -> Option<String> {
+        if self.no_pasan.is_empty() {
+            return None;
+        }
+        let lista: Vec<String> = self
+            .no_pasan
+            .iter()
+            .map(|(a, p, m)| format!("{a} de {} ({m})", dominio::nombre_proveedor(p)))
+            .collect();
+        Some(format!(
+            "A {} no pasaron {} de {} archivos de las respuestas: {}.",
+            dominio::nombre_proveedor(destino),
+            self.no_pasan.len(),
+            self.archivos.len() + self.no_pasan.len(),
+            lista.join("; ")
+        ))
+    }
+}
+
+/// PART-053: un archivo de una respuesta para una etapa, con su nombre anónimo P{n}-{k}.{ext}.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArchivoDeEtapa {
+    pub nombre: String,
+    pub proveedor_id: String,
+    pub tipo: String,
+    /// La copia anónima y su sha256, o el motivo por el que no pasa.
+    pub copia: Result<(PathBuf, String), &'static str>,
+}
+
 fn archivos_de_conversacion(carpeta: &Path) -> Vec<String> {
     let Ok(dir) = fs::read_dir(carpeta.join("conversaciones")) else {
         return Vec::new();
@@ -1454,6 +1519,160 @@ impl Puerta {
         format!("{}-{}{}", &s[..10], &s[11..13], &s[14..16])
     }
 
+    /// PART-053 (AC3): los archivos de la última respuesta de cada proveedor de {origenes}, en el orden del
+    /// pool y de captura; k cuenta todos los de la respuesta, pasen o no, para que P3-2 sea el mismo archivo
+    /// en todas las etapas. Los que pasan quedan copiados, anónimos, en
+    /// archivos/<ronda>/etapas/<etapa>/<destino>/P{n}-{k}.{ext}; el original no se toca.
+    pub fn archivos_para_etapa(
+        &mut self,
+        etapa: &str,
+        destino: &str,
+        origenes: &[&str],
+    ) -> io::Result<Vec<ArchivoDeEtapa>> {
+        if !archivos::nombre_simple(etapa) || !archivos::nombre_simple(destino) {
+            return Err(falla(format!(
+                "etapa o destino inválido: {etapa}/{destino}"
+            )));
+        }
+        let pool = self.pool.clone();
+        let pool = &strs(&pool)[..];
+        let (leido, ronda, _, ultimas) = self.preparar_ronda(pool)?;
+        let ronda_id = ronda
+            .texto("id")
+            .and_then(Texto::como_str)
+            .unwrap_or_default();
+        let codigos = revision_pares::codigos_estables(pool);
+        let carpeta = self
+            .carpeta
+            .join("archivos")
+            .join(ronda_id)
+            .join("etapas")
+            .join(etapa)
+            .join(destino);
+        let mut v = Vec::new();
+        for p in pool.iter().filter(|p| origenes.contains(p)) {
+            let respuesta = ultimas[*p].texto("id");
+            let de_la_respuesta = leido
+                .hechos
+                .iter()
+                .filter(|h| h.tipo() == "archivo" && h.texto("respuestaId") == respuesta);
+            for (k, h) in de_la_respuesta.enumerate() {
+                let tipo = h
+                    .texto("tipoArchivo")
+                    .and_then(Texto::como_str)
+                    .unwrap_or("otro");
+                let nombre = format!("{}-{}.{}", codigos[*p], k + 1, archivos::extension(tipo));
+                let copia = match tipo {
+                    "zip" => Err(archivos::MOTIVO_ES_ZIP),
+                    "svg-codigo" => Err(archivos::MOTIVO_SVG_CODIGO),
+                    t if !archivos::PASAN.contains(&t) => Err(archivos::MOTIVO_FORMATO),
+                    t => {
+                        // La ruta viene del registro; aun así solo se lee dentro de archivos/.
+                        let ruta = h
+                            .texto("ruta")
+                            .and_then(Texto::como_str)
+                            .unwrap_or_default();
+                        if !ruta.starts_with("archivos/")
+                            || ruta.split(['/', '\\']).any(|s| s == "..")
+                        {
+                            return Err(falla(format!(
+                                "ruta de archivo inválida en el registro: {ruta}"
+                            )));
+                        }
+                        match anonimizar::copia_anonima(t, &fs::read(self.carpeta.join(ruta))?) {
+                            None => Err(archivos::MOTIVO_NOMBRA),
+                            Some(b) => {
+                                fs::create_dir_all(&carpeta)?;
+                                let destino = carpeta.join(&nombre);
+                                fs::write(&destino, &b)?;
+                                Ok((destino, archivos::sha256_hex(&b)))
+                            }
+                        }
+                    }
+                };
+                v.push(ArchivoDeEtapa {
+                    nombre,
+                    proveedor_id: p.to_string(),
+                    tipo: tipo.to_string(),
+                    copia,
+                });
+            }
+        }
+        Ok(v)
+    }
+
+    /// PART-053 (AC5): lo que pasa a la página de {destino} en {etapa}. Revisa los archivos de los demás
+    /// investigadores en la revisión de pares, los de las respuestas que citan sus hallazgos en la verificación
+    /// y los de todas en el resto. Se corta antes de arrastrar: la página que pasa su tope rechaza el arrastre
+    /// entero. El archivo propio de la etapa (el .txt) cuenta en el tope.
+    pub fn adjuntos_para(
+        &mut self,
+        etapa: &str,
+        destino: &str,
+        con_archivo_propio: bool,
+    ) -> io::Result<Adjuntos> {
+        let pool = self.pool.clone();
+        let pool = strs(&pool);
+        let origenes: Vec<&str> = match etapa {
+            "revision-pares" => pool.iter().copied().filter(|p| *p != destino).collect(),
+            "verificacion" => {
+                let (_, _, hallazgos) = self.rescate_y_hallazgos()?;
+                let codigos = revision_pares::codigos_estables(&pool);
+                pool.iter()
+                    .copied()
+                    .filter(|p| {
+                        hallazgos.iter().any(|h| {
+                            h.etiquetas
+                                .iter()
+                                .any(|e| e.como_str() == codigos.get(*p).map(String::as_str))
+                        })
+                    })
+                    .collect()
+            }
+            _ => pool.clone(),
+        };
+        let (maximo, rechaza) = datos::adjuntos_de(&self.specs, destino);
+        let todos = self.archivos_para_etapa(etapa, destino, &origenes)?;
+        Ok(filtrar_para_la_pagina(
+            todos,
+            maximo,
+            &rechaza,
+            con_archivo_propio,
+        ))
+    }
+}
+
+/// PART-053 (AC5): lo que la página acepta, hasta su tope; el archivo propio de la etapa ocupa un lugar.
+fn filtrar_para_la_pagina(
+    todos: Vec<ArchivoDeEtapa>,
+    maximo: Option<usize>,
+    rechaza: &[String],
+    con_archivo_propio: bool,
+) -> Adjuntos {
+    let mut cupo = maximo.map(|m| m.saturating_sub(usize::from(con_archivo_propio)));
+    let mut a = Adjuntos::default();
+    for x in todos {
+        let motivo = match &x.copia {
+            Err(m) => Some(m.to_string()),
+            Ok(_) if rechaza.iter().any(|r| r == archivos::extension(&x.tipo)) => {
+                Some(archivos::MOTIVO_PAGINA_RECHAZA.into())
+            }
+            Ok(_) if cupo == Some(0) => Some(archivos::motivo_tope_pagina(maximo.unwrap_or(0))),
+            Ok(_) => None,
+        };
+        match (motivo, x.copia) {
+            (Some(m), _) => a.no_pasan.push((x.nombre, x.proveedor_id, m)),
+            (None, Ok((ruta, sha))) => {
+                cupo = cupo.map(|c| c - 1);
+                a.archivos.push((x.nombre, x.proveedor_id, ruta, sha));
+            }
+            (None, Err(_)) => unreachable!("un Err siempre trae motivo"),
+        }
+    }
+    a
+}
+
+impl Puerta {
     /// OPE-013: la revisión de pares de un panel, pegada (el prompt entero con sus marcas) o con archivo (el
     /// prompt sin cuerpo, y el cuerpo con sus marcas en un .txt). Escribe el sello la primera vez.
     pub fn armar_revision_pares(
@@ -1602,6 +1821,17 @@ impl Puerta {
     /// cual, y solo los H## que esa sección cita, en orden de primera aparición. Un H## que no está
     /// en la tabla no se inventa.
     pub fn armar_prompt_verificador(&mut self) -> io::Result<Texto> {
+        let (pregunta, rescate, hallazgos) = self.rescate_y_hallazgos()?;
+        let hallazgos: Vec<&prompts::HallazgoParaIntegrador> = hallazgos.iter().collect();
+        Ok(prompts::armar_prompt_verificador(
+            &pregunta, &rescate, &hallazgos,
+        ))
+    }
+
+    /// La pregunta, la sección QUE CONVIENE RESCATAR y los H## que cita, para el verificador.
+    fn rescate_y_hallazgos(
+        &mut self,
+    ) -> io::Result<(Texto, Texto, Vec<prompts::HallazgoParaIntegrador>)> {
         let pool = self.pool.clone();
         let (leido, ronda, pregunta, tabla) = self.tabla_de_ronda(&strs(&pool), "verificador")?;
         let crudo = informe_vigente(&leido, &ronda)?;
@@ -1631,13 +1861,11 @@ impl Puerta {
                 ids.push(id);
             }
         }
-        let hallazgos: Vec<&prompts::HallazgoParaIntegrador> = ids
+        let hallazgos = ids
             .iter()
-            .filter_map(|id| tabla.para_prompt.iter().find(|h| &h.id == id))
+            .filter_map(|id| tabla.para_prompt.iter().find(|h| &h.id == id).cloned())
             .collect();
-        Ok(prompts::armar_prompt_verificador(
-            &pregunta, &rescate, &hallazgos,
-        ))
+        Ok((pregunta, rescate, hallazgos))
     }
 
     /// RED-001 a RED-004: el archivo del redactor (informe, verificaciones anonimizadas, la tabla
@@ -3082,6 +3310,20 @@ impl Puerta {
         archivo: Option<&Texto>,
         repetido: bool,
     ) -> io::Result<()> {
+        self.registrar_pegado_con_adjuntos(etapa, proveedor, texto, archivo, repetido, &[])
+    }
+
+    /// PART-053 (AC7): el mismo pegado con los archivos de las respuestas que recibió la página, cada uno
+    /// con su nombre anónimo y el sha256 de su copia. Sin archivos el hecho queda como antes.
+    pub fn registrar_pegado_con_adjuntos(
+        &mut self,
+        etapa: &str,
+        proveedor: &str,
+        texto: &Texto,
+        archivo: Option<&Texto>,
+        repetido: bool,
+        adjuntos: &[(String, String)],
+    ) -> io::Result<()> {
         self.profundidad += 1;
         let r = (|| -> io::Result<()> {
             let ronda_id = self.ronda_actual.clone().ok_or_else(|| {
@@ -3094,6 +3336,21 @@ impl Puerta {
                     && h.texto("etapa").and_then(Texto::como_str) == Some(etapa)
             });
             let cuerpo = archivo.map(|a| a.para_mostrar().into_owned());
+            let lista_adjuntos = if adjuntos.is_empty() {
+                Valor::Nulo
+            } else {
+                Valor::Lista(
+                    adjuntos
+                        .iter()
+                        .map(|(nombre, sha)| {
+                            Valor::Objeto(vec![
+                                ("nombre".into(), Valor::Texto(nombre.as_str().into())),
+                                ("sha256".into(), Valor::Texto(sha.as_str().into())),
+                            ])
+                        })
+                        .collect(),
+                )
+            };
             let h = Hecho::nuevo(
                 "pegado",
                 &[
@@ -3126,6 +3383,7 @@ impl Puerta {
                         }),
                     ),
                     ("pegadoEn", Valor::Texto(self.ahora().into())),
+                    ("adjuntos", lista_adjuntos),
                 ],
             )?;
             self.escribir(&h)
@@ -6283,6 +6541,167 @@ mod pruebas {
         (p, aviso)
     }
 
+    // PART-053 (AC3): los archivos de las respuestas pasan anónimos a una etapa; k cuenta todos, pasen o no.
+    #[test]
+    fn los_archivos_pasan_anonimos_a_la_etapa_con_su_nombre_p_k() {
+        let c = Carpeta::nueva("archivos-etapa");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        for (t, d) in [
+            (&b"IHDR"[..], &b"cabecera"[..]),
+            (b"tEXt", b"Software\0ChatGPT"),
+            (b"IEND", b""),
+        ] {
+            png.extend_from_slice(&(d.len() as u32).to_be_bytes());
+            png.extend_from_slice(t);
+            png.extend_from_slice(d);
+            png.extend_from_slice(&[0; 4]);
+        }
+        let t = temporales(
+            &p,
+            &[
+                ("g1.parcial", png.clone()),
+                ("g2.parcial", b"PK\x03\x04 zip".to_vec()),
+                ("g3.parcial", pdf_de(1536)),
+                ("g4.parcial", b"<svg><script>x()</script></svg>".to_vec()),
+            ],
+        );
+        p.registrar_archivos(
+            "grok",
+            &[
+                entrega("imagen", "", Ok(t[0].clone())),
+                entrega("descarga", "datos.zip", Ok(t[1].clone())),
+                entrega("descarga", "informe.pdf", Ok(t[2].clone())),
+                entrega("descarga", "dibujo.svg", Ok(t[3].clone())),
+            ],
+        )
+        .unwrap();
+        let pool = p.pool.clone();
+        let pool = strs(&pool);
+        let n = revision_pares::codigos_estables(&pool)["grok"].clone();
+        let destino = *pool.iter().find(|x| **x != "grok").unwrap();
+        let a = p
+            .archivos_para_etapa("revision-pares", destino, &pool)
+            .unwrap();
+        let nombres: Vec<&str> = a.iter().map(|x| x.nombre.as_str()).collect();
+        let svg = archivos::extension("svg-codigo");
+        assert_eq!(
+            nombres,
+            [
+                format!("{n}-1.png"),
+                format!("{n}-2.zip"),
+                format!("{n}-3.pdf"),
+                format!("{n}-4.{svg}")
+            ]
+        );
+        assert!(a.iter().all(|x| x.proveedor_id == "grok"));
+        assert_eq!(a[1].copia, Err(archivos::MOTIVO_ES_ZIP));
+        assert_eq!(a[3].copia, Err(archivos::MOTIVO_SVG_CODIGO));
+        let (ruta, sha) = a[0].copia.clone().unwrap();
+        let ronda = p.ronda_actual.clone().unwrap();
+        assert_eq!(
+            ruta,
+            c.0.join("archivos")
+                .join(&ronda)
+                .join("etapas")
+                .join("revision-pares")
+                .join(destino)
+                .join(format!("{n}-1.png"))
+        );
+        let copia = fs::read(&ruta).unwrap();
+        assert_eq!(archivos::sha256_hex(&copia), sha);
+        let tiene = |b: &[u8]| b.windows(7).any(|w| w == b"ChatGPT");
+        assert!(!tiene(&copia), "la copia no nombra al proveedor");
+        let original =
+            c.0.join("archivos")
+                .join(&ronda)
+                .join(format!("{}.png", archivos::sha256_hex(&png)));
+        assert!(
+            tiene(&fs::read(original).unwrap()),
+            "el original no se toca"
+        );
+        assert!(a[2].copia.is_ok());
+        // Solo los de los orígenes pedidos.
+        let sin_grok: Vec<&str> = pool.iter().copied().filter(|x| *x != "grok").collect();
+        assert!(
+            p.archivos_para_etapa("integrador", "glm", &sin_grok)
+                .unwrap()
+                .is_empty()
+        );
+        assert!(p.archivos_para_etapa("..", destino, &pool).is_err());
+        assert!(
+            p.archivos_para_etapa("revision-pares", "a/b", &pool)
+                .is_err()
+        );
+    }
+
+    // PART-053 (AC5): se corta antes de arrastrar; el archivo propio ocupa un lugar; el aviso lista los que no pasan.
+    #[test]
+    fn la_pagina_recibe_hasta_su_tope_y_sin_lo_que_rechaza() {
+        let x = |n: &str, p: &str, tipo: &str, copia: Result<(PathBuf, String), &'static str>| {
+            ArchivoDeEtapa {
+                nombre: n.into(),
+                proveedor_id: p.into(),
+                tipo: tipo.into(),
+                copia,
+            }
+        };
+        let ok = |n: &str| Ok((PathBuf::from(n), format!("sha-{n}")));
+        let todos = vec![
+            x("P1-1.png", "chatgpt", "png", ok("P1-1.png")),
+            x("P1-2.zip", "chatgpt", "zip", Err(archivos::MOTIVO_ES_ZIP)),
+            x("P2-1.webp", "claude", "webp", ok("P2-1.webp")),
+            x("P2-2.pdf", "claude", "pdf", ok("P2-2.pdf")),
+            x("P3-1.csv", "gemini", "csv", ok("P3-1.csv")),
+        ];
+        let a = filtrar_para_la_pagina(todos.clone(), Some(3), &["webp".to_string()], true);
+        assert_eq!(a.nombres(), ["P1-1.png", "P2-2.pdf"]);
+        assert_eq!(
+            a.para_registro()[1],
+            ("P2-2.pdf".to_string(), "sha-P2-2.pdf".to_string())
+        );
+        assert_eq!(
+            a.aviso("kimi").unwrap(),
+            "A Kimi no pasaron 3 de 5 archivos de las respuestas: P1-2.zip de ChatGPT (es un ZIP); P2-1.webp de Claude (la página no acepta ese formato); P3-1.csv de Gemini (pasó el tope de 3 adjuntos de esa página)."
+        );
+        let sin_tope = filtrar_para_la_pagina(todos, None, &[], false);
+        assert_eq!(sin_tope.archivos.len(), 4);
+        let mut b = sin_tope.clone();
+        b.no_recibidos();
+        assert!(b.archivos.is_empty());
+        assert!(
+            b.aviso("glm")
+                .unwrap()
+                .contains("P1-1.png de ChatGPT (la página no recibió el archivo)")
+        );
+        assert_eq!(Adjuntos::default().aviso("glm"), None);
+    }
+
+    // PART-053 (AC6): el párrafo va solo con archivos, literal, con o sin la frase del archivo de marcas.
+    #[test]
+    fn el_prompt_lleva_el_parrafo_de_los_archivos_solo_si_hay() {
+        let p = Texto::from("PROMPT");
+        assert_eq!(revision_pares::con_parrafo_de_archivos(&p, &[], true), p);
+        let nombres = ["P1-1.png".to_string(), "P3-2.pdf".to_string()];
+        let con = revision_pares::con_parrafo_de_archivos(&p, &nombres, true)
+            .para_mostrar()
+            .into_owned();
+        assert_eq!(
+            con,
+            "PROMPT\n\nARCHIVOS DE LAS RESPUESTAS\n\nAdemas van adjuntos 2 archivos que entregaron las respuestas: P1-1.png, P3-2.pdf. El nombre de cada uno empieza con el identificador de la respuesta que lo entrego; por ejemplo, P3-2.pdf es el segundo archivo de la respuesta P3. No son el archivo con las marcas [[CC-...]] ni lo reemplazan. Son parte de esa respuesta: revisalos con el mismo criterio que su texto y, cuando te apoyes en uno, citalo con su nombre entre corchetes, por ejemplo [P3-2.pdf]. Si no puedes abrir alguno, dilo en una linea y sigue."
+        );
+        let sin = revision_pares::con_parrafo_de_archivos(&p, &nombres, false)
+            .para_mostrar()
+            .into_owned();
+        assert_eq!(
+            sin,
+            con.replace(
+                " No son el archivo con las marcas [[CC-...]] ni lo reemplazan.",
+                ""
+            )
+        );
+    }
+
     // AC3, INV-CAP-004: cada archivo queda una vez, nombrado por su sha256, con su hecho después de su respuesta.
     #[test]
     fn los_archivos_de_la_investigacion_quedan_por_sha256_tras_su_respuesta() {
@@ -7564,6 +7983,46 @@ Ronda: r{i}
         );
         p.usar_specs(otras);
         assert!(con(&p).contains("(unos 50 KB)"), "{}", con(&p));
+    }
+
+    // PART-053 (AC7): el pegado lleva los archivos de las respuestas con el sha256 de su copia; sin ellos, nada.
+    #[test]
+    fn el_pegado_lleva_sus_adjuntos_con_nombre_y_sha256() {
+        let c = Carpeta::nueva("pegado-adjuntos");
+        let mut p = nueva_puerta(&c.0);
+        p.abrir_ronda("¿Pregunta de prueba?").unwrap();
+        let t = Texto::from("prompt");
+        p.registrar_pegado("integracion", "glm", &t, None, false)
+            .unwrap();
+        let adjuntos = [
+            ("P1-1.png".to_string(), "ab".repeat(32)),
+            ("P3-2.pdf".to_string(), "cd".repeat(32)),
+        ];
+        p.registrar_pegado_con_adjuntos("integracion", "glm", &t, None, true, &adjuntos)
+            .unwrap();
+        let lineas = lineas_de(&c.0, &p);
+        let pegados: Vec<&String> = lineas
+            .iter()
+            .filter(|l| l.contains("\"tipo\":\"pegado\""))
+            .collect();
+        assert!(!pegados[0].contains("adjuntos"), "{}", pegados[0]);
+        assert!(
+            pegados[1].contains(&format!(
+                "\"adjuntos\":[{{\"nombre\":\"P1-1.png\",\"sha256\":\"{}\"}},{{\"nombre\":\"P3-2.pdf\",\"sha256\":\"{}\"}}]",
+                "ab".repeat(32),
+                "cd".repeat(32)
+            )),
+            "{}",
+            pegados[1]
+        );
+        // El registro se vuelve a leer con el campo nuevo.
+        assert_eq!(
+            hechos_de(&c.0, &p)
+                .iter()
+                .filter(|h| h.tipo() == "pegado")
+                .count(),
+            2
+        );
     }
 
     // PART-032 (D52.3, A4): el último pegado de la etapa, si es posterior a la última captura, quita el «capturado».

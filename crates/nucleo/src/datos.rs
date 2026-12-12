@@ -111,6 +111,37 @@ pub fn spec_de(specs: &str, id: &str) -> Option<String> {
     String::from_utf8(b).ok()
 }
 
+/// PART-053 (AC5): el tope de adjuntos por mensaje y las extensiones que la página no acepta (`adjuntos` de
+/// su spec). Sin el campo: sin tope y sin rechazos.
+pub fn adjuntos_de(specs: &str, id: &str) -> (Option<usize>, Vec<String>) {
+    use crate::json::Valor;
+    let campo = |v: &Valor, k: &str| match v {
+        Valor::Objeto(o) => o
+            .iter()
+            .find(|(n, _)| n.como_str() == Some(k))
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    let Some(a) = spec(specs, id).and_then(|s| campo(&s, "adjuntos")) else {
+        return (None, Vec::new());
+    };
+    let maximo = match campo(&a, "maximo") {
+        Some(Valor::Entero(n)) => usize::try_from(n).ok(),
+        _ => None,
+    };
+    let rechaza = match campo(&a, "rechaza") {
+        Some(Valor::Lista(l)) => l
+            .iter()
+            .filter_map(|v| match v {
+                Valor::Texto(t) => t.como_str().map(str::to_string),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    (maximo, rechaza)
+}
+
 /// La página de conversación nueva del proveedor (newConversationUrl).
 pub fn url_de(specs: &str, id: &str) -> Option<String> {
     match spec(specs, id)? {
@@ -347,7 +378,7 @@ mod pruebas {
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "4eeeb1c4f438fd5ef0fac543e7f42ac6bd8018ed6a063b195254b12507e068cd"
+            "b9667b20237dd97bf0aa0e4d004c6da0cecebfbe6f7a574ebcbc5f9db1bf2c9a"
         );
     }
 
@@ -383,7 +414,7 @@ mod pruebas {
         for (fuente, esperado) in [
             (
                 PROMPT_REVISION_PARES,
-                "954772e0257f969fee678478a4787575f88f52d6106926c0961538f815287391",
+                "5a91616d9e6359a0a5855a7b792a780ab38a1fb5d154f304661aace7d940e1e6",
             ),
             (
                 PROMPT_INTEGRADOR,
@@ -479,6 +510,17 @@ mod pruebas {
             t[ini..f].to_string()
         };
         assert_eq!(bloque("PLANTILLA"), bloque("PLANTILLA_CON_ARCHIVO"));
+    }
+
+    // PART-053 (AC5): el tope y los rechazos de cada página salen de su spec.
+    #[test]
+    fn los_adjuntos_de_cada_pagina_salen_de_su_spec() {
+        assert_eq!(
+            adjuntos_de(SPECS_JSON, "kimi"),
+            (Some(10), vec!["webp".to_string()])
+        );
+        assert_eq!(adjuntos_de(SPECS_JSON, "chatgpt"), (Some(20), Vec::new()));
+        assert_eq!(adjuntos_de(SPECS_JSON, "no-existe"), (None, Vec::new()));
     }
 
     #[test]

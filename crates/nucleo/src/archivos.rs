@@ -15,6 +15,40 @@ pub const MOTIVO_TOPE: &str = "pasó el tope de 12 archivos por respuesta";
 pub const MOTIVO_NO_EMPEZO: &str = "la página no empezó la descarga en 10 s";
 pub const MOTIVO_TIEMPO_RESPUESTA: &str = "se acabó el tiempo de captura de esta respuesta (90 s)";
 
+// PART-053: por qué un archivo de una respuesta no pasa a una etapa.
+pub const MOTIVO_ES_ZIP: &str = "es un ZIP";
+pub const MOTIVO_SVG_CODIGO: &str = "es un SVG con código";
+pub const MOTIVO_FORMATO: &str = "su formato no está en la lista";
+pub const MOTIVO_PAGINA_RECHAZA: &str = "la página no acepta ese formato";
+pub const MOTIVO_NOMBRA: &str = "sus datos internos nombran a un proveedor y no se pueden tapar";
+pub const MOTIVO_NO_RECIBIO: &str = "la página no recibió el archivo";
+
+/// PART-053 (AC2): la línea que la app agrega al final de la pregunta al pegarla.
+pub const LINEA_FORMATOS: &str = "Si entregas archivos, usa solo estos formatos: PDF, PNG, JPG, WebP, GIF, SVG, Markdown (.md), texto (.txt), CSV (.csv), Word (.docx), Excel (.xlsx) o PowerPoint (.pptx). No entregues archivos ZIP.";
+
+/// La pregunta tal como se pega: con la línea de formatos tras una línea en blanco, salvo que ya termine con ella.
+pub fn con_linea_de_formatos(pregunta: &str) -> String {
+    if pregunta.trim_end().ends_with(LINEA_FORMATOS) {
+        pregunta.to_string()
+    } else {
+        format!("{}\n\n{LINEA_FORMATOS}", pregunta.trim_end())
+    }
+}
+
+/// PART-053: los tipos que pasan a las etapas (la línea de formatos de la pregunta).
+pub const PASAN: [&str; 12] = [
+    "pdf", "png", "jpg", "webp", "gif", "svg", "md", "txt", "csv", "docx", "xlsx", "pptx",
+];
+
+pub fn motivo_tope_pagina(maximo: usize) -> String {
+    format!("pasó el tope de {maximo} adjuntos de esa página")
+}
+
+/// Un id que genera la app; aun así, nada que no sea un nombre simple forma una ruta.
+pub fn nombre_simple(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
 /// Lo que dejó la página por cada candidato, en su orden: el temporal en .parcial o el motivo por el que no está.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entrega {
@@ -59,6 +93,7 @@ pub fn tipo(bytes: &[u8], nombre: &str) -> &'static str {
         return match ext.as_str() {
             "docx" => "docx",
             "xlsx" => "xlsx",
+            "pptx" => "pptx",
             _ => "zip",
         };
     }
@@ -177,6 +212,7 @@ pub fn extension(tipo: &str) -> &'static str {
         "zip" => "zip",
         "docx" => "docx",
         "xlsx" => "xlsx",
+        "pptx" => "pptx",
         _ => "bin",
     }
 }
@@ -197,6 +233,7 @@ pub fn etiqueta(tipo: &str) -> &'static str {
         "zip" => "ZIP",
         "docx" => "Word (.docx)",
         "xlsx" => "Excel (.xlsx)",
+        "pptx" => "PowerPoint (.pptx)",
         _ => "archivo",
     }
 }
@@ -283,12 +320,7 @@ pub fn guardar(
     nombre: &str,
 ) -> io::Result<Result<Guardado, &'static str>> {
     use std::io::Write;
-    // El id de la ronda lo genera la app; aun así, nada que no sea un nombre simple forma una ruta.
-    if ronda_id.is_empty()
-        || !ronda_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-')
-    {
+    if !nombre_simple(ronda_id) {
         return Err(io::Error::other(format!(
             "id de ronda inválido: {ronda_id}"
         )));
@@ -345,10 +377,21 @@ mod pruebas {
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
 
+    // PART-053 (AC2): la línea va una sola vez, tras una línea en blanco.
+    #[test]
+    fn la_pregunta_se_pega_con_la_linea_de_formatos_una_vez() {
+        let con = con_linea_de_formatos("¿Qué pasó?\n");
+        assert_eq!(con, format!("¿Qué pasó?\n\n{LINEA_FORMATOS}"));
+        assert_eq!(con_linea_de_formatos(&con), con);
+        assert!(
+            LINEA_FORMATOS.starts_with("Si entregas archivos, usa solo estos formatos: PDF, PNG,")
+        );
+    }
+
     #[test]
     fn el_tipo_sale_de_los_bytes() {
         // AC5: una prueba por tipo; el contenido gana a la extensión.
-        let casos: [(&[u8], &str, &str); 14] = [
+        let casos: [(&[u8], &str, &str); 15] = [
             (PNG, "a.png", "png"),
             (b"\xFF\xD8\xFF\xE0\0\x10JFIF", "a.jpg", "jpg"),
             (b"RIFF\x24\0\0\0WEBPVP8 ", "a.webp", "webp"),
@@ -365,6 +408,7 @@ mod pruebas {
             (b"PK\x03\x04\x14\0", "paquete.zip", "zip"),
             (b"PK\x03\x04\x14\0", "informe.docx", "docx"),
             (b"PK\x03\x04\x14\0", "tabla.xlsx", "xlsx"),
+            (b"PK\x03\x04\x14\0", "laminas.pptx", "pptx"),
             (b"\x00\x01\x02 binario", "a.bin", "otro"),
             (PNG, "informe.pdf", "png"),
         ];

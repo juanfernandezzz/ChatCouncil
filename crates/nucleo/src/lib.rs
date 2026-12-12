@@ -2,6 +2,7 @@
 
 pub mod actualizacion;
 pub mod ajustes;
+pub mod anonimizar;
 pub mod archivos;
 pub mod datos;
 pub mod diagnosticos;

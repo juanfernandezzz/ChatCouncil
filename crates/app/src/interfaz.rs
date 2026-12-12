@@ -129,6 +129,8 @@ pub struct Ronda {
     /// En la revisión de pares y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz, que los intentó.
     falla_revision_pares: RefCell<HashMap<String, String>>,
     falla_rol: RefCell<HashMap<String, String>>,
+    /// PART-053 (AC5): el aviso de los archivos de las respuestas que no pasaron a cada panel en su último pegado.
+    aviso_adjuntos: RefCell<HashMap<String, String>>,
     pub(crate) falla_al_abrir: RefCell<HashMap<String, String>>,
     /// ESC-008: la ronda que ya vio el aviso de la revisión de pares y la vía que se eligió en él.
     aviso_revision_pares: RefCell<Option<String>>,
@@ -1294,6 +1296,7 @@ impl Interfaz {
             investigadores_cerrados: Cell::new(false),
             falla_revision_pares: RefCell::default(),
             falla_rol: RefCell::default(),
+            aviso_adjuntos: RefCell::default(),
             falla_al_abrir: RefCell::default(),
             pegados: RefCell::default(),
             pulsados: RefCell::default(),
@@ -2094,6 +2097,8 @@ impl Interfaz {
         };
         self.resultado("Pegando la pregunta…", false);
         self.refrescar();
+        // PART-053 (AC2): lo que se pega, se compara y se registra es la pregunta con la línea de formatos.
+        let pregunta = nucleo::archivos::con_linea_de_formatos(&pregunta);
         let t = Texto::from(pregunta.as_str());
         let tareas: Vec<_> = r
             .investigadores
@@ -2174,7 +2179,7 @@ impl Interfaz {
         } else {
             match self.escribir_en(&r, &id, &pregunta).await {
                 Ok(()) => self
-                    .anotar_pegado_en_el_registro(&r, &id, &pregunta, None, false)
+                    .anotar_pegado_en_el_registro(&r, &id, &pregunta, None, false, Vec::new())
                     .await
                     .map_or(Ok(()), Err),
                 e => e,
@@ -2769,6 +2774,10 @@ impl Interfaz {
                 " Comprueba que el archivo quedó adjunto, revísala y envíala."
             });
         }
+        if let Some(a) = self.avisos_de_adjuntos(r, &ids) {
+            t.push(' ');
+            t.push_str(&a);
+        }
         self.resultado(&t, !fallaron.is_empty());
     }
 
@@ -2815,6 +2824,7 @@ impl Interfaz {
                 ruta.as_deref(),
                 " o pega la revisión de pares como texto",
                 repetir,
+                Some("revision-pares"),
             )
             .await
         {
@@ -2885,11 +2895,36 @@ impl Interfaz {
         ruta: Option<&Path>,
         otra_via: &str,
         repetir: bool,
+        etapa_archivos: Option<&'static str>,
     ) -> Option<String> {
         let Some(p) = r.paneles.borrow().get(id).cloned() else {
             return Some("el panel no está abierto".into());
         };
         let spec = self.spec_de(id);
+        // PART-053 (AC5, AC6): los archivos de las respuestas que pasan a esta página y el párrafo que los nombra.
+        let mut adjuntos = match etapa_archivos {
+            None => puerta::Adjuntos::default(),
+            Some(etapa_) => {
+                let (id_, propio) = (id.to_string(), ruta.is_some());
+                match r
+                    .nucleo
+                    .pedir(move |p| p.adjuntos_para(etapa_, &id_, propio))
+                    .await
+                    .and_then(|x| x.map_err(|e| e.to_string()))
+                {
+                    Ok(a) => a,
+                    Err(e) => {
+                        return Some(format!("no se armaron los archivos de las respuestas: {e}"));
+                    }
+                }
+            }
+        };
+        let con_parrafo = nucleo::revision_pares::con_parrafo_de_archivos(
+            texto_,
+            &adjuntos.nombres(),
+            cuerpo.is_some(),
+        );
+        let texto_ = &con_parrafo;
         let etapa = if es_revision_pares {
             "La revisión de pares"
         } else {
@@ -2920,31 +2955,69 @@ impl Interfaz {
             return error;
         }
         r.anotar_pegado(id, texto_);
-        let (Some(cuerpo), Some(ruta)) = (cuerpo, ruta) else {
-            return self
-                .anotar_pegado_en_el_registro(r, id, texto_, None, repetir)
-                .await;
-        };
-        let escrito = ruta
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(ruta, cuerpo.para_mostrar().as_bytes()))
-            .map_err(|e| e.to_string());
-        if escrito.is_ok() && crate::diagnostico::activo() {
-            self.diagnosticar_adjunto(id, ruta, cuerpo);
+        let propio = cuerpo.zip(ruta);
+        let mut rutas = Vec::new();
+        if let Some((cuerpo, ruta)) = propio {
+            let escrito = ruta
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(ruta, cuerpo.para_mostrar().as_bytes()))
+                .map_err(|e| e.to_string());
+            if escrito.is_ok() && crate::diagnostico::activo() {
+                self.diagnosticar_adjunto(id, ruta, cuerpo);
+            }
+            if let Err(e) = escrito {
+                return Some(format!(
+                    "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
+                    ruta.display()
+                ));
+            }
+            rutas.push(ruta.to_path_buf());
         }
-        let adjunto = match escrito {
-            Ok(()) => p.adjuntar(&spec, ruta).await,
-            Err(e) => Err(e),
+        // Un solo arrastre con el archivo propio y los de las respuestas, ya cortados al tope de la página.
+        rutas.extend(adjuntos.rutas());
+        let arrastre = if rutas.is_empty() {
+            Ok(())
+        } else {
+            p.adjuntar(&spec, &rutas).await
         };
-        if let Some(e) = adjunto.err() {
-            return Some(format!(
-                "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
-                ruta.display()
-            ));
+        if arrastre.is_err() {
+            adjuntos.no_recibidos();
         }
-        self.anotar_pegado_en_el_registro(r, id, texto_, Some(cuerpo), repetir)
-            .await
+        match adjuntos.aviso(id) {
+            Some(a) => r.aviso_adjuntos.borrow_mut().insert(id.to_string(), a),
+            None => r.aviso_adjuntos.borrow_mut().remove(id),
+        };
+        if let Err(e) = arrastre {
+            return Some(match propio {
+                Some((_, ruta)) => format!(
+                    "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
+                    ruta.display()
+                ),
+                None => format!(
+                    "el texto quedó pegado pero los archivos de las respuestas no se adjuntaron ({e})"
+                ),
+            });
+        }
+        self.anotar_pegado_en_el_registro(
+            r,
+            id,
+            texto_,
+            propio.map(|(c, _)| c),
+            repetir,
+            adjuntos.para_registro(),
+        )
+        .await
+    }
+
+    /// PART-053 (AC5): los avisos de los archivos que no pasaron a los paneles de `ids`, unidos con un espacio.
+    fn avisos_de_adjuntos(&self, r: &Ronda, ids: &[String]) -> Option<String> {
+        let avisos = r.aviso_adjuntos.borrow();
+        let v: Vec<&str> = ids
+            .iter()
+            .filter_map(|id| avisos.get(id).map(String::as_str))
+            .collect();
+        (!v.is_empty()).then(|| v.join(" "))
     }
 
     /// PART-040: con el diagnóstico activo, el archivo adjunto de cada pegado con archivo se escribe también en
@@ -3056,6 +3129,7 @@ impl Interfaz {
         texto_: &Texto,
         archivo: Option<&Texto>,
         repetir: bool,
+        adjuntos: Vec<(String, String)>,
     ) -> Option<String> {
         let (etapa, id, t, a) = (
             r.etapa.get(),
@@ -3064,7 +3138,9 @@ impl Interfaz {
             archivo.cloned(),
         );
         r.nucleo
-            .pedir(move |p| p.registrar_pegado(etapa, &id, &t, a.as_ref(), repetir))
+            .pedir(move |p| {
+                p.registrar_pegado_con_adjuntos(etapa, &id, &t, a.as_ref(), repetir, &adjuntos)
+            })
             .await
             .and_then(|x| x.map_err(|e| e.to_string()))
             .err()
@@ -3329,6 +3405,7 @@ impl Interfaz {
                         ruta.as_deref(),
                         "",
                         repetir,
+                        Some(etapa),
                     )
                     .await;
             }
@@ -3389,6 +3466,10 @@ impl Interfaz {
             t.push(' ');
             t.push_str(&a);
         }
+        if let Some(a) = self.avisos_de_adjuntos(r, &ids) {
+            t.push(' ');
+            t.push_str(&a);
+        }
         self.resultado(&t, fallaron > 0);
     }
 
@@ -3446,7 +3527,17 @@ impl Interfaz {
         };
         if error.is_none() {
             error = self
-                .escribir_y_adjuntar(r, &id, &prompt, false, None, None, "", false)
+                .escribir_y_adjuntar(
+                    r,
+                    &id,
+                    &prompt,
+                    false,
+                    None,
+                    None,
+                    "",
+                    false,
+                    Some("verificacion"),
+                )
                 .await;
         }
         match error {
@@ -3995,7 +4086,7 @@ impl Interfaz {
                         Some(t) => match self.escribir_en(r, id, t).await {
                             Err(e) => Some(e),
                             Ok(()) => {
-                                self.anotar_pegado_en_el_registro(r, id, t, None, true)
+                                self.anotar_pegado_en_el_registro(r, id, t, None, true, Vec::new())
                                     .await
                             }
                         },

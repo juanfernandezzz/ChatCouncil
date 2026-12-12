@@ -1126,7 +1126,9 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
 
     // Portada de Autoprueba.Adjunto: la página tipo ChatGPT con la spec real.
     p.navegar(&format!("{ORIGEN}chatgpt.html")).await?;
-    let r = p.adjuntar(&spec("chatgpt")?, &archivo).await;
+    let r = p
+        .adjuntar(&spec("chatgpt")?, std::slice::from_ref(&archivo))
+        .await;
     let visto = cadena(
         &p.ejecutar("document.getElementById('archivo').textContent")
             .await?,
@@ -1139,7 +1141,9 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
     );
 
     p.navegar(&format!("{ORIGEN}adjuntar.html")).await?;
-    let r = p.adjuntar(SPEC_TEXTAREA, &archivo).await;
+    let r = p
+        .adjuntar(SPEC_TEXTAREA, std::slice::from_ref(&archivo))
+        .await;
     let visto = cadena(
         &p.ejecutar("document.getElementById('adjunto').textContent")
             .await?,
@@ -1153,7 +1157,7 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
 
     // Revisión PART-012, hallazgo 8: un archivo que no existe no se adjunta en silencio.
     let falta = datos.join("no-existe.txt");
-    let r = p.adjuntar(SPEC_TEXTAREA, &falta).await;
+    let r = p.adjuntar(SPEC_TEXTAREA, &[falta]).await;
     a.anotar(
         r.as_ref()
             .err()
@@ -1170,7 +1174,7 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
                 &["composer", "selector"],
                 Valor::Texto("#no-esta".into()),
             )?,
-            &archivo,
+            &[archivo],
         )
         .await;
     a.anotar(

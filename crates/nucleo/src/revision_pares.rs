@@ -216,7 +216,7 @@ pub fn anonimizar_respuestas(respuestas: &[RespuestaParaOperar], semilla: u32) -
 }
 
 /// /(?<![\p{L}\p{N}])(?:términos)(?![\p{L}\p{N}])/giu: límites por punto de código, los largos primero.
-fn tapar(t: &[u16]) -> (Vec<u16>, usize) {
+pub(crate) fn tapar(t: &[u16]) -> (Vec<u16>, usize) {
     let mut por_largo = TERMINOS_BLOQUEADOS;
     // Estable, como OrderByDescending: «GPT-4» se prueba antes que «GPT».
     por_largo.sort_by_key(|x| std::cmp::Reverse(x.len()));
@@ -301,6 +301,28 @@ pub fn codigos_estables(ids: &[&str]) -> HashMap<String, String> {
         .enumerate()
         .map(|(i, id)| (id.to_string(), format!("P{}", i + 1)))
         .collect()
+}
+
+/// PART-053 (AC6): el prompt con el párrafo de los archivos de las respuestas al final, tras una línea en
+/// blanco; sin archivos, el prompt tal cual. Sin archivo de marcas va la variante sin la frase que lo nombra.
+pub fn con_parrafo_de_archivos(prompt: &Texto, nombres: &[String], con_marcas: bool) -> Texto {
+    if nombres.is_empty() {
+        return prompt.clone();
+    }
+    let nombre = if con_marcas {
+        "ARCHIVOS_DE_LAS_RESPUESTAS"
+    } else {
+        "ARCHIVOS_DE_LAS_RESPUESTAS_SIN_MARCAS"
+    };
+    let plantilla = u(datos::plantilla(datos::PROMPT_REVISION_PARES, nombre).expect(nombre));
+    let (n, lista) = (u(&nombres.len().to_string()), u(&nombres.join(", ")));
+    let mut t = prompt.a_utf16();
+    t.extend(u("\n\n"));
+    t.extend(sustituir(
+        &plantilla,
+        &[("{{N}}", &n), ("{{LISTA}}", &lista)],
+    ));
+    Texto::desde_utf16(&t)
 }
 
 // ------------------------------------------------------------------ fuentes y fugas

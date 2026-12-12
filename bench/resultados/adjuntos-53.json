@@ -1,0 +1,65 @@
+{
+  "fecha": "2026-12-12",
+  "binario": "b53/inicial (release de 8b00227)",
+  "perfil": "C:cc-targetperfil-prueba",
+  "metodo": "arrastre DevTools (Input.dispatchDragEvent) sobre el compositor de un chat nuevo; 12 archivos sinteticos de unos 20 KB (pdf, png, jpg, webp, gif, svg, md, txt, csv, docx, xlsx, pptx) en un arrastre y 30 png distintos en otro; nada enviado",
+  "proveedores": {
+    "chatgpt": {
+      "maximo": 20,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos de prueba en un arrastre; con 30 png rechazo el arrastre entero: \"Puedes cargar hasta 20 archivos a la vez\""
+    },
+    "claude": {
+      "maximo": 20,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos; con 30 png rechazo el arrastre entero: \"Puedes agregar como maximo 20 archivos adjuntos a un mensaje\""
+    },
+    "gemini": {
+      "maximo": 10,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos en dos arrastres de 6; con 12 o mas rechazo el arrastre entero: \"solo puedes adjuntar 10 a la vez\""
+    },
+    "mistral": {
+      "maximo": 8,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos; con 30 png rechazo el arrastre entero: \"El numero maximo de imagenes por mensaje es 8\" (el tope medido es de imagenes)"
+    },
+    "glm": {
+      "maximo": 10,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos en dos arrastres de 6; con 11 png rechazo el arrastre entero y con 10 los acepto: \"maximum of 10 file(s) at a time\""
+    },
+    "grok": {
+      "maximo": 30,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos; acepto los 30 png sin aviso: no se vio tope hasta 30"
+    },
+    "muse": {
+      "maximo": 30,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos; acepto los 30 png sin aviso: no se vio tope hasta 30"
+    },
+    "kimi": {
+      "maximo": 10,
+      "rechaza": [
+        "webp"
+      ],
+      "detalle": "acepto 11 de los 12 formatos; la webp quedo en error; con 30 png no hubo aviso: 10 terminaron de subir y las otras 20 siguieron sin subir durante 3 minutos (tope efectivo 10)"
+    },
+    "qwen": {
+      "maximo": 5,
+      "rechaza": [],
+      "detalle": "imagenes: 5 por mensaje (\"hasta 5 imagenes\"); documentos: 5 por ronda (\"maxima de 5 documentos\"), por separado; acepto pdf, svg, md, txt, csv, docx y xlsx; el pptx de prueba dio \"Error al analizar\" porque estaba vacio, no por formato"
+    },
+    "deepseek": {
+      "maximo": 20,
+      "rechaza": [],
+      "detalle": "acepto los 12 formatos; con 30 png rechazo el arrastre entero: \"You can add at most 20 attachments to a message\""
+    },
+    "perplexity": {
+      "maximo": 1,
+      "rechaza": [],
+      "detalle": "plan gratis, dos cuentas: un pdf solo subio bien; los arrastres de 12 y 30 dieron \"Error al subir\" en todos y despues, con 2 y 3 archivos, aparecio \"Mejora tu plan para analizar mas documentos\": el 1 es la cuota de documentos del plan, no un tope por mensaje medido; rechaza vacio = formatos no medidos (se aceptan todos)"
+    }
+  }
+}

@@ -214,6 +214,97 @@ async fn archivos_de_grok(i: &Interfaz, a: &mut Anotador) {
     );
 }
 
+/// PART-053: los nombres P{n}-{k} que la página recibió en su último arrastre; el archivo propio de la etapa no.
+async fn adjuntos_en(i: &Interfaz, id: &str) -> Vec<String> {
+    let es_p_k = |n: &str| {
+        let num = |s: &str| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+        n.strip_prefix('P')
+            .and_then(|r| r.split_once('-'))
+            .is_some_and(|(p, r)| num(p) && r.split_once('.').is_some_and(|(k, _)| num(k)))
+    };
+    texto_en(i, id, "document.getElementById('archivos').textContent")
+        .await
+        .split(',')
+        .filter_map(|x| x.split('|').next())
+        .filter(|n| es_p_k(n))
+        .map(str::to_string)
+        .collect()
+}
+
+/// PART-053 (AC6): lo que debe quedar en el compositor: el prompt y, si llegaron archivos, su párrafo.
+async fn con_archivos(i: &Interfaz, id: &str, prompt: &str, con_marcas: bool) -> String {
+    let nombres = adjuntos_en(i, id).await;
+    nucleo::revision_pares::con_parrafo_de_archivos(&prompt.into(), &nombres, con_marcas)
+        .para_mostrar()
+        .into_owned()
+}
+
+/// PART-053 (AC5, AC7, AC9): la página de {id} recibió en {que} los archivos de Grok con su nombre P#-k y el hecho
+/// «pegado» los registra con ese nombre y el sha256 de la copia.
+async fn archivos_en_la_etapa(
+    a: &mut Anotador,
+    i: &Interfaz,
+    que: &str,
+    id: &str,
+    esperados: &[String],
+) {
+    let vistos = adjuntos_en(i, id).await;
+    let h = hechos(i).await;
+    let registrados: Vec<(String, usize)> = de_tipo(&h, "pegado")
+        .into_iter()
+        .rev()
+        .find(|x| texto_de(x, "proveedorId").as_deref() == Some(id))
+        .map(|x| match x.valor("adjuntos") {
+            Valor::Lista(l) => l
+                .iter()
+                .map(|o| {
+                    let campo = |k: &str| match o {
+                        Valor::Objeto(c) => c
+                            .iter()
+                            .find(|(n, _)| n.como_str() == Some(k))
+                            .and_then(|(_, v)| match v {
+                                Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+                                _ => None,
+                            })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    (campo("nombre"), campo("sha256").len())
+                })
+                .collect(),
+            _ => Vec::new(),
+        })
+        .unwrap_or_default();
+    let nombres: Vec<&String> = registrados.iter().map(|(n, _)| n).collect();
+    a.anotar(
+        vistos == esperados
+            && nombres == esperados.iter().collect::<Vec<_>>()
+            && registrados.iter().all(|(_, s)| *s == 64),
+        &format!("archivos de las respuestas en {que} ({id})"),
+        &format!(
+            "la página recibió {vistos:?}; el registro {registrados:?}; se esperaba {esperados:?}"
+        ),
+    );
+}
+
+/// PART-053: los nombres que las etapas dan a los archivos de esas respuestas, con su P# en el pool.
+fn nombres_de(ids: &[&str]) -> Vec<String> {
+    let codigos = nucleo::revision_pares::codigos_estables(&POOL);
+    let mut v = Vec::new();
+    for id in POOL.iter().filter(|p| ids.contains(p)) {
+        let c = &codigos[*id];
+        // Lo que guardan las páginas falsas: Grok, una png y un PDF; Perplexity, una png y un .md.
+        let otro = if *id == "grok" { "pdf" } else { "md" };
+        v.extend([format!("{c}-1.png"), format!("{c}-2.{otro}")]);
+    }
+    v
+}
+
+/// PART-053 (AC2): la pregunta como la pega la app, con la línea de formatos al final.
+fn pregunta_pegada() -> String {
+    nucleo::archivos::con_linea_de_formatos(LA_PREGUNTA)
+}
+
 async fn hechos(i: &Interfaz) -> Vec<Hecho> {
     let Some(r) = i.ronda.borrow().clone() else {
         return Vec::new();
@@ -415,13 +506,13 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let integrador = condicion.first().and_then(|c| texto_de(c, "integrador"));
     a.anotar(
         rondas.len() == 1
-            && prompt.as_deref() == Some(LA_PREGUNTA)
+            && prompt.as_deref() == Some(pregunta_pegada().as_str())
             && cargados == 10
             && integrador.as_deref() == Some("deepseek"),
         "ronda abierta",
         &format!(
             "prompt idéntico: {}; condición: {cargados} cargados, integra {}",
-            prompt.as_deref() == Some(LA_PREGUNTA),
+            prompt.as_deref() == Some(pregunta_pegada().as_str()),
             integrador.unwrap_or_default()
         ),
     );
@@ -443,14 +534,14 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         ),
     );
     let mut pegadas = 0;
-    let con_invocacion = format!("/research-protocol {LA_PREGUNTA}");
+    let con_invocacion = format!("/research-protocol {}", pregunta_pegada());
     let mut kimi_con_invocacion = false;
     for id in POOL.iter().filter(|id| **id != "grok") {
         let texto = compositor(i, id).await;
         if *id == "kimi" {
             kimi_con_invocacion = texto == con_invocacion;
             pegadas += usize::from(kimi_con_invocacion);
-        } else if texto == LA_PREGUNTA {
+        } else if texto == pregunta_pegada() {
             pegadas += 1;
         }
     }
@@ -529,7 +620,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && !foco
             && resultado() == "Pegado otra vez en ChatGPT. Revísalo y envíalo."
             && de_chatgpt == [false, true]
-            && compositor(i, "chatgpt").await == LA_PREGUNTA
+            && compositor(i, "chatgpt").await == nucleo::archivos::con_linea_de_formatos(LA_PREGUNTA)
             && envios(i, "chatgpt").await.0 == envios_antes
             && estado_en_la_lista(i, "chatgpt") == "Pegado, falta que envíes",
         "volver a pegar en un panel",
@@ -609,7 +700,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let h = hechos(i).await;
     let (n_intentos, n_rondas) = (de_tipo(&h, "intento").len(), de_tipo(&h, "ronda").len());
     a.anotar(
-        compositor(i, "grok").await == LA_PREGUNTA
+        compositor(i, "grok").await == nucleo::archivos::con_linea_de_formatos(LA_PREGUNTA)
             && resultado().starts_with("Pegada en Grok")
             && n_intentos == 7
             && n_rondas == 1,
@@ -799,7 +890,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     // Los que fallaron se envían a mano, como antes del botón.
     let pregunta = format!(
         "document.getElementById('compositor').value = {}; 'ok'",
-        cadena_js(LA_PREGUNTA)
+        cadena_js(&pregunta_pegada())
     );
     en(i, "gemini", &pregunta).await?;
     en(
@@ -902,9 +993,9 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
                     texto_de(r, "proveedorId").as_deref(),
                     Some("chatgpt" | "kimi")
                 ) {
-                    format!("/research-protocol {LA_PREGUNTA}")
+                    format!("/research-protocol {}", pregunta_pegada())
                 } else {
-                    LA_PREGUNTA.to_string()
+                    pregunta_pegada()
                 };
                 r.valor("error") == &Valor::Nulo
                     && texto_de(r, "promptUsuarioLeido").as_deref() == Some(esperado.as_str())
@@ -1009,21 +1100,31 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     );
     // PART-052 (CAP-017, AC 3 y 4): la descarga tardía se cancela y no pasa al candidato siguiente, que recibe su
     // propio archivo; los que quedan al vencer el techo de la respuesta llevan su motivo.
-    let parcial = "De Perplexity se guardaron 2 de 5 archivos de la respuesta. No se guardaron: Descargar tarde (la página no empezó la descarga en 10 s); Descargar lento 1 (la página no empezó la descarga en 10 s); Descargar lento 2 (se acabó el tiempo de captura de esta respuesta (90 s)). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.";
-    hasta(30, || ui.get_resultado().contains(parcial)).await;
+    // PART-053: el ZIP y el SVG con código llegan enseguida y se guardan; las dos lentas no, por el techo de cada
+    // descarga o el de la respuesta según cuánto tardaron las demás.
+    let guardados = "De Perplexity se guardaron 4 de 7 archivos de la respuesta. No se guardaron: Descargar tarde (la página no empezó la descarga en 10 s); Descargar lento 1 (";
+    hasta(30, || ui.get_resultado().contains(guardados)).await;
     let de_perplexity: Vec<String> = de_tipo(&hechos(i).await, "archivo")
         .into_iter()
         .filter(|x| texto_de(x, "proveedorId").as_deref() == Some("perplexity"))
         .filter_map(|x| texto_de(x, "nombreEnPagina"))
         .collect();
+    let r = ui.get_resultado().to_string();
     a.anotar(
-        ui.get_resultado().contains(parcial)
+        r.contains(guardados)
+            && r.contains("; Descargar lento 2 (")
+            && r.ends_with(
+                "Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.",
+            )
             && ui.get_resultado_problema()
             && de_perplexity.iter().any(|n| n == "tabla.md")
+            && de_perplexity.iter().any(|n| n == "paquete.zip")
+            && de_perplexity.iter().any(|n| n == "grafico.svg")
             && !de_perplexity.iter().any(|n| n == "tarde.pdf"),
         "aviso parcial de los archivos de Perplexity",
-        &format!("{}; archivos {de_perplexity:?}", ui.get_resultado()),
+        &format!("{r}; archivos {de_perplexity:?}"),
     );
+
     // PART-037 (C2): al quedar capturado el último investigador sin error aparece la ventana de las partes del
     // informe; cerrarla con Esc guarda lo marcado.
     let abre = espera_las_partes(ui, 30).await;
@@ -1498,7 +1599,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     hasta(240, || resultado().starts_with("Revisión de pares pegada")).await;
     a.anotar(
         resultado()
-            == "Revisión de pares pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala.",
+            == "Revisión de pares pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala. A ChatGPT no pasaron 2 de 6 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código). A Gemini no pasaron 2 de 6 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código). A Claude no pasaron 2 de 6 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código). A Grok no pasaron 2 de 4 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código). A Kimi no pasaron 2 de 6 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código). A Perplexity no pasaron 2 de 2 archivos de las respuestas: P4-1.png de Grok (pasó el tope de 1 adjuntos de esa página); P4-2.pdf de Grok (pasó el tope de 1 adjuntos de esa página).",
         "resultado de la revisión de pares",
         &resultado(),
     );
@@ -1529,7 +1630,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         if navs == 1
             && vacio
             && con_marcas
-            && compositor(i, id).await == op.texto.para_mostrar()
+            && compositor(i, id).await == con_archivos(i, id, &op.texto.para_mostrar(), true).await
             && igual
             && en_disco.is_some_and(|b| adjunto == format!("{nombre}|{}", b.len()))
         {
@@ -1541,6 +1642,16 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         "conversación nueva de la app, texto y archivo",
         &format!("{} de 6: [{}]", bien.len(), bien.join(",")),
     );
+    // PART-053: cada uno revisa los archivos de los demás (los de Grok y Perplexity); Perplexity admite 1 adjunto
+    // y su archivo propio lo ocupa.
+    for id in POOL.iter().filter(|id| **id != "mistral") {
+        let esperados = match *id {
+            "grok" => nombres_de(&["perplexity"]),
+            "perplexity" => Vec::new(),
+            _ => nombres_de(&["grok", "perplexity"]),
+        };
+        archivos_en_la_etapa(a, i, "la revisión de pares", id, &esperados).await;
+    }
     let h = hechos(i).await;
     let sellos = de_la_ronda(&h, "sello", &ronda).len();
     a.anotar(
@@ -1657,7 +1768,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         sin_aviso
             && op.as_ref().is_some_and(|o| o.cuerpo_archivo.is_none())
             && texto_op.contains("[[CC-MARCA-")
-            && compositor(i, "mistral").await == texto_op
+            && compositor(i, "mistral").await == con_archivos(i, "mistral", &texto_op, false).await
             && estado_en_la_lista(i, "mistral") == "Pegado, falta que envíes",
         "revisión de pares como texto, con el aviso una vez por ronda",
         &format!(
@@ -1701,7 +1812,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     for (n, id) in POOL.iter().copied().enumerate() {
         // PART-038 (E8): salidas de cinco campos, con un estado distinto según el investigador.
         let hallazgo = format!(
-            "CONVERGENCIA|ALCANCE|P1,P2|{}|Las respuestas coinciden en el punto central ({id}); fuente https://example.org/{id}.",
+            "CONVERGENCIA|ALCANCE|P1,P2,P4|{}|Las respuestas coinciden en el punto central ({id}); fuente https://example.org/{id}.",
             ESTADOS_DE_PRUEBA[n]
         );
         let marcas = revision_pares_de(i, id)
@@ -2043,10 +2154,10 @@ async fn roles(
     let vacio = chat_vacio(i, "deepseek").await;
     a.anotar(
         resultado()
-            == "Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo."
+            == "Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo. A DeepSeek no pasaron 2 de 6 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código)."
             && vacio
             && !prompt_integrador.is_empty()
-            && compositor(i, "deepseek").await == prompt_integrador
+            && compositor(i, "deepseek").await == con_archivos(i, "deepseek", &prompt_integrador, true).await
             && visible() == "deepseek"
             && en_la_vista().len() == 3
             && estado_en_la_lista(i, "deepseek") == deepseek_pegado,
@@ -2059,6 +2170,15 @@ async fn roles(
             estado_en_la_lista(i, "deepseek")
         ),
     );
+
+    archivos_en_la_etapa(
+        a,
+        i,
+        "la integración",
+        "deepseek",
+        &nombres_de(&["grok", "perplexity"]),
+    )
+    .await;
 
     // ESC-016: DeepSeek envía con su div de botón.
     let antes = envios(i, "deepseek").await.0;
@@ -2152,8 +2272,10 @@ async fn roles(
     let prompt_verificador = armado(i, "verificacion").await;
     a.anotar(
         resultado() == "Prompt pegado en GLM y Qwen. Revísalo y envíalo."
-            && compositor(i, "glm").await == prompt_verificador
-            && compositor(i, "qwen").await == prompt_verificador
+            && compositor(i, "glm").await
+                == con_archivos(i, "glm", &prompt_verificador, false).await
+            && compositor(i, "qwen").await
+                == con_archivos(i, "qwen", &prompt_verificador, false).await
             && prompt_verificador.contains("[H2]")
             && visible() == "qwen"
             && en_la_vista().len() == 3,
@@ -2165,6 +2287,10 @@ async fn roles(
             en_la_vista().len()
         ),
     );
+    for id in ["glm", "qwen"] {
+        // Los hallazgos citados llevan P1, P2 y P4: solo Grok, de esas tres, entregó archivos.
+        archivos_en_la_etapa(a, i, "la verificación", id, &nombres_de(&["grok"])).await;
+    }
     // VER-008 (PART-018 D1): «Repetir la verificación de este panel» abre una conversación nueva en Qwen y
     // vuelve a pegar el mismo prompt; GLM no se toca.
     let habilitado_repetir = renglon(i, "panel", "Repetir la verificación de este panel", true);
@@ -2177,8 +2303,10 @@ async fn roles(
     a.anotar(
         habilitado_repetir == Some(true)
             && resultado().starts_with("Prompt del verificador pegado en Qwen: ")
-            && compositor(i, "qwen").await == prompt_verificador
-            && compositor(i, "glm").await == prompt_verificador,
+            && compositor(i, "qwen").await
+                == con_archivos(i, "qwen", &prompt_verificador, false).await
+            && compositor(i, "glm").await
+                == con_archivos(i, "glm", &prompt_verificador, false).await,
         "repetir la verificación de un panel",
         &format!("habilitado: {habilitado_repetir:?}; «{}»", resultado()),
     );
@@ -2303,13 +2431,21 @@ async fn roles(
         .is_some_and(|t| t.contains("[[CC-MARCA-FIN-"));
     a.anotar(
         resultado()
-            == "Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo."
-            && compositor(i, "deepseek").await == armado(i, "redaccion").await
+            == "Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo. A DeepSeek no pasaron 2 de 6 archivos de las respuestas: P7-3.zip de Perplexity (es un ZIP); P7-4.svg.txt de Perplexity (es un SVG con código)."
+            && compositor(i, "deepseek").await == con_archivos(i, "deepseek", &armado(i, "redaccion").await, true).await
             && adjunto == esperado
             && con_marca,
         "pegar el redactor con el adjunto",
         &format!("«{}»; adjunto «{adjunto}», esperado «{esperado}»", resultado()),
     );
+    archivos_en_la_etapa(
+        a,
+        i,
+        "la redacción",
+        "deepseek",
+        &nombres_de(&["grok", "perplexity"]),
+    )
+    .await;
     let (dialogo, visto) = con_el_boton(i, "redaccion", true).await;
     let llego = hasta(30, || {
         resultado() == "Enviado en DeepSeek. Captura cuando termine."
@@ -2516,6 +2652,8 @@ async fn roles(
                 "Grok — 2.pdf",
                 "Perplexity — 1.png",
                 "Perplexity — 2.md",
+                "Perplexity — 3.zip",
+                "Perplexity — 4.svg.txt",
             ],
         "archivos de los investigadores en su subcarpeta",
         &en_subcarpeta.join(", "),

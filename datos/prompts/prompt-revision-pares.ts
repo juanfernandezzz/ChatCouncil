@@ -259,3 +259,16 @@ export function armarPromptRevisionPares(pregunta: string, respuestas: readonly 
     .map((parte) => parte.split("{{CUERPO}}").join(cuerpo))
     .join(pregunta);
 }
+
+/**
+ * PART-053: el párrafo que va al final del prompt de cada etapa cuando pasan archivos de las respuestas.
+ * `{{N}}` es cuántos pasan y `{{LISTA}}` sus nombres unidos con ", ". Sin archivos no va nada.
+ */
+const ARCHIVOS_DE_LAS_RESPUESTAS = `ARCHIVOS DE LAS RESPUESTAS
+
+Ademas van adjuntos {{N}} archivos que entregaron las respuestas: {{LISTA}}. El nombre de cada uno empieza con el identificador de la respuesta que lo entrego; por ejemplo, P3-2.pdf es el segundo archivo de la respuesta P3. No son el archivo con las marcas [[CC-...]] ni lo reemplazan. Son parte de esa respuesta: revisalos con el mismo criterio que su texto y, cuando te apoyes en uno, citalo con su nombre entre corchetes, por ejemplo [P3-2.pdf]. Si no puedes abrir alguno, dilo en una linea y sigue.`;
+
+/** El mismo párrafo para las etapas sin archivo de marcas (la verificación y la revisión de pares como texto). */
+const ARCHIVOS_DE_LAS_RESPUESTAS_SIN_MARCAS = `ARCHIVOS DE LAS RESPUESTAS
+
+Ademas van adjuntos {{N}} archivos que entregaron las respuestas: {{LISTA}}. El nombre de cada uno empieza con el identificador de la respuesta que lo entrego; por ejemplo, P3-2.pdf es el segundo archivo de la respuesta P3. Son parte de esa respuesta: revisalos con el mismo criterio que su texto y, cuando te apoyes en uno, citalo con su nombre entre corchetes, por ejemplo [P3-2.pdf]. Si no puedes abrir alguno, dilo en una linea y sigue.`;

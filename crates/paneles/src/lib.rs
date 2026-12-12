@@ -1288,11 +1288,12 @@ impl Panel {
     /// (dragEnter, dragOver, drop), como Paneles.Adjuntar: Gemini y Mistral no tienen `<input type=file>`
     /// hasta abrir su menú y Qwen ignora el suyo. Un solo camino.
     #[cfg(windows)]
-    pub async fn adjuntar(&self, spec: &str, ruta: &Path) -> Result<(), String> {
-        if !ruta.is_file() {
+    pub async fn adjuntar(&self, spec: &str, rutas: &[PathBuf]) -> Result<(), String> {
+        // PART-053: varios archivos en un solo arrastre, como los suelta una persona.
+        if let Some(falta) = rutas.iter().find(|r| !r.is_file()) {
             return Err(format!(
                 "No existe el archivo {}: no se puede adjuntar.",
-                ruta.display()
+                falta.display()
             ));
         }
         let selector = json::leer(spec)
@@ -1317,9 +1318,14 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
         let (Some(x), Some(y)) = (xy("x"), xy("y")) else {
             return Err("No está el compositor: no hay dónde soltar el archivo.".into());
         };
-        let ruta = std::path::absolute(ruta).map_err(|e| e.to_string())?;
         let mut datos = b"{\"items\":[],\"files\":[".to_vec();
-        json::escapar(&ruta.to_string_lossy().as_ref().into(), &mut datos);
+        for (i, ruta) in rutas.iter().enumerate() {
+            let ruta = std::path::absolute(ruta).map_err(|e| e.to_string())?;
+            if i > 0 {
+                datos.push(b',');
+            }
+            json::escapar(&ruta.to_string_lossy().as_ref().into(), &mut datos);
+        }
         datos.extend_from_slice(b"],\"dragOperationsMask\":1}");
         let datos = String::from_utf8_lossy(&datos);
         for tipo in ["dragEnter", "dragOver", "drop"] {

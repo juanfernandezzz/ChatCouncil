@@ -48,4 +48,4 @@ DONE:
 - AC 1 a 9 con su salida en PLAN_EVIDENCE.md; plannable verify sin errores; PR 34 con el CI en verde a la primera; merge; publicar en verde; app real actualizada tras «actualiza».
 
 S:
-- pendiente
+- Parado antes del merge (2026-12-12): AC4 no se cumple para Perplexity (la cuota de documentos del plan no deja medir tope ni formatos) y AC8 no se cumple para Perplexity (0 adjuntos por el tope 1) ni para ChatGPT (la página reescribió el texto pegado y no se arrastró nada). Sin merge, sin publicar, sin actualizar la app real.

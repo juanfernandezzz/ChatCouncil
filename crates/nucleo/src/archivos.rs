@@ -21,6 +21,8 @@ pub const MOTIVO_SVG_CODIGO: &str = "es un SVG con código";
 pub const MOTIVO_FORMATO: &str = "su formato no está en la lista";
 pub const MOTIVO_PAGINA_RECHAZA: &str = "la página no acepta ese formato";
 pub const MOTIVO_NOMBRA: &str = "sus datos internos nombran a un proveedor y no se pueden tapar";
+pub const MOTIVO_NO_SE_LEYO: &str = "no se pudo leer el archivo guardado";
+pub const MOTIVO_NO_SE_COPIO: &str = "no se pudo escribir su copia";
 pub const MOTIVO_NO_RECIBIO: &str = "la página no recibió el archivo";
 
 /// PART-053 (AC2): la línea que la app agrega al final de la pregunta al pegarla.

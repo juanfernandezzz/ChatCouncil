@@ -1,21 +1,24 @@
-# Handoff · PART-052 (cerrado, sin merge)
+HANDOFF PARA EL PRÓXIMO LOTE · PART-053 (parado antes del merge)
 
-Rama part-050, PR 34. Paso 1 del lote 3B: corrección de la captura de imágenes y archivos.
+Estado
+- Rama part-050, PR 34 abierto, sin merge. No se publicó ninguna versión. La app real no se tocó: ni se abrió ni se instaló nada.
+- Código, pruebas y specs de PART-053 completos. Gates locales en verde tras la revisión: fmt, clippy, cargo test --workspace (nucleo 289), autoprueba 68/68, pruebainterfaz 20/20, 10/10 y 24/24, pruebaronda debug y release 145/145.
+- plannable: evidencia de AC1 a AC9 registrada. PART-053 no se marcó con complete porque AC4 y AC8 no se cumplen.
 
-## Hecho
-- Causa medida (bench/resultados/causa-descargas-52.json): ChatGPT no se reprodujo en el cuadro de 2 × 2 (10 de 10 celdas completas); la imagen de Grok pedía cookies (403 sin ellas) y se reintenta con credentials include.
-- Cada descarga se sigue por su DownloadOperation: techos de 10, 30 y 90 s, y una cuarentena de 5 s para que una descarga tardía no pase al candidato siguiente. Un SVG con código va como .svg.txt en los datos y en el informe. Muse y Perplexity tienen descargas en specs.json.
-- E1 B: recapturar a un investigador antes de armar la revisión de pares también busca sus archivos (CAP-017).
-- Revisiones (rust-reviewer, security-reviewer, ponytail) aplicadas:
-  - cancelar sin el préstamo tomado y referencias sueltas al cerrar;
-  - si seguir una descarga falla, se cancela;
-  - la cuarentena también corre tras un pedido fallido;
-  - detector de SVG con código más estricto;
-  - el motivo de vencido se calcula en un solo lugar.
-- Gates locales en verde: fmt, clippy, cargo test, autoprueba 68/68, pruebainterfaz 20/10/24, pruebaronda debug y release 135/135.
+Lo que falta para cerrar
+1. Perplexity (AC4 y AC8). La cuota de documentos del plan gratis está agotada en las dos cuentas: «Mejora tu plan para analizar más documentos», medido el 2026-12-12 16:02Z. Hace falta una cuota o un plan que deje subir archivos. Con eso: medir tope y formatos con los 12 sintéticos (C:\cc-target\b53\sinteticos), actualizar «adjuntos» de perplexity en datos/specs.json y bench/resultados/adjuntos-53.json, y repetir el vivo.
+2. ChatGPT (AC8). Al pegar la revisión de pares, la página reescribió «(https://» como «( https://» en el carácter 4955 (6936 caracteres pegados, 6938 en el compositor). La app dio «Con problema» y no arrastró. Falta diagnosticar si es nuevo o anterior a este lote: en esta ronda no hay otro pegado de revisión de pares en ChatGPT para comparar. La comparación del texto pegado está en interfaz.rs y paneles (escribir); un arreglo probable es tolerar espacios que la página agrega, pero sin medir no se decide.
+3. Recaptura con el binario final (AC8). La de Juan fue con el binario inicial del lote. Capturar lo decide Juan.
+4. Con 1 a 3 en verde: CI verde a la primera, merge de PR 34, publicar, mensaje del paso 10 y esperar «actualiza».
 
-## Abierto, sin verificar en vivo
-- Grok: la png de la ronda real quedó «la página no entregó el archivo»; el reintento con cookies solo está probado con la página falsa.
-- Muse: «archivo 3» sin entregar.
-- Desde las 08:52 del 2026-12-08, las descargas por DevTools se cancelan en esta app; la entrega se comprueba solo por la app.
-- Quedan como están: el tope de 25 MB se mira al terminar cada descarga, no mientras baja (la acotan los techos de 30 y 90 s), y el reintento con cookies de binarios.js no filtra por host.
+Datos útiles
+- Códigos de esta ronda: gemini P1, claude P2, grok P3, mistral P4, chatgpt P5, perplexity P6, muse P7. En vivo, ninguna página recibió su propio código. El tope descuenta el archivo propio: Gemini 9 = 10 − 1, Mistral 7 = 8 − 1, Perplexity 0 = 1 − 1.
+- La lista de la app muestra a Muse como «Parece terminado» aunque su compositor sigue con el prompt sin enviar: la etiqueta es incorrecta.
+- Pendiente de la revisión, no aplicado:
+  - un CSV, TXT o MD que no es UTF-8 sale con el motivo «nombran a un proveedor», que es falso;
+  - cada destino vuelve a anonimizar y copiar todos los archivos (no se midió el costo);
+  - el ICCP de WebP no se revisa;
+  - un nombre partido en runs de docx no se detecta;
+  - un «endstream» dentro de datos comprimidos corta el stream antes;
+  - un aviso de adjuntos queda viejo si el pegado vuelve antes.
+- El rendimiento del pegado con archivos reales no se midió contra la línea base.

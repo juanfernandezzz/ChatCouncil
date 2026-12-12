@@ -132,6 +132,13 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Prueba: vector — crates/app/src/pruebaronda.rs («fuentes de Grok al final del texto»). Ningún proveedor real la trae todavía: en la medición del 2026-12-08 Gemini no mostró botón de fuentes.
 - Plataforma: ambas
 
+### CAP-019 · Formatos de los archivos y línea de formatos
+- Qué hace: un .pptx se clasifica como pptx, como docx y xlsx, y pasa a las etapas; un .zip se captura y se guarda, pero no pasa a ninguna etapa, con el motivo «es un ZIP». Al pegar la pregunta de la investigación la app le agrega la línea de formatos una sola vez, aunque se vuelva a pegar: «Si entregas archivos, usa solo estos formatos: PDF, PNG, JPG, WebP, GIF, SVG, Markdown (.md), texto (.txt), CSV (.csv), Word (.docx), Excel (.xlsx) o PowerPoint (.pptx). No entregues archivos ZIP.». El informe lo nombra en «Condiciones de la ronda» (PART-053).
+- Condición y resultado observable: la pregunta pegada en cada investigador termina con esa línea exactamente una vez.
+- Fuente: crates/nucleo/src/archivos.rs (tipo, PASAN, LINEA_FORMATOS, con_linea_de_formatos) ; crates/nucleo/src/informe.rs ; crates/app/src/interfaz.rs
+- Prueba: vector — crates/nucleo/src/archivos.rs (el_tipo_sale_de_los_bytes, la_pregunta_se_pega_con_la_linea_de_formatos_una_vez) ; crates/nucleo/src/informe.rs (informe_dice_que_la_app_agrego_la_linea_de_formatos) ; crates/app/src/pruebaronda.rs (pregunta_pegada en las comparaciones del compositor)
+- Plataforma: ambas
+
 ## Invariantes
 
 ### INV-CAP-001 · Una lectura fallida nunca reemplaza a la buena
@@ -158,3 +165,8 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Qué nunca pasa: un SVG con «<script», «javascript:», «<foreignObject» o un atributo que empieza con «on» seguido de «=» llega al informe como .svg. Se guarda como texto en archivos\<rondaId>\<sha256>.svg.txt y en la subcarpeta del informe va como «{Proveedor} — {n}.svg.txt», con el tipo «imagen SVG con código, guardada como texto». Uno sin código sigue como .svg (PART-052).
 - Fuente: crates/nucleo/src/archivos.rs (tipo, tiene_codigo, extension, etiqueta) ; crates/nucleo/src/puerta.rs (entregar_carpeta)
 - Prueba: vector — crates/nucleo/src/archivos.rs (el_tipo_sale_de_los_bytes) ; crates/nucleo/src/puerta.rs (el_svg_con_codigo_va_como_texto_en_el_informe)
+
+### INV-CAP-006 · Ninguna copia para las etapas nombra a un proveedor en sus datos internos
+- Qué nunca pasa: llega a una etapa una copia cuyos datos internos nombran a un proveedor. PNG sin tEXt, iTXt, zTXt, eXIf, caBX ni un iCCP que nombre; JPEG sin APP1 a APP15, COM ni lo que sigue al fin de la imagen; WebP sin EXIF ni XMP; GIF sin comentarios ni XMP; SVG, .md, .txt y .csv con los términos tapados como en el texto de las respuestas; PDF tapado en el lugar y con el mismo largo fuera de los streams, y sin copia si el término está en un stream, comprimido o crudo, o en hex; .docx, .xlsx y .pptx sin copia si un nombre o un contenido de su ZIP nombra; ZIP y SVG con código nunca. Lo inflado y lo sin comprimir no pasan de 64 MiB por archivo ni de 4096 entradas; lo que pasa el techo no tiene copia. Lo que se ve en los píxeles no se revisa (PART-053).
+- Fuente: crates/nucleo/src/anonimizar.rs (copia_anonima)
+- Prueba: vector — crates/nucleo/src/anonimizar.rs (png_sin_metadatos_ni_credenciales, png_sin_el_perfil_de_color_que_nombra, jpg_sin_app1_ni_comentarios, jpg_sin_appn_ni_lo_que_sigue_al_fin, webp_sin_exif_ni_xmp_con_tamano_y_banderas_al_dia, gif_sin_comentarios_ni_xmp_con_bucle, texto_tapado_como_las_respuestas, pdf_tapa_sin_cambiar_el_largo, pdf_que_nombra_dentro_de_lo_comprimido_o_en_hex_no_tiene_copia, pdf_con_un_stream_sin_comprimir_que_nombra_no_tiene_copia, ooxml_limpio_pasa_tal_cual_y_el_que_nombra_no, ooxml_con_demasiadas_entradas_no_tiene_copia, ooxml_que_pasa_el_techo_sin_comprimir_no_tiene_copia, zip_y_desconocidos_no_tienen_copia)

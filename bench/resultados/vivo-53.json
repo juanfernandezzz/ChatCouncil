@@ -2,7 +2,7 @@
   "lote": "PART-053",
   "fecha": "2026-12-12",
   "binario": "release final de la rama part-050 (C:\\cc-target\\b53\\final\\ChatCouncil.exe), perfil de prueba C:\\cc-target\\perfil-prueba, puerto 9222",
-  "captura": "recaptura de Juan 2026-12-12 04:27-04:33 UTC con el binario inicial del lote (la captura no cambió después: PART-053 solo agregó pptx/zip a la clasificación); hechos «archivo» y «aviso-captura» del registro de prueba",
+  "captura": "recaptura de Juan 2026-12-12 04:27-04:33 UTC con el binario inicial del lote (C:\\cc-target\\b53\\inicial); no se repitió con el binario final; hechos «archivo» y «aviso-captura» del registro de prueba",
   "revisionPares": "Code pulsó «Pegar la revisión de pares en los paneles» y «Entendido, pegar» con el binario final; nada se envió",
   "resultadoEnPantalla": "Revisión de pares pegada en 6 de 7. No se pegó en: ChatGPT; cada uno dice qué pasó. (siguen los avisos literales de Gemini, Mistral y Perplexity por el tope de cada página)",
   "proveedores": {
@@ -13,7 +13,7 @@
         "pdf",
         "md"
       ],
-      "avisoCaptura": "sin aviso de la investigación en el registro (la última respuesta se capturó en otra etapa)",
+      "avisoCaptura": "De ChatGPT se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
       "revisionPares": {
         "pegado": false,
         "motivo": "la página cambió el texto (6936 caracteres pegados, 6938 en el compositor); no se arrastró nada"
@@ -42,7 +42,8 @@
         "sha256": "los 9 con sha256 de 64 hex",
         "archivoPropio": true,
         "noPasaron": "6 de 15",
-        "motivo": "pasó el tope de 10 adjuntos de esa página"
+        "motivo": "pasó el tope de 10 adjuntos de esa página",
+        "sinSuPropioCodigo": true
       }
     },
     "claude": {
@@ -72,7 +73,8 @@
           "P7-3.md"
         ],
         "sha256": "los 13 con sha256 de 64 hex",
-        "archivoPropio": true
+        "archivoPropio": true,
+        "sinSuPropioCodigo": true
       }
     },
     "grok": {
@@ -102,7 +104,8 @@
           "P7-3.md"
         ],
         "sha256": "los 13 con sha256 de 64 hex",
-        "archivoPropio": true
+        "archivoPropio": true,
+        "sinSuPropioCodigo": true
       },
       "pngGuardada": true
     },
@@ -125,7 +128,8 @@
         "sha256": "los 7 con sha256 de 64 hex",
         "archivoPropio": true,
         "noPasaron": "9 de 16",
-        "motivo": "pasó el tope de 8 adjuntos de esa página"
+        "motivo": "pasó el tope de 8 adjuntos de esa página",
+        "sinSuPropioCodigo": true
       }
     },
     "perplexity": {
@@ -143,7 +147,8 @@
         "sha256": "los 0 con sha256 de 64 hex",
         "archivoPropio": true,
         "noPasaron": "13 de 13",
-        "motivo": "pasó el tope de 1 adjuntos de esa página"
+        "motivo": "pasó el tope de 1 adjuntos de esa página",
+        "sinSuPropioCodigo": true
       }
     },
     "muse": {
@@ -173,18 +178,30 @@
           "P6-3.pdf"
         ],
         "sha256": "los 13 con sha256 de 64 hex",
-        "archivoPropio": true
+        "archivoPropio": true,
+        "sinSuPropioCodigo": true
       },
       "tercerArchivoGuardado": "md"
     }
   },
   "noVerificado": [
-    "Los nombres P#-k no están en el texto de las páginas: cada página muestra miniaturas o chips; los nombres salen del hecho «pegado» y se vieron en la captura de Grok («P2-2.pdf»).",
-    "ChatGPT no recibió adjuntos: la página cambió el texto al pegar (agregó un espacio después de «(» delante de una URL), así que la app no arrastró; falla previa a este lote."
+    "La recaptura no se repitió con el binario final: los archivos guardados son de la captura con el binario inicial del lote.",
+    "Los nombres P#-k no están en el texto de las páginas (miniaturas y chips); salen del hecho «pegado» y se vieron en la captura de Grok («P2-2.pdf»).",
+    "ChatGPT no recibió adjuntos: la página reescribió «(https://» como «( https://» en el carácter 4955, dentro de las respuestas, así que la app no arrastró. En esta ronda no hay otro pegado de revisión de pares en ChatGPT para saber si la falla es anterior a este lote.",
+    "Muse figura «Parece terminado» en la lista, pero su compositor sigue con el prompt y el botón de envío activo: no se envió; la etiqueta es incorrecta."
   ],
   "perplexityCuota": {
     "medidoEn": "2026-12-12T16:02Z",
     "resultado": "con 2 archivos sintéticos en un chat nuevo: «Mejora tu plan para analizar más documentos»; la cuota del plan sigue agotada",
     "decision": "E1 = B: AC4 y AC8 de Perplexity no se cumplen"
+  },
+  "codigos": {
+    "gemini": "P1",
+    "claude": "P2",
+    "grok": "P3",
+    "mistral": "P4",
+    "chatgpt": "P5",
+    "perplexity": "P6",
+    "muse": "P7"
   }
 }

@@ -1228,3 +1228,52 @@ CI de b369cdc en verde (push y pull_request): rust (fmt, clippy, cargo test --wo
 
 Artifacts:
 - gh pr checks 34
+
+### PART-053
+
+AC1 pptx y zip: el_tipo_sale_de_los_bytes y zip_y_desconocidos_no_tienen_copia en verde; pruebaronda «archivos de las respuestas en la revisión de pares» con el ZIP de Perplexity capturado y en el aviso con «es un ZIP».
+
+Artifacts:
+- cargo test -p nucleo; C:\cc-target\pr53\release-rev-1797095753351\pruebaronda.txt
+
+### PART-053
+
+AC2 línea de formatos: la_pregunta_se_pega_con_la_linea_de_formatos_una_vez e informe_dice_que_la_app_agrego_la_linea_de_formatos en verde; pruebaronda compara el compositor con pregunta_pegada().
+
+Artifacts:
+- cargo test -p nucleo; pruebaronda 145/145
+
+### PART-053
+
+AC3 anonimización: 14 pruebas de anonimizar.rs en verde. La revisión (rust-reviewer y security-reviewer) encontró que un stream de PDF que no es zlib (XMP plano) no se revisaba, que el JPEG conservaba APP2, APP14 y lo que sigue al fin, que el iCCP del PNG no se miraba y que las entradas ZIP sin comprimir no contaban para el techo. Rojo: 5 pruebas nuevas FAILED (C:/cc-target/tmp/pr53-rojo-revision.txt); verde tras el arreglo: 18/18 del filtro y nucleo 289 passed.
+
+Artifacts:
+- C:/cc-target/tmp/pr53-rojo-revision.txt; cargo test --workspace
+
+### PART-053
+
+AC4 NO CUMPLIDO para Perplexity: adjuntos-53.json trae los once proveedores medidos con archivos sintéticos y sin enviar; Perplexity con maximo 1 por la cuota de documentos del plan («Mejora tu plan para analizar más documentos», re-medido el 2026-12-12 16:02Z con 2 sintéticos), sin formatos medidos. specs.json lleva «adjuntos» de los once.
+
+Artifacts:
+- bench/resultados/adjuntos-53.json; datos/specs.json
+
+### PART-053
+
+AC5, AC6 y AC7: puerta.rs (los_archivos_pasan_anonimos_a_la_etapa_con_su_nombre_p_k, la_pagina_recibe_hasta_su_tope_y_sin_lo_que_rechaza, el_prompt_lleva_el_parrafo_de_los_archivos_solo_si_hay, un_archivo_que_no_se_lee_no_frena_a_los_demas), informe.rs (las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor) y pruebaronda en las cuatro etapas con nombre y sha256 en el hecho pegado. En vivo, las 6 páginas pegadas excluyen su propio P# y el tope da 9 = 10 − 1 (Gemini), 7 = 8 − 1 (Mistral), 0 = 1 − 1 (Perplexity).
+
+Artifacts:
+- cargo test -p nucleo; bench/resultados/vivo-53.json
+
+### PART-053
+
+AC8 PARCIAL: con el binario final, revisión de pares pegada en 6 de 7 sin enviar; adjuntos en el registro: Gemini 9, Claude 13, Grok 13, Mistral 7, Perplexity 0 (tope 1), Muse 13; ChatGPT no se pegó (la página reescribió «(https://» como «( https://»). Png de Grok guardada; tercer archivo de Muse (md) guardado. La recaptura de Juan fue con el binario inicial del lote y no se repitió con el final. Falta Perplexity (cuota) y ChatGPT.
+
+Artifacts:
+- bench/resultados/vivo-53.json
+
+### PART-053
+
+AC9 y gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targets -D warnings limpio; cargo test --workspace (289+29+18+14+11) ok; autoprueba 68/68; pruebainterfaz 20/20, 10/10, 24/24; pruebaronda debug 145/145 y release 145/145.
+
+Artifacts:
+- C:\cc-target\pr53\debug-rev-1797095454638\pruebaronda.txt; C:\cc-target\pr53\release-rev-1797095753351\pruebaronda.txt

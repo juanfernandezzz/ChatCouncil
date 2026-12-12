@@ -47,7 +47,7 @@ fn png(b: &[u8]) -> Option<Vec<u8>> {
                     | b"fcTL"
                     | b"fdAT"
             );
-        if queda {
+        if queda && !(tipo == b"iCCP" && iccp_nombra(&trozo[8..trozo.len() - 4])) {
             out.extend_from_slice(trozo);
         }
         i += trozo.len();
@@ -58,7 +58,21 @@ fn png(b: &[u8]) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Se quedan JFIF (APP0), el perfil ICC (APP2) y Adobe (APP14); EXIF/XMP, JUMBF, los demás APPn y COM no.
+/// El nombre del perfil ICC o el perfil inflado nombran a un proveedor, o no se puede inflar entero.
+fn iccp_nombra(d: &[u8]) -> bool {
+    let Some(p) = d.iter().position(|&c| c == 0) else {
+        return true;
+    };
+    match d
+        .get(p + 2..)
+        .and_then(|z| inflar(ZlibDecoder::new(z), &mut 0))
+    {
+        Some((v, true)) => nombra(&d[..p]) || nombra(&v),
+        _ => true,
+    }
+}
+
+/// Se queda JFIF (APP0); APP1 a APP15 (EXIF, XMP, ICC, Adobe, JUMBF), COM y lo que sigue al fin de la imagen no.
 fn jpg(b: &[u8]) -> Option<Vec<u8>> {
     if !b.starts_with(&[0xFF, 0xD8]) {
         return None;
@@ -81,15 +95,21 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
                 i += 2;
             }
             0xDA => {
-                out.extend_from_slice(&b[i..]);
-                return Some(out);
+                // La cabecera del scan y sus datos, hasta el próximo marcador que no sea relleno ni RST.
+                let largo = u16::from_be_bytes([*b.get(i + 2)?, *b.get(i + 3)?]) as usize;
+                let mut j = i + 2 + largo;
+                while !(*b.get(j)? == 0xFF && !matches!(*b.get(j + 1)?, 0x00 | 0xD0..=0xD7 | 0xFF))
+                {
+                    j += 1;
+                }
+                out.extend_from_slice(&b[i..j]);
+                i = j;
             }
             _ => {
                 let largo = u16::from_be_bytes([*b.get(i + 2)?, *b.get(i + 3)?]) as usize;
                 let seg = b.get(i..i + 2 + largo.max(2))?;
                 let queda = match m {
-                    0xE0 | 0xEE => true,
-                    0xE2 => seg.get(4..).is_some_and(|d| d.starts_with(b"ICC_PROFILE")),
+                    0xE0 => true,
                     0xE1..=0xEF | 0xFE => false,
                     _ => true,
                 };
@@ -210,7 +230,10 @@ fn pdf(b: &[u8]) -> Option<Vec<u8>> {
         if ini == b.len() {
             return Some(out);
         }
-        if nombra(&inflar(ZlibDecoder::new(&b[ini..fin]), &mut total)?) {
+        let datos = &b[ini..fin];
+        let (v, entero) = inflar(ZlibDecoder::new(datos), &mut total)?;
+        // Un stream que no es zlib entero (XMP plano, imágenes, otros filtros) se revisa también crudo.
+        if nombra(&v) || (!entero && (nombra(datos) || nombra_en_hex(datos))) {
             return None;
         }
         i = fin;
@@ -271,12 +294,15 @@ fn nombra_en_hex(b: &[u8]) -> bool {
     false
 }
 
-/// Lo inflado de un trozo; un error de formato da lo leído hasta ahí. None si el archivo pasa el techo.
-fn inflar(r: impl Read, total: &mut u64) -> Option<Vec<u8>> {
+/// Lo inflado de un trozo y si se infló entero sin error de formato. None si el archivo pasa el techo.
+fn inflar(r: impl Read, total: &mut u64) -> Option<(Vec<u8>, bool)> {
     let mut v = Vec::new();
-    let _ = r.take(TECHO_INFLADO - *total + 1).read_to_end(&mut v);
+    let entero = r
+        .take(TECHO_INFLADO - *total + 1)
+        .read_to_end(&mut v)
+        .is_ok();
     *total += v.len() as u64;
-    (*total <= TECHO_INFLADO).then_some(v)
+    (*total <= TECHO_INFLADO).then_some((v, entero))
 }
 
 /// Some(true) si un nombre o el contenido de una entrada del ZIP nombra a un proveedor; None si el ZIP no
@@ -289,6 +315,7 @@ fn ooxml_nombra(b: &[u8]) -> Option<bool> {
     let le32 = |i: usize| {
         b.get(i..i + 4)
             .map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]) as usize)
+            .filter(|&v| v <= b.len()) // así las sumas de abajo no desbordan ni en 32 bits
     };
     let desde = b.len().saturating_sub(22 + 0xFFFF);
     let fin_cd = desde + b[desde..].windows(4).rposition(|w| w == b"PK\x05\x06")?;
@@ -311,8 +338,18 @@ fn ooxml_nombra(b: &[u8]) -> Option<bool> {
         let datos = local + 30 + le16(local + 26)? + le16(local + 28)?;
         let crudo = b.get(datos..datos.checked_add(comprimido)?)?;
         let nombra_aqui = match metodo {
-            0 => nombra(crudo),
-            8 => nombra(&inflar(DeflateDecoder::new(crudo), &mut total)?),
+            0 => {
+                // Las entradas sin comprimir también cuentan para el techo: pueden solaparse.
+                total += crudo.len() as u64;
+                if total > TECHO_INFLADO {
+                    return None;
+                }
+                nombra(crudo)
+            }
+            8 => match inflar(DeflateDecoder::new(crudo), &mut total)? {
+                (v, true) => nombra(&v),
+                _ => return None,
+            },
             _ => return None,
         };
         if nombra(nombre) || nombra_aqui {
@@ -407,6 +444,47 @@ mod pruebas {
         let c = copia_anonima("jpg", &b).unwrap();
         assert!(!tiene(&c, "OpenAI") && !tiene(&c, "Claude"));
         assert!(tiene(&c, "JFIF") && tiene(&c, "datos") && c.ends_with(&[0xFF, 0xD9]));
+    }
+
+    #[test]
+    fn jpg_sin_appn_ni_lo_que_sigue_al_fin() {
+        let mut b = vec![0xFF, 0xD8, 0xFF, 0xE0, 0, 7];
+        b.extend_from_slice(b"JFIF\0");
+        b.extend_from_slice(&[0xFF, 0xE2, 0, 20]);
+        b.extend_from_slice(b"ICC_PROFILE\0Google");
+        b.extend_from_slice(&[0xFF, 0xEE, 0, 7]);
+        b.extend_from_slice(b"Adobe");
+        b.extend_from_slice(&[0xFF, 0xDA, 0, 2]);
+        b.extend_from_slice(b"scan1\xFF\x00x\xFF\xD0");
+        b.extend_from_slice(&[0xFF, 0xC4, 0, 4, 1, 2]);
+        b.extend_from_slice(&[0xFF, 0xDA, 0, 2]);
+        b.extend_from_slice(b"scan2");
+        b.extend_from_slice(&[0xFF, 0xD9]);
+        b.extend_from_slice(b"\xFF\xE1\x00\x08OpenAI\xFF\xD9");
+        let c = copia_anonima("jpg", &b).unwrap();
+        assert!(!tiene(&c, "Google") && !tiene(&c, "Adobe") && !tiene(&c, "OpenAI"));
+        assert!(tiene(&c, "JFIF") && tiene(&c, "scan1") && tiene(&c, "scan2"));
+        assert!(c.windows(6).any(|w| w == [0xFF, 0xC4, 0, 4, 1, 2]));
+        assert!(c.ends_with(b"scan2\xFF\xD9"));
+    }
+
+    #[test]
+    fn png_sin_el_perfil_de_color_que_nombra() {
+        let con_perfil = |desc: &[u8]| {
+            let mut d = b"perfil\0\0".to_vec();
+            d.extend(zlib(desc));
+            let mut b = b"\x89PNG\r\n\x1a\n".to_vec();
+            b.extend(trozo_png(b"IHDR", b"0123456789abc"));
+            b.extend(trozo_png(b"iCCP", &d));
+            b.extend(trozo_png(b"IEND", b""));
+            b
+        };
+        let sucio = copia_anonima("png", &con_perfil(b"desc Google Pixel P3")).unwrap();
+        assert!(!tiene(&sucio, "iCCP") && tiene(&sucio, "IHDR"));
+        assert!(tiene(
+            &copia_anonima("png", &con_perfil(b"desc Display P3")).unwrap(),
+            "iCCP"
+        ));
     }
 
     fn trozo_riff(id: &[u8; 4], datos: &[u8]) -> Vec<u8> {
@@ -521,6 +599,12 @@ mod pruebas {
         assert!(copia_anonima("pdf", &pdf_con("/Title (x)", b"\xFF\xD8 jpeg crudo")).is_some());
     }
 
+    #[test]
+    fn pdf_con_un_stream_sin_comprimir_que_nombra_no_tiene_copia() {
+        let xmp = b"<x:xmpmeta><xmp:CreatorTool>Claude</xmp:CreatorTool></x:xmpmeta>";
+        assert_eq!(copia_anonima("pdf", &pdf_con("/Title (x)", xmp)), None);
+    }
+
     fn zip(entradas: &[(&str, &[u8], bool)]) -> Vec<u8> {
         let (mut b, mut cd) = (Vec::new(), Vec::new());
         for (nombre, datos, comprimir) in entradas {
@@ -585,6 +669,15 @@ mod pruebas {
         let n = b.len() - 22 + 10;
         b[n..n + 2].copy_from_slice(&5000u16.to_le_bytes());
         assert_eq!(copia_anonima("docx", &b), None);
+    }
+
+    #[test]
+    fn ooxml_que_pasa_el_techo_sin_comprimir_no_tiene_copia() {
+        let grande = vec![b'a'; (TECHO_INFLADO + 1) as usize];
+        assert_eq!(
+            copia_anonima("docx", &zip(&[("a.xml", &grande, false)])),
+            None
+        );
     }
 
     #[test]

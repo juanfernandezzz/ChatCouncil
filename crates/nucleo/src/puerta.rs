@@ -1567,26 +1567,31 @@ impl Puerta {
                     "svg-codigo" => Err(archivos::MOTIVO_SVG_CODIGO),
                     t if !archivos::PASAN.contains(&t) => Err(archivos::MOTIVO_FORMATO),
                     t => {
-                        // La ruta viene del registro; aun así solo se lee dentro de archivos/.
+                        // La ruta viene del registro; aun así solo se lee dentro de archivos/. Un archivo que
+                        // no se lee o no se copia lleva su motivo y no frena a los demás.
                         let ruta = h
                             .texto("ruta")
                             .and_then(Texto::como_str)
                             .unwrap_or_default();
-                        if !ruta.starts_with("archivos/")
-                            || ruta.split(['/', '\\']).any(|s| s == "..")
+                        let valida = ruta.starts_with("archivos/")
+                            && !ruta.split(['/', '\\']).any(|s| s == "..");
+                        match valida
+                            .then(|| fs::read(self.carpeta.join(ruta)).ok())
+                            .flatten()
                         {
-                            return Err(falla(format!(
-                                "ruta de archivo inválida en el registro: {ruta}"
-                            )));
-                        }
-                        match anonimizar::copia_anonima(t, &fs::read(self.carpeta.join(ruta))?) {
-                            None => Err(archivos::MOTIVO_NOMBRA),
-                            Some(b) => {
-                                fs::create_dir_all(&carpeta)?;
-                                let destino = carpeta.join(&nombre);
-                                fs::write(&destino, &b)?;
-                                Ok((destino, archivos::sha256_hex(&b)))
-                            }
+                            None => Err(archivos::MOTIVO_NO_SE_LEYO),
+                            Some(original) => match anonimizar::copia_anonima(t, &original) {
+                                None => Err(archivos::MOTIVO_NOMBRA),
+                                Some(b) => {
+                                    let destino = carpeta.join(&nombre);
+                                    match fs::create_dir_all(&carpeta)
+                                        .and_then(|()| fs::write(&destino, &b))
+                                    {
+                                        Ok(()) => Ok((destino, archivos::sha256_hex(&b))),
+                                        Err(_) => Err(archivos::MOTIVO_NO_SE_COPIO),
+                                    }
+                                }
+                            },
                         }
                     }
                 };
@@ -6542,6 +6547,44 @@ mod pruebas {
     }
 
     // PART-053 (AC3): los archivos de las respuestas pasan anónimos a una etapa; k cuenta todos, pasen o no.
+    #[test]
+    fn un_archivo_que_no_se_lee_no_frena_a_los_demas() {
+        let c = Carpeta::nueva("archivo-falta");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let t = temporales(
+            &p,
+            &[("g1.parcial", pdf_de(1536)), ("g2.parcial", pdf_de(2048))],
+        );
+        p.registrar_archivos(
+            "grok",
+            &[
+                entrega("descarga", "a.pdf", Ok(t[0].clone())),
+                entrega("descarga", "b.pdf", Ok(t[1].clone())),
+            ],
+        )
+        .unwrap();
+        let ruta = p
+            .leer_registro()
+            .unwrap()
+            .hechos
+            .iter()
+            .find(|h| h.tipo() == "archivo")
+            .and_then(|h| h.texto("ruta"))
+            .and_then(Texto::como_str)
+            .unwrap()
+            .to_string();
+        fs::remove_file(c.0.join(&ruta)).unwrap();
+        let pool = p.pool.clone();
+        let pool = strs(&pool);
+        let destino = *pool.iter().find(|x| **x != "grok").unwrap();
+        let a = p
+            .archivos_para_etapa("revision-pares", destino, &pool)
+            .unwrap();
+        assert_eq!(a.len(), 2);
+        assert_eq!(a[0].copia, Err(archivos::MOTIVO_NO_SE_LEYO));
+        assert!(a[1].copia.is_ok());
+    }
+
     #[test]
     fn los_archivos_pasan_anonimos_a_la_etapa_con_su_nombre_p_k() {
         let c = Carpeta::nueva("archivos-etapa");

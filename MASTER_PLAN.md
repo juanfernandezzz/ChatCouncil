@@ -267,5 +267,5 @@
 - [ ] Part 53: Read `plans/PART53_PLAN.ai.md`
   - Scenario: SCN-053
   - Outcome: Los archivos de cada investigador pasan anónimos a la revisión de pares, la integración, la verificación y la redacción, todos los formatos menos ZIP; la pregunta lleva la línea de formatos; tope y formatos medidos por página; párrafo literal en los cuatro prompts; pegado con sus adjuntos en el registro; comprobación en vivo con el binario final; merge, publicación y actualización de la app real.
-  - Evidence: pending
+  - Evidence: recorded
 

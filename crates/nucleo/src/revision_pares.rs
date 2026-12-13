@@ -7,42 +7,52 @@ use crate::registro::es_blanco;
 use crate::texto::Texto;
 use std::collections::HashMap;
 
-/// Términos que identifican proveedor, modelo o empresa.
-pub const TERMINOS_BLOQUEADOS: [&str; 32] = [
-    "Anthropic",
-    "Claude",
-    "Sonnet",
-    "Opus",
-    "Haiku",
-    "OpenAI",
-    "ChatGPT",
-    "GPT-5",
-    "GPT-4",
-    "GPT",
-    "Google",
-    "Gemini",
-    "DeepMind",
-    "Bard",
-    "DeepSeek",
-    "Perplexity",
-    "Sonar",
-    "Mistral",
-    "Groq",
-    "Grok",
-    "xAI",
-    "OpenRouter",
-    "GLM",
-    "Zhipu",
-    "Z.ai",
-    "Qwen3",
-    "Qwen",
-    "Alibaba",
-    "Kimi",
-    "Moonshot",
-    // PART-044 (C3): Muse entra en la ronda; «Meta» sola no, es una palabra común.
-    "Muse",
-    "Meta AI",
-];
+/// PART-055 (AC6, AC7): lo que delata a los investigadores de la ronda: sus «terminos» (los largos primero), sus ids
+/// en la query de una URL y el host de su newConversationUrl (sin «www.»). Los de un operador no cuentan mientras no
+/// investigue.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Delatores {
+    terminos: Vec<String>,
+    ids: Vec<String>,
+    dominios: Vec<String>,
+}
+
+impl Delatores {
+    pub fn de_la_ronda(specs: &str, investigadores: &[&str]) -> Self {
+        let mut terminos = Vec::new();
+        let mut dominios = Vec::new();
+        for id in investigadores {
+            terminos.extend(datos::terminos_de(specs, id));
+            dominios.extend(datos::url_de(specs, id).map(|url| {
+                let h = host_de(&u(&url));
+                String::from_utf16_lossy(&h)
+            }));
+        }
+        let terminos: Vec<&str> = terminos.iter().map(String::as_str).collect();
+        let dominios: Vec<&str> = dominios.iter().map(String::as_str).collect();
+        Self::con(&terminos, investigadores, &dominios)
+    }
+
+    /// Los términos, los largos primero.
+    pub fn terminos(&self) -> &[String] {
+        &self.terminos
+    }
+
+    pub fn con(terminos: &[&str], ids: &[&str], dominios: &[&str]) -> Self {
+        let mut terminos: Vec<String> = terminos.iter().map(|s| s.to_string()).collect();
+        // Estable, como OrderByDescending: «GPT-4» se prueba antes que «GPT».
+        terminos.sort_by_key(|x| std::cmp::Reverse(x.encode_utf16().count()));
+        let dominios = dominios
+            .iter()
+            .map(|d| d.strip_prefix("www.").unwrap_or(d).to_string())
+            .collect();
+        Self {
+            terminos,
+            ids: ids.iter().map(|s| s.to_string()).collect(),
+            dominios,
+        }
+    }
+}
 
 /// Token uniforme: no insinúa el largo ni la inicial del término tapado.
 pub const TOKEN_REDACCION: &str = "▮▮▮";
@@ -50,7 +60,8 @@ pub const TOKEN_REDACCION: &str = "▮▮▮";
 pub const INTERVALO_MARCA: usize = 1000;
 const TOLERANCIA_MARCAS: usize = 3;
 
-/// Roles.Conocidos: los ids que delatan al proveedor si aparecen en la query de una URL.
+/// Roles.Conocidos: el orden del pool, de donde salen los P#. Desde PART-055 la guarda no bloquea por esta lista sino
+/// por los Delatores de la ronda.
 pub const CONOCIDOS: [&str; 10] = [
     "chatgpt",
     "gemini",
@@ -62,22 +73,6 @@ pub const CONOCIDOS: [&str; 10] = [
     "qwen",
     "deepseek",
     "perplexity",
-];
-
-/// newConversationUrl de los diez en specs.json: la interfaz de cada proveedor.
-const DOMINIOS_PROPIOS: [&str; 11] = [
-    "chatgpt.com",
-    "chat.z.ai",
-    "claude.ai",
-    "gemini.google.com",
-    "grok.com",
-    "chat.mistral.ai",
-    "chat.qwen.ai",
-    "kimi.ai",
-    "chat.deepseek.com",
-    "perplexity.ai",
-    // PART-044 (C3): Muse investiga desde esta parte.
-    "muse.ai",
 ];
 
 fn u(s: &str) -> Vec<u16> {
@@ -189,7 +184,11 @@ pub struct Anonimizado {
 }
 
 /// anonymizeReplies: baraja, etiqueta «Modelo A».. en el orden barajado y tapa los términos.
-pub fn anonimizar_respuestas(respuestas: &[RespuestaParaOperar], semilla: u32) -> Anonimizado {
+pub fn anonimizar_respuestas(
+    respuestas: &[RespuestaParaOperar],
+    semilla: u32,
+    d: &Delatores,
+) -> Anonimizado {
     let mut a = Anonimizado {
         etiquetadas: Vec::new(),
         sello: Vec::new(),
@@ -198,7 +197,7 @@ pub fn anonimizar_respuestas(respuestas: &[RespuestaParaOperar], semilla: u32) -
     let refs: Vec<&RespuestaParaOperar> = respuestas.iter().collect();
     for (i, r) in barajar(&refs, semilla).into_iter().enumerate() {
         let label = format!("Modelo {}", (b'A' + (i % 26) as u8) as char);
-        let (texto, cuenta) = tapar(&r.texto.a_utf16());
+        let (texto, cuenta) = tapar(&r.texto.a_utf16(), d);
         a.etiquetadas
             .push((label.clone(), Texto::desde_utf16(&texto)));
         a.sello.push(EntradaSello {
@@ -216,10 +215,8 @@ pub fn anonimizar_respuestas(respuestas: &[RespuestaParaOperar], semilla: u32) -
 }
 
 /// /(?<![\p{L}\p{N}])(?:términos)(?![\p{L}\p{N}])/giu: límites por punto de código, los largos primero.
-pub(crate) fn tapar(t: &[u16]) -> (Vec<u16>, usize) {
-    let mut por_largo = TERMINOS_BLOQUEADOS;
-    // Estable, como OrderByDescending: «GPT-4» se prueba antes que «GPT».
-    por_largo.sort_by_key(|x| std::cmp::Reverse(x.len()));
+pub(crate) fn tapar(t: &[u16], d: &Delatores) -> (Vec<u16>, usize) {
+    let por_largo: Vec<Vec<u16>> = d.terminos.iter().map(|x| u(x)).collect();
     let token = u(TOKEN_REDACCION);
     let (mut s, mut cuenta, mut i) = (Vec::with_capacity(t.len()), 0, 0);
     while i < t.len() {
@@ -243,13 +240,13 @@ pub(crate) fn tapar(t: &[u16]) -> (Vec<u16>, usize) {
     (s, cuenta)
 }
 
-fn coincide_en(t: &[u16], i: usize, termino: &str) -> bool {
+fn coincide_en(t: &[u16], i: usize, termino: &[u16]) -> bool {
     let fin = i + termino.len();
     fin <= t.len()
         && termino
-            .bytes()
+            .iter()
             .zip(&t[i..fin])
-            .all(|(a, &b)| plegar(b) == a.to_ascii_lowercase() as u16)
+            .all(|(&a, &b)| plegar(b) == plegar(a))
         && (fin == t.len() || !es_letra_o_numero(t, fin))
 }
 
@@ -382,14 +379,14 @@ fn es_model(nombre: &[u16]) -> bool {
 
 /// Las URL http(s) del texto que delatan al proveedor: por host de interfaz, o por el id de un
 /// proveedor en la query. Reproduce /https?:\/\/\S+/gi.
-pub fn fugas_de_proveedor_en_urls(texto: &Texto) -> Vec<Texto> {
-    fugas(&texto.a_utf16())
+pub fn fugas_de_proveedor_en_urls(texto: &Texto, d: &Delatores) -> Vec<Texto> {
+    fugas(&texto.a_utf16(), d)
         .iter()
         .map(|f| Texto::desde_utf16(f))
         .collect()
 }
 
-fn fugas(t: &[u16]) -> Vec<Vec<u16>> {
+fn fugas(t: &[u16], d: &Delatores) -> Vec<Vec<u16>> {
     let mut fugas = Vec::new();
     let mut i = 0;
     while i < t.len() {
@@ -408,12 +405,16 @@ fn fugas(t: &[u16]) -> Vec<Vec<u16>> {
         }
         let url = &t[i..fin];
         let query = query_de(url);
-        if es_interfaz_propia(url)
+        // «muse» está dentro de palabras comunes: tiene su propia regla.
+        if es_interfaz_propia(url, d)
             || (!query.is_empty()
-                && CONOCIDOS
-                    .iter()
-                    .any(|id| buscar(&query, &u(id), 0).is_some()))
-            || nombra_a_muse(&query)
+                && d.ids.iter().any(|id| {
+                    if id == "muse" {
+                        nombra_a_muse(&query)
+                    } else {
+                        buscar(&query, &u(id), 0).is_some()
+                    }
+                }))
         {
             fugas.push(url.to_vec());
         }
@@ -456,9 +457,10 @@ fn host_de(url: &[u16]) -> Vec<u16> {
 }
 
 // La interfaz es el host de la app o su www.: un subdominio de docs (learn., platform.) es una fuente más.
-fn es_interfaz_propia(url: &[u16]) -> bool {
+fn es_interfaz_propia(url: &[u16], d: &Delatores) -> bool {
     let host = host_de(url);
-    if !DOMINIOS_PROPIOS
+    if !d
+        .dominios
         .iter()
         .any(|d| host == u(d) || host == u(&format!("www.{d}")))
     {
@@ -549,11 +551,15 @@ fn unir_fugas(f: &[Vec<u16>]) -> String {
 
 /// El texto más sus fuentes con la query limpia. Error si el cuerpo armado todavía delata al
 /// proveedor: nunca devuelve un cuerpo que no pasó su propia verificación.
-pub fn armar_cuerpo_con_fuentes(texto: &Texto, urls: &[Texto]) -> Result<Texto, String> {
-    cuerpo_con_fuentes(&texto.a_utf16(), urls).map(|c| Texto::desde_utf16(&c))
+pub fn armar_cuerpo_con_fuentes(
+    texto: &Texto,
+    urls: &[Texto],
+    d: &Delatores,
+) -> Result<Texto, String> {
+    cuerpo_con_fuentes(&texto.a_utf16(), urls, d).map(|c| Texto::desde_utf16(&c))
 }
 
-fn cuerpo_con_fuentes(texto: &[u16], urls: &[Texto]) -> Result<Vec<u16>, String> {
+fn cuerpo_con_fuentes(texto: &[u16], urls: &[Texto], d: &Delatores) -> Result<Vec<u16>, String> {
     let mut cuerpo = texto.to_vec();
     if !urls.is_empty() {
         cuerpo.extend(u("\n\nFuentes citadas:"));
@@ -562,7 +568,7 @@ fn cuerpo_con_fuentes(texto: &[u16], urls: &[Texto]) -> Result<Vec<u16>, String>
             cuerpo.extend(limpiar_query(&url.a_utf16()));
         }
     }
-    let f = fugas(&cuerpo);
+    let f = fugas(&cuerpo, d);
     if !f.is_empty() {
         return Err(format!(
             "cuerpo anonimizado filtra identidad de proveedor por URL ({}): {}",
@@ -728,9 +734,10 @@ pub fn armar_cuerpos_por_investigador(
     respuestas: &[RespuestaParaOperar],
     pool_orden: &[&str],
     semilla: u32,
+    d: &Delatores,
     generar_token: &mut dyn FnMut() -> String,
 ) -> Result<CuerposPorInvestigador, String> {
-    let mut a = anonimizar_respuestas(respuestas, semilla);
+    let mut a = anonimizar_respuestas(respuestas, semilla, d);
     let urls_por: HashMap<&str, &[Texto]> = respuestas
         .iter()
         .map(|r| (r.proveedor_id.as_str(), r.urls_citadas.as_slice()))
@@ -743,7 +750,7 @@ pub fn armar_cuerpos_por_investigador(
             .get(s.panel_source_id.as_str())
             .copied()
             .unwrap_or(&[]);
-        let c = cuerpo_con_fuentes(&texto.a_utf16(), urls)?;
+        let c = cuerpo_con_fuentes(&texto.a_utf16(), urls, d)?;
         largo_por.insert(&s.panel_source_id, c.len());
         limpios.push(c);
     }
@@ -776,7 +783,7 @@ pub fn armar_cuerpos_por_investigador(
             marcas.len(),
             suma_total - largo_por.get(investigador).copied().unwrap_or(0),
         )?;
-        let f = fugas(&cuerpo);
+        let f = fugas(&cuerpo, d);
         if !f.is_empty() {
             return Err(format!(
                 "cuerpo del investigador {investigador} filtra identidad de proveedor por URL: {}",
@@ -1051,11 +1058,12 @@ pub fn verificar_igualdad(esperado: &Texto, leido: &Texto) -> Option<String> {
 pub type VerificacionesAnonimas = (Vec<(String, Texto)>, Vec<(String, String)>);
 
 /// Anonimizacion.AnonimizarVerificaciones (D62, RED-002): las verificaciones para el redactor con
-/// los términos tapados y barajadas con una semilla derivada de la ronda, A y B. El sello es
+/// los términos tapados y barajadas con una semilla derivada de la ronda: A, B y, con un tercero, C. El sello es
 /// (etiqueta, verificadorId).
 pub fn anonimizar_verificaciones(
     salidas: &[(String, Texto)],
     semilla_ronda: &Texto,
+    d: &Delatores,
 ) -> VerificacionesAnonimas {
     let respuestas: Vec<RespuestaParaOperar> = salidas
         .iter()
@@ -1069,7 +1077,7 @@ pub fn anonimizar_verificaciones(
         .collect();
     let mut semilla = semilla_ronda.clone();
     semilla.empujar_str("|verificaciones");
-    let a = anonimizar_respuestas(&respuestas, hash_semilla(&semilla));
+    let a = anonimizar_respuestas(&respuestas, hash_semilla(&semilla), d);
     let etiqueta = |label: &str| label["Modelo ".len()..].to_string();
     (
         a.etiquetadas
@@ -1454,14 +1462,66 @@ mod pruebas {
         assert!(celdas.iter().flatten().all(|&c| (24..=76).contains(&c)));
     }
 
+    /// Las listas de la Unity como dato de la prueba (tests/vectores no cambia): sus 30 términos, sus diez ids y
+    /// los hosts de sus newConversationUrl.
+    fn unity() -> Delatores {
+        let terminos = strs(&vector("TerminosBloqueados"));
+        let ids = strs(&vector("Conocidos"));
+        let terminos: Vec<&str> = terminos.iter().map(String::as_str).collect();
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        Delatores::con(&terminos, &ids, &DOMINIOS_UNITY)
+    }
+
+    const DOMINIOS_UNITY: [&str; 10] = [
+        "chatgpt.com",
+        "chat.z.ai",
+        "claude.ai",
+        "gemini.google.com",
+        "grok.com",
+        "chat.mistral.ai",
+        "chat.qwen.ai",
+        "kimi.ai",
+        "chat.deepseek.com",
+        "www.perplexity.ai",
+    ];
+
+    /// Todos los de specs.json investigando a la vez.
+    fn todos() -> Delatores {
+        let ids = datos::ids_de_la_ronda(datos::SPECS_JSON);
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        Delatores::de_la_ronda(datos::SPECS_JSON, &ids)
+    }
+
+    /// PART-055 (AC6): los términos de las specs son los de la Unity sin Groq ni OpenRouter (no son del consejo), más
+    /// los de Muse y MiniMax; el token y el orden del pool siguen siendo los de la Unity.
     #[test]
     fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
-        // PART-044 (C3): los 30 de la Unity y, al final, los dos de Muse.
-        let mut terminos = strs(&vector("TerminosBloqueados"));
-        terminos.extend(["Muse".into(), "Meta AI".into()]);
-        assert_eq!(terminos, TERMINOS_BLOQUEADOS);
+        let mut unity = strs(&vector("TerminosBloqueados"));
+        unity.retain(|t| t != "Groq" && t != "OpenRouter");
+        unity.extend(["Muse".into(), "Meta AI".into(), "MiniMax".into()]);
+        let mut de_specs = todos().terminos().to_vec();
+        unity.sort();
+        de_specs.sort();
+        assert_eq!(de_specs, unity);
         assert_eq!(str_de(&vector("TokenRedaccion")), TOKEN_REDACCION);
         assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
+    }
+
+    /// PART-055 (AC6, AC7): solo los investigadores de la ronda delatan. Kimi, que opera, no se tapa ni bloquea su
+    /// URL; Claude, que investiga, sí.
+    #[test]
+    fn revision_pares_tapa_y_bloquea_solo_lo_de_los_investigadores_de_la_ronda() {
+        let d = Delatores::de_la_ronda(datos::SPECS_JSON, &["chatgpt", "claude"]);
+        let (s, n) = tapar(&u("Claude cita a Kimi y a Moonshot"), &d);
+        assert_eq!(
+            (mostrar(&s), n),
+            ("▮▮▮ cita a Kimi y a Moonshot".to_string(), 1)
+        );
+        let f = |s: &str| fugas(&u(s), &d).len();
+        assert_eq!(f("https://claude.ai/chat/1 https://x.org/a?ref=chatgpt"), 2);
+        assert_eq!(f("https://kimi.ai/chat/1 https://x.org/a?ref=kimi"), 0);
+        assert!(armar_cuerpo_con_fuentes(&t("r"), &[t("https://www.kimi.ai/chat/1")], &d).is_ok());
+        assert!(armar_cuerpo_con_fuentes(&t("r"), &[t("https://claude.ai/new")], &d).is_err());
     }
 
     #[test]
@@ -1473,6 +1533,7 @@ mod pruebas {
             let a = anonimizar_respuestas(
                 &respuestas_de(&json_de(campo(caso, "entrada")), false),
                 semilla,
+                &unity(),
             );
             let obtenido = obj(vec![
                 (
@@ -1501,7 +1562,7 @@ mod pruebas {
 
     #[test]
     fn revision_pares_las_urls_de_muse_delatan_como_las_de_los_demas() {
-        let f = |s: &str| fugas(&u(s)).len();
+        let f = |s: &str| fugas(&u(s), &todos()).len();
         assert_eq!(f("https://muse.ai/thread/abc https://www.muse.ai/"), 2);
         assert_eq!(
             f("https://x.org/a?utm_source=muse https://x.org/a?r=muse.ai&b=1"),
@@ -1518,7 +1579,10 @@ mod pruebas {
 
     #[test]
     fn revision_pares_muse_y_meta_ai_se_tapan_como_palabra_entera() {
-        let (s, cuenta) = tapar(&u("Muse y META AI; el Museo, museum, la meta y Meta AIs"));
+        let (s, cuenta) = tapar(
+            &u("Muse y META AI; el Museo, museum, la meta y Meta AIs"),
+            &todos(),
+        );
         assert_eq!(
             (mostrar(&s), cuenta),
             (
@@ -1531,7 +1595,7 @@ mod pruebas {
     #[test]
     fn revision_pares_los_terminos_se_tapan_por_punto_de_codigo() {
         let tapado = |s: &str| {
-            let (x, n) = tapar(&u(s));
+            let (x, n) = tapar(&u(s), &todos());
             (mostrar(&x), n)
         };
         assert_eq!(tapado("Claude dice"), ("▮▮▮ dice".into(), 1));
@@ -1575,7 +1639,7 @@ mod pruebas {
         for caso in lista(&v) {
             let texto = texto_de(campo(caso, "texto"));
             assert_eq!(
-                fugas_de_proveedor_en_urls(texto),
+                fugas_de_proveedor_en_urls(texto, &unity()),
                 textos(campo(caso, "fugas")),
                 "{texto:?}"
             );
@@ -1587,9 +1651,12 @@ mod pruebas {
         // PART-038, E3: el hallazgo con estado trae la dirección pública de la fuente que el investigador abrió.
         let fuente =
             t("CONVERGENCIA|HECHOS|P1,P3|VERIFICADO|misma fecha (https://example.org/comunicado)");
-        assert_eq!(fugas_de_proveedor_en_urls(&fuente), Vec::<Texto>::new());
+        assert_eq!(
+            fugas_de_proveedor_en_urls(&fuente, &todos()),
+            Vec::<Texto>::new()
+        );
         let chat = t("CONVERGENCIA|HECHOS|P1|VERIFICADO|lo dice https://chatgpt.com/c/abc123");
-        assert_eq!(fugas_de_proveedor_en_urls(&chat).len(), 1);
+        assert_eq!(fugas_de_proveedor_en_urls(&chat, &todos()).len(), 1);
     }
 
     #[test]
@@ -1606,7 +1673,7 @@ mod pruebas {
         ] {
             let texto = t(&format!("ver {url} y sigue"));
             assert_eq!(
-                fugas_de_proveedor_en_urls(&texto),
+                fugas_de_proveedor_en_urls(&texto, &todos()),
                 Vec::<Texto>::new(),
                 "{url}"
             );
@@ -1614,7 +1681,7 @@ mod pruebas {
         // /blogs-de-otro no es /blog: sigue siendo la interfaz.
         let url = "https://www.kimi.ai/blogs-de-otro";
         assert_eq!(
-            fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue"))),
+            fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue")), &todos()),
             vec![t(url)]
         );
     }
@@ -1637,7 +1704,7 @@ mod pruebas {
             "https://www.kimi.ai/help",
         ] {
             assert_eq!(
-                fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue"))),
+                fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue")), &todos()),
                 Vec::<Texto>::new(),
                 "{url}"
             );
@@ -1658,7 +1725,7 @@ mod pruebas {
             "https://www.kimi.ai/docs/%2E%2e/c/abc",
         ] {
             assert_eq!(
-                fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue"))),
+                fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue")), &todos()),
                 vec![t(url)],
                 "{url}"
             );
@@ -1682,7 +1749,11 @@ mod pruebas {
             "https://chat.deepseek.com/a/chat/s/1",
         ] {
             let texto = t(&format!("ver {url} y sigue"));
-            assert_eq!(fugas_de_proveedor_en_urls(&texto), vec![t(url)], "{url}");
+            assert_eq!(
+                fugas_de_proveedor_en_urls(&texto, &todos()),
+                vec![t(url)],
+                "{url}"
+            );
         }
     }
 
@@ -1691,11 +1762,13 @@ mod pruebas {
         let limpio = armar_cuerpo_con_fuentes(
             &t("texto de respuesta sin nada raro"),
             &[t("https://arxiv.org/abs/2212.10001")],
+            &todos(),
         );
         assert!(limpio.is_ok());
         let delator = armar_cuerpo_con_fuentes(
             &t("texto de respuesta"),
             &[t("https://chatgpt.com/share/abc123")],
+            &todos(),
         );
         assert!(delator.is_err());
     }
@@ -1704,8 +1777,11 @@ mod pruebas {
     /// con el mismo aviso que la Unity.
     #[test]
     fn revision_pares_caso_de_falla_claude_ai_new_bloquea_con_el_aviso_de_la_unity() {
-        let r =
-            armar_cuerpo_con_fuentes(&t("Respuesta con fuente."), &[t("https://claude.ai/new")]);
+        let r = armar_cuerpo_con_fuentes(
+            &t("Respuesta con fuente."),
+            &[t("https://claude.ai/new")],
+            &todos(),
+        );
         println!("resultado: {r:?}");
         assert_eq!(
             r,
@@ -1721,6 +1797,7 @@ mod pruebas {
             let r = armar_cuerpo_con_fuentes(
                 texto_de(campo(caso, "texto")),
                 &textos(campo(caso, "urls")),
+                &unity(),
             );
             match campo(caso, "error") {
                 Valor::Nulo => assert_eq!(&r.unwrap(), texto_de(campo(caso, "cuerpo"))),
@@ -1843,7 +1920,8 @@ mod pruebas {
                 urls_citadas: vec![],
             })
             .collect();
-        let a = armar_cuerpos_por_investigador(&respuestas, &pool, 7, &mut || "t".into()).unwrap();
+        let a = armar_cuerpos_por_investigador(&respuestas, &pool, 7, &todos(), &mut || "t".into())
+            .unwrap();
         assert_eq!(a.cuerpos.len(), pool.len());
         for k in &a.cuerpos {
             let mut incluidos = k.proveedores_incluidos.clone();
@@ -1867,11 +1945,16 @@ mod pruebas {
         for caso in lista(&v) {
             let respuestas = respuestas_de(&json_de(campo(caso, "entrada")), true);
             let mut n = 0;
-            let r =
-                armar_cuerpos_por_investigador(&respuestas, &pool, SEMILLA_CUERPOS, &mut || {
+            let r = armar_cuerpos_por_investigador(
+                &respuestas,
+                &pool,
+                SEMILLA_CUERPOS,
+                &unity(),
+                &mut || {
                     n += 1;
                     format!("tok{n}")
-                });
+                },
+            );
             if let e @ Valor::Texto(_) = campo(caso, "error") {
                 assert_eq!(r.unwrap_err(), str_de(e));
                 continue;
@@ -2092,7 +2175,7 @@ mod pruebas {
                 })
                 .collect();
             let semilla = texto_de(campo(caso, "semilla"));
-            let (verificaciones, sello) = anonimizar_verificaciones(&entrada, semilla);
+            let (verificaciones, sello) = anonimizar_verificaciones(&entrada, semilla, &unity());
             let obtenido = obj(vec![
                 ("verificaciones", etiquetadas(&verificaciones)),
                 (
@@ -2117,5 +2200,27 @@ mod pruebas {
         let i = evaluar_integridad(&Texto::from("abc"), &["".to_string()]);
         assert_eq!(i.estado, "completo");
         assert_eq!(i.presentes, 1);
+    }
+
+    /// PART-056 (AC1): con tres verificadores las letras son A, B y C, cada una con su verificador.
+    #[test]
+    fn tres_verificaciones_llevan_a_b_y_c() {
+        let salidas: Vec<(String, Texto)> = ["glm", "qwen", "perplexity"]
+            .iter()
+            .map(|id| {
+                (
+                    id.to_string(),
+                    Texto::from(format!("CONFIRMA|OFICIAL|H1|https://e.org/{id}|\"x\"").as_str()),
+                )
+            })
+            .collect();
+        let (verificaciones, sello) =
+            anonimizar_verificaciones(&salidas, &Texto::from("ronda-1"), &todos());
+        let mut letras: Vec<String> = verificaciones.iter().map(|(l, _)| l.clone()).collect();
+        letras.sort();
+        assert_eq!(letras, ["A", "B", "C"]);
+        let mut ids: Vec<String> = sello.iter().map(|(_, id)| id.to_string()).collect();
+        ids.sort();
+        assert_eq!(ids, ["glm", "perplexity", "qwen"]);
     }
 }

@@ -2,6 +2,8 @@
   "_nota": "Selectores DERIVADOS del DOM real de cada proveedor y validados en el navegador de Juan (v2, secciones 0.19 y 0.35). Es conocimiento del DOM ajeno, no del armazon que los usaba: sobrevive intacto a la reconstruccion. SOLO datos declarativos, nunca codigo.",
   "specs": {
     "chatgpt": {
+      "clase": "investigador",
+      "terminos": ["OpenAI", "ChatGPT", "GPT-5", "GPT-4", "GPT"],
       "adjuntos": {
         "maximo": 20,
         "rechaza": []
@@ -69,6 +71,8 @@
       "_notaEnvio": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): con el texto de prueba escrito, button[data-testid=\"send-button\"] dio 0 coincidencias; el boton de enviar es un button[type=submit] con aria-label \"Enviar\" y sin data-testid. form button[type=\"submit\"] aparece una vez, activo, y el clic lo envio. Se evita el aria-label porque depende del idioma."
     },
     "glm": {
+      "clase": "operador",
+      "terminos": ["GLM", "Zhipu", "Z.ai"],
       "adjuntos": {
         "maximo": 10,
         "rechaza": []
@@ -111,6 +115,8 @@
       "_notaIdioma": "derivado con la cuenta de Juan en INGLES: completion usa [aria-label=\"Stop\"] y modelLabel usa button[aria-label=\"Select a model\"]. Ambos son localizados. Si esa cuenta pasa a espanol, los dos dejan de matchear: el sintoma seria 'generating' siempre falso y el gate de modelo abortando por etiqueta ilegible, ninguno de los dos parecido a la causa. Latente desde la Fase 0; lo detecto guard:specs en su primera corrida."
     },
     "claude": {
+      "clase": "investigador",
+      "terminos": ["Anthropic", "Claude", "Sonnet", "Opus", "Haiku"],
       "adjuntos": {
         "maximo": 20,
         "rechaza": []
@@ -175,6 +181,8 @@
       "_notaFin": "claude, interfaz nueva medida el 2026-10-25: el mensaje del asistente es [data-testid=assistant-message] y lleva data-is-streaming (true mientras escribe, false al terminar). Antes el selector div.font-claude-response ya no encontraba nada: la respuesta nunca terminaba ni se capturaba. Se conserva como alternativa."
     },
     "gemini": {
+      "clase": "investigador",
+      "terminos": ["Google", "Gemini", "DeepMind", "Bard"],
       "adjuntos": {
         "maximo": 10,
         "rechaza": []
@@ -237,6 +245,8 @@
       "_notaUsuario": "Derivado por sondeo (contenedoresDeTextoLargo) el 2026-08-26, confirmado en dos corridas distintas: div.query-text contiene el ultimo mensaje del usuario, con el prefijo de accesibilidad \"Tu dijiste\" incluido en el texto -no se filtra porque esta funcion solo se usa para COMPARAR prompts entre proveedores, no para mostrar el texto; el prefijo no cambia si dos prompts son iguales o no. CORREGIDO 2026-09-06: pick paso de \"last\" a \"first\". Medido con una conversacion real de Deep Research: \"last\" traia \"Empezar la investigacion\" -el clic de confirmacion del plan, que gemini registra como un turno de usuario mas-, no la pregunta original. \"first\" es lo que hay que comparar entre proveedores para saber si recibieron la MISMA pregunta."
     },
     "grok": {
+      "clase": "investigador",
+      "terminos": ["Grok", "xAI"],
       "adjuntos": {
         "maximo": 30,
         "rechaza": []
@@ -296,6 +306,8 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-testid=user-message] antepone la etiqueta \"Tú\" a su textContent; el span con id (React) interior trae solo el texto."
     },
     "mistral": {
+      "clase": "investigador",
+      "terminos": ["Mistral"],
       "adjuntos": {
         "maximo": 8,
         "rechaza": []
@@ -348,6 +360,8 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-author-role=user] agrega la hora (\"16:41\") al textContent; el [dir=auto] interior trae solo el texto."
     },
     "qwen": {
+      "clase": "operador",
+      "terminos": ["Qwen3", "Qwen", "Alibaba"],
       "adjuntos": {
         "maximo": 5,
         "rechaza": []
@@ -392,6 +406,8 @@
       "_notaFin": "qwen: sin indicador de generacion conocido en su DOM. El fin se INFIERE por quiescencia, mismo piso provisional que el resto."
     },
     "kimi": {
+      "clase": "operador",
+      "terminos": ["Kimi", "Moonshot"],
       "adjuntos": {
         "maximo": 10,
         "rechaza": ["webp"]
@@ -446,6 +462,8 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El span.user-content__text trae solo el texto enviado."
     },
     "deepseek": {
+      "clase": "operador",
+      "terminos": ["DeepSeek"],
       "adjuntos": {
         "maximo": 20,
         "rechaza": []
@@ -485,10 +503,14 @@
       "_notaEnvio": "submit es un div[role=\"button\"] (clase ds-button--primary), NO un <button>: el metodo de clic nativo sobre un HTMLElement funciona igual, y a diferencia de kimi el compositor es un TEXTAREA (kind:\"textarea\"), no un contenteditable rico -la misma categoria que qwen, donde el clic con escritura por DOM ya funciona-. No se le puso envioConfiable:true por eso: el corte medido entre kimi y el resto es el TIPO de compositor (contenteditable vs. textarea), no el proveedor (ver BLUEPRINT, regla de compositor). Sin confirmar todavia con un envio real en esta cuenta -promovido a INVESTIGADORES el 2026-08-23 sin haber gastado un envio de verificacion; se confirma en la primera ronda real."
     },
     "perplexity": {
+      "clase": "operador",
+      "terminos": ["Perplexity", "Sonar"],
       "adjuntos": {
-        "maximo": 1,
-        "rechaza": []
+        "maximo": 0,
+        "rechaza": [],
+        "motivo": "su plan solo deja subir unos pocos archivos por semana"
       },
+      "_notaAdjuntosPART056": "2026-12-13, PART-056 (D82.3): con el plan gratis su cupo semanal de archivos no tiene numero publicado y se agoto en las pruebas; maximo 0: no se le adjunta nada y el aviso muestra el motivo.",
       "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: plan gratis, dos cuentas: un pdf solo subio bien; los arrastres de 12 y 30 dieron \"Error al subir\" en todos y despues, con 2 y 3 archivos, aparecio \"Mejora tu plan para analizar mas documentos\": el 1 es la cuota de documentos del plan, no un tope por mensaje medido; rechaza vacio = formatos no medidos (se aceptan todos)",
       "binarios": {
         "turno": "[data-workflow-items]",
@@ -556,6 +578,8 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-bubble=right] trae solo el texto enviado."
     },
     "muse": {
+      "clase": "investigador",
+      "terminos": ["Muse", "Meta AI"],
       "adjuntos": {
         "maximo": 30,
         "rechaza": []
@@ -616,6 +640,32 @@
         "submitConfirmMs": 30000,
         "emptyResponseMs": 90000,
         "composerMs": 45000
+      }
+    },
+    "minimax": {
+      "clase": "investigador",
+      "terminos": ["MiniMax"],
+      "_notaProvisional": "PART-055: entrada provisional; los selectores se miden en el perfil de prueba (paso 3e) y reemplazan estos.",
+      "newConversationUrl": "https://agent.minimax.io/",
+      "escritura": "lineaParrafo",
+      "composer": {
+        "selector": "textarea, div[contenteditable=\"true\"]",
+        "kind": "contenteditable"
+      },
+      "submit": {
+        "kind": "key",
+        "key": "Enter"
+      },
+      "responseRoot": {
+        "selector": "main"
+      },
+      "assistantMessage": {
+        "selector": "main",
+        "pick": "last"
+      },
+      "completion": {
+        "kind": "quiescence",
+        "quiescenceMs": 4000
       }
     }
   }

@@ -21,8 +21,9 @@ use crate::autoprueba::Anotador;
 use crate::interfaz::Interfaz;
 
 // En un orden distinto al de la lista: el elegido es el que se guarda y el de la ronda.
+// PART-055 (AC5): solo los de clase investigador.
 const INVESTIGADORES_ESPERADOS: [&str; 6] =
-    ["gemini", "chatgpt", "glm", "qwen", "deepseek", "perplexity"];
+    ["gemini", "chatgpt", "claude", "grok", "mistral", "muse"];
 
 async fn esperar(ms: u64) {
     let _ = paneles::dormir(Duration::from_millis(ms)).await;
@@ -63,8 +64,9 @@ fn seleccion(i: &Interfaz) -> std::path::PathBuf {
     i.datos.join(ronda::ARCHIVO_SELECCION)
 }
 
+/// El lugar de {id} en las listas de los roles (PART-055: solo los de clase operador).
 fn indice(i: &Interfaz, id: &str) -> i32 {
-    i.conocidos
+    i.ids_op
         .iter()
         .position(|c| c == id)
         .map_or(-1, |p| p as i32)
@@ -75,6 +77,8 @@ fn poner(i: &Interfaz, investigadores: &[&str], ri: &str, v1: &str, v2: &str, rr
     i.ui.set_idx_integrador(indice(i, ri));
     i.ui.set_idx_verificador1(indice(i, v1));
     i.ui.set_idx_verificador2(indice(i, v2));
+    // PART-056: estas combinaciones van con dos verificadores («Ninguno» de verificador 3).
+    i.ui.set_idx_verificador3(0);
     i.ui.set_idx_redactor(indice(i, rr));
 }
 
@@ -109,19 +113,19 @@ fn comprobar_ronda(a: &mut Anotador, i: &Interfaz, nombre: &str, investigadores:
     let esperadas: Vec<&str> = investigadores
         .iter()
         .copied()
-        .chain(["claude", "grok", "kimi"])
+        .chain(["kimi", "qwen", "deepseek"])
         .collect();
     let filas: Vec<String> = i.filas.iter().map(|f| f.id.to_string()).collect();
     let integrador = i
         .filas
         .iter()
-        .find(|f| f.id == "claude")
+        .find(|f| f.id == "kimi")
         .map(|f| f.estado.to_string())
         .unwrap_or_default();
     a.anotar(
         filas == esperadas && integrador == "Integra y redacta",
         nombre,
-        &format!("filas [{}], Claude: \"{integrador}\"", filas.join(",")),
+        &format!("filas [{}], Kimi: \"{integrador}\"", filas.join(",")),
     );
 }
 
@@ -146,10 +150,28 @@ async fn comprobar_los_elegir(a: &mut Anotador, i: &Rc<Interfaz>) {
     let defecto = i.investigadores_elegidos();
     a.anotar(
         opciones.len() == i.ids_inv.len() + 1
-            && opciones.starts_with(&["Ninguno".into(), "ChatGPT".into(), "GLM".into()])
+            && opciones.starts_with(&["Ninguno".into(), "ChatGPT".into(), "Claude".into()])
             && defecto == ronda::INVESTIGADORES_POR_DEFECTO,
         "los siete Elegir: «Ninguno», el orden de las specs y el defecto",
         &format!("[{}]; elegidos [{}]", opciones.join(","), defecto.join(",")),
+    );
+    // PART-056 (AC2): el verificador 3 ofrece «Ninguno» y los operadores, y por defecto es Perplexity.
+    let v3: Vec<String> = ui
+        .get_nombres_verificador3()
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let elegido = usize::try_from(ui.get_idx_verificador3())
+        .ok()
+        .and_then(|n| v3.get(n).cloned())
+        .unwrap_or_default();
+    a.anotar(
+        v3.first().map(String::as_str) == Some("Ninguno")
+            && v3.len() == i.ids_op.len() + 1
+            && elegido == "Perplexity"
+            && ui.get_etiquetas_rol().row_count() == 5,
+        "el verificador 3: «Ninguno», los operadores y Perplexity por defecto",
+        &format!("[{}]; elegido «{elegido}»", v3.join(",")),
     );
     let plazas = || -> Vec<i32> { i.plazas.iter().map(|p| p.indice).collect() };
     let (antes, integrador) = (plazas(), ui.get_idx_integrador());
@@ -159,15 +181,17 @@ async fn comprobar_los_elegir(a: &mut Anotador, i: &Rc<Interfaz>) {
     for _ in 0..6 {
         tecla(ui, Key::Tab).await;
     }
-    tecla(ui, Key::DownArrow).await;
+    // PART-055: el investigador 7 por defecto (MiniMax) es la última opción: ahí la flecha es hacia arriba.
+    tecla(ui, Key::UpArrow).await;
     tecla(ui, Key::Tab).await;
     tecla(ui, Key::DownArrow).await;
     let despues = plazas();
     let mut esperado = antes.clone();
-    for n in [0, 6] {
-        if let Some(x) = esperado.get_mut(n) {
-            *x += 1;
-        }
+    if let Some(x) = esperado.get_mut(0) {
+        *x += 1;
+    }
+    if let Some(x) = esperado.get_mut(6) {
+        *x -= 1;
     }
     a.anotar(
         despues == esperado && ui.get_idx_integrador() == integrador + 1,
@@ -175,6 +199,54 @@ async fn comprobar_los_elegir(a: &mut Anotador, i: &Rc<Interfaz>) {
         &format!(
             "antes {antes:?} / {integrador}; después {despues:?} / {}",
             ui.get_idx_integrador()
+        ),
+    );
+
+    // PART-055 (AC5), con teclado real: la flecha recorre en el investigador 1 solo los de clase investigador, y en
+    // el integrador solo los de clase operador.
+    let de_clase = |clase: &str| -> Vec<String> {
+        let mut v: Vec<String> = nucleo::datos::ids_de_clase(&i.specs, clase)
+            .iter()
+            .map(|id| nucleo::dominio::nombre_proveedor(id))
+            .collect();
+        v.sort();
+        v
+    };
+    let (mut por_inv, mut por_op) = (Vec::new(), Vec::new());
+    ui.invoke_enfocar(SharedString::from("formulario"));
+    esperar(50).await;
+    for _ in 0..opciones.len() {
+        tecla(ui, Key::UpArrow).await;
+    }
+    for _ in 0..opciones.len() {
+        tecla(ui, Key::DownArrow).await;
+        por_inv.push(opcion(ui.get_nombres_investigador(), plazas()[0]));
+    }
+    for _ in 0..7 {
+        tecla(ui, Key::Tab).await;
+    }
+    for _ in 0..ui.get_nombres().row_count() {
+        tecla(ui, Key::UpArrow).await;
+    }
+    por_op.push(opcion(ui.get_nombres(), ui.get_idx_integrador()));
+    for _ in 0..ui.get_nombres().row_count() {
+        tecla(ui, Key::DownArrow).await;
+        por_op.push(opcion(ui.get_nombres(), ui.get_idx_integrador()));
+    }
+    let limpio = |mut v: Vec<String>| {
+        v.retain(|n| n != "Ninguno" && !n.is_empty());
+        v.sort();
+        v.dedup();
+        v
+    };
+    let (por_inv, por_op) = (limpio(por_inv), limpio(por_op));
+    a.anotar(
+        por_inv == de_clase("investigador") && por_op == de_clase("operador"),
+        "con el teclado, cada Elegir recorre solo los de su clase",
+        &format!(
+            "investigador 1 [{}]; integrador [{}]",
+            por_inv.join(","),
+            por_op.join(",")
         ),
     );
 }
@@ -241,7 +313,8 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
 
     type Combinacion<'a> = (&'a [&'a str], &'a str, &'a str, &'a str, &'a str, String);
     let dos = ["chatgpt", "gemini"];
-    let invalidas: [Combinacion; 7] = [
+    // PART-055: «uno en dos lugares» ya no se arma con las listas, que ofrecen cada clase por separado; lo prueba el núcleo.
+    let invalidas: [Combinacion; 6] = [
         (
             &[],
             "deepseek",
@@ -290,14 +363,6 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
             "deepseek",
             ronda::error_dos_lugares("chatgpt"),
         ),
-        (
-            &["chatgpt", "glm"],
-            "deepseek",
-            "glm",
-            "qwen",
-            "deepseek",
-            ronda::error_dos_lugares("glm"),
-        ),
     ];
     for (m, ri, v1, v2, rr, error) in invalidas {
         poner(i, m, ri, v1, v2, rr);
@@ -323,10 +388,10 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     poner(
         i,
         &INVESTIGADORES_ESPERADOS,
-        "claude",
-        "grok",
         "kimi",
-        "claude",
+        "qwen",
+        "deepseek",
+        "kimi",
     );
     ui.invoke_guardar();
     esperar(50).await;
@@ -340,7 +405,7 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     a.anotar(
         leidos.as_ref() == Some(&cargados)
             && investigadores == INVESTIGADORES_ESPERADOS
-            && roles == RolesElegidos::new("claude", "grok", "kimi", "claude")
+            && roles == RolesElegidos::new("kimi", "qwen", "deepseek", "kimi")
             && mensaje == "Guardado.",
         "combinación válida",
         &format!(
@@ -359,7 +424,7 @@ async fn fase1(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         &con_sesion,
     );
     ui.invoke_volver();
-    let sin_sesion = entrar_y_esperar(i, "glm").await;
+    let sin_sesion = entrar_y_esperar(i, "claude").await;
     a.anotar(
         sin_sesion.starts_with("Sin sesión"),
         "sesión deducida, sin compositor",
@@ -482,10 +547,10 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     a.anotar(
         ui.get_seccion() == "ajustes"
             && investigadores == INVESTIGADORES_ESPERADOS
-            && ri == "Claude"
-            && v1 == "Grok"
-            && v2 == "Kimi"
-            && rr == "Claude",
+            && ri == "Kimi"
+            && v1 == "Qwen"
+            && v2 == "DeepSeek"
+            && rr == "Kimi",
         "ajustes con lo guardado",
         &format!("[{}] {ri}/{v1}/{v2}/{rr}", investigadores.join(",")),
     );
@@ -496,44 +561,24 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         &ruta,
     );
 
-    let sin_qwen: Vec<&str> = INVESTIGADORES_ESPERADOS
+    let sin_grok: Vec<&str> = INVESTIGADORES_ESPERADOS
         .iter()
         .copied()
-        .filter(|id| *id != "qwen")
+        .filter(|id| *id != "grok")
         .collect();
-    i.poner_investigadores(&sin_qwen);
+    i.poner_investigadores(&sin_grok);
     ui.invoke_guardar();
     esperar(50).await;
     let mensaje = ui.get_mensaje();
     a.anotar(mensaje == ajustes::GUARDADO, "cambio guardado", &mensaje);
 
-    // PART-044 (C2): Muse es un proveedor más: se elige de integrador y de verificador.
-    let idx_muse = indice(i, "muse");
-    let integrador_antes = ui.get_idx_integrador();
-    ui.set_idx_integrador(idx_muse);
-    ui.invoke_guardar();
-    esperar(50).await;
-    let con_muse = (
-        ui.get_mensaje() == ajustes::GUARDADO,
-        std::fs::read_to_string(seleccion(i)).unwrap_or_default(),
-    );
-    let muse_en_verificadores = ui.get_nombres().iter().any(|n| n == "Muse");
-    ui.set_idx_integrador(integrador_antes);
-    ui.invoke_guardar();
-    esperar(50).await;
+    // PART-055 (AC5): Muse es de clase investigador: no se ofrece de integrador, verificador ni redactor.
+    let muse_de_operador = indice(i, "muse") >= 0 || ui.get_nombres().iter().any(|n| n == "Muse");
+    let muse_investiga = ui.get_nombres_investigador().iter().any(|n| n == "Muse");
     a.anotar(
-        idx_muse >= 0
-            && con_muse.0
-            && con_muse.1.contains("\"integrador\": \"muse\"")
-            && muse_en_verificadores
-            && ui.get_mensaje() == ajustes::GUARDADO,
-        "Muse se elige de integrador y se ofrece de verificador",
-        &format!(
-            "guardó {}; en el archivo {}; en verificadores {muse_en_verificadores}; al restaurar {:?}",
-            con_muse.0,
-            con_muse.1.contains("\"integrador\": \"muse\""),
-            ui.get_mensaje().to_string()
-        ),
+        !muse_de_operador && muse_investiga,
+        "Muse se ofrece de investigador y no de operador",
+        &format!("de operador {muse_de_operador}; de investigador {muse_investiga}"),
     );
 
     // D25: un cambio de apariencia se guarda y avisa; el tema no cambia antes de reabrir.
@@ -569,12 +614,12 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
 
 async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let ui = &i.ui;
-    let sin_qwen: Vec<&str> = INVESTIGADORES_ESPERADOS
+    let sin_grok: Vec<&str> = INVESTIGADORES_ESPERADOS
         .iter()
         .copied()
-        .filter(|id| *id != "qwen")
+        .filter(|id| *id != "grok")
         .collect();
-    comprobar_ronda(a, i, "el cambio se aplica al reabrir", &sin_qwen);
+    comprobar_ronda(a, i, "el cambio se aplica al reabrir", &sin_grok);
     let tema = opcion(ui.get_nombres_tema(), ui.get_idx_tema());
     let tamano = opcion(ui.get_nombres_tamano(), ui.get_idx_tamano());
     a.anotar(

@@ -110,7 +110,7 @@ pub struct Ronda {
     pub nucleo: HiloNucleo,
     pub investigadores: Vec<String>,
     pub funciones: Vec<(String, &'static str)>,
-    roles: RolesElegidos,
+    pub roles: RolesElegidos,
     paneles: RefCell<HashMap<String, Rc<Panel>>>,
     pub visible: RefCell<Option<String>>,
     /// CAP-014: lo último que dijo cada página; el sondeo lo renueva y lo que no responde se quita.
@@ -284,7 +284,7 @@ impl Ronda {
 pub struct Interfaz {
     pub ui: Ventana,
     pub datos: PathBuf,
-    specs: String,
+    pub(crate) specs: String,
     pub conocidos: Vec<String>,
     /// PART-030: los proveedores que son solo panel (Muse): sin rol ni lugar en la ronda.
     pub solo_panel: Vec<String>,
@@ -298,6 +298,8 @@ pub struct Interfaz {
     /// PART-044 (C1): los siete Elegir de investigadores; 0 es «Ninguno» y n es `ids_inv[n - 1]`.
     pub plazas: Rc<VecModel<Plaza>>,
     pub ids_inv: Vec<String>,
+    /// PART-055 (AC5): los que pueden tener un rol (los de clase operador o sin clase), en el orden del pool.
+    pub ids_op: Vec<String>,
     pub cuentas: Rc<VecModel<Cuenta>>,
     pub filas: Rc<VecModel<Fila>>,
     paginas_cuenta: RefCell<HashMap<String, Rc<Panel>>>,
@@ -603,11 +605,24 @@ impl Interfaz {
         let contenido = leer(&o.datos.join(ronda::ARCHIVO_SELECCION));
         let primer_arranque = !o.datos.join(ronda::ARCHIVO_SELECCION).exists();
         let c = refs(&conocidos);
-        let s: Vec<&str> = refs(&solo_panel);
-        let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &s);
-        let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+        // PART-055 (AC5): cada lista ofrece los de su clase; al leer, uno fuera de su clase es un id desconocido.
+        let (investigan, operan) = (
+            datos::ids_de_clase(&specs, "investigador"),
+            datos::ids_de_clase(&specs, "operador"),
+        );
+        let ids_inv: Vec<String> = datos::ids_en_orden_del_archivo(&specs)
+            .into_iter()
+            .filter(|id| !operan.contains(id))
+            .collect();
+        let ids_op: Vec<String> = conocidos
+            .iter()
+            .filter(|id| !investigan.contains(id))
+            .cloned()
+            .collect();
+        let roles = ronda::leer_roles(contenido.as_deref(), &refs(&ids_op));
+        let investigadores =
+            ronda::leer_investigadores(contenido.as_deref(), &refs(&ids_inv), &roles);
         let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
-        let ids_inv = datos::ids_en_orden_del_archivo(&specs);
         let plazas = Rc::new(VecModel::from(plazas_de(&ids_inv, &refs(&investigadores))));
         let i = Interfaz {
             ui,
@@ -623,6 +638,7 @@ impl Interfaz {
             primer_arranque: Cell::new(primer_arranque),
             plazas,
             ids_inv,
+            ids_op,
             cuentas: Rc::new(VecModel::default()),
             filas: Rc::new(VecModel::default()),
             paginas_cuenta: RefCell::default(),
@@ -658,12 +674,11 @@ impl Interfaz {
                 .collect::<Vec<SharedString>>(),
         )));
         let nombres: Vec<SharedString> = i
-            .conocidos
+            .ids_op
             .iter()
             .map(|id| texto(&nombre_proveedor(id)))
             .collect();
         ui.set_nombres(ModelRc::new(VecModel::from(nombres)));
-        // Los conocidos van primero: el índice de cada uno es el mismo en las dos listas.
         ui.set_nombres_rol(ModelRc::new(VecModel::from(
             i.ids_de_rol()
                 .iter()
@@ -679,6 +694,16 @@ impl Interfaz {
         ui.set_idx_integrador(indice(&roles.integrador));
         ui.set_idx_verificador1(indice(&roles.verificador1));
         ui.set_idx_verificador2(indice(&roles.verificador2));
+        ui.set_nombres_verificador3(ModelRc::new(VecModel::from(
+            std::iter::once(texto("Ninguno"))
+                .chain(i.ids_op.iter().map(|id| texto(&nombre_proveedor(id))))
+                .collect::<Vec<SharedString>>(),
+        )));
+        ui.set_idx_verificador3(if roles.verificador3.is_empty() {
+            0
+        } else {
+            indice(&roles.verificador3) + 1
+        });
         ui.set_idx_redactor(indice(&roles.redactor));
         ui.set_etiquetas_rol(ModelRc::new(VecModel::from(
             ajustes::ETIQUETAS_DE_ROL.map(texto).to_vec(),
@@ -827,18 +852,14 @@ impl Interfaz {
     fn id_de(&self, indice: i32) -> String {
         usize::try_from(indice)
             .ok()
-            .and_then(|i| self.conocidos.get(i))
+            .and_then(|i| self.ids_op.get(i))
             .cloned()
             .unwrap_or_default()
     }
 
-    /// Quién puede ser integrador o redactor: los de la ronda y los que son solo panel (E1 B).
+    /// Quién puede ser integrador o redactor: los mismos que verifican (PART-055 AC5).
     fn ids_de_rol(&self) -> Vec<String> {
-        self.conocidos
-            .iter()
-            .chain(&self.solo_panel)
-            .cloned()
-            .collect()
+        self.ids_op.clone()
     }
 
     fn id_de_rol(&self, indice: i32) -> String {
@@ -873,7 +894,8 @@ impl Interfaz {
             &self.id_de(ui.get_idx_verificador1()),
             &self.id_de(ui.get_idx_verificador2()),
             &self.id_de_rol(ui.get_idx_redactor()),
-        );
+        )
+        .con_verificador3(&self.id_de(ui.get_idx_verificador3() - 1));
         let ahora = puerta::formatear_utc(SystemTime::now());
         match ajustes::guardar_seleccion_con(
             &self.datos,
@@ -881,7 +903,8 @@ impl Interfaz {
             &refs(&investigadores),
             &roles,
             &ahora,
-            &refs(&self.solo_panel),
+            &refs(&datos::ids_de_clase(&self.specs, "investigador")),
+            &refs(&datos::ids_de_clase(&self.specs, "operador")),
         ) {
             Err(e) => {
                 ui.set_mensaje(texto(&e));
@@ -1273,9 +1296,10 @@ impl Interfaz {
         self.cerrar_capa();
         let contenido = leer(&self.datos.join(ronda::ARCHIVO_SELECCION));
         let c = refs(&self.conocidos);
-        let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &refs(&self.solo_panel));
+        let roles = ronda::leer_roles(contenido.as_deref(), &refs(&self.ids_op));
         // La pregunta va solo a los investigadores, nunca a los roles (historia 26); su orden es el de los P#.
-        let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+        let investigadores =
+            ronda::leer_investigadores(contenido.as_deref(), &refs(&self.ids_inv), &roles);
         let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
         let pool = investigadores.clone();
         let funciones = ronda::funciones_de_roles(&roles);
@@ -1766,18 +1790,18 @@ impl Interfaz {
 
     pub(crate) fn spec_de(&self, id: &str) -> String {
         if self.prueba_ronda {
-            // ESC-016: el envío de cada proveedor como en su spec real: Kimi con Enter, DeepSeek con un div.
+            // ESC-016: el envío con Enter (en la prueba, Muse) y con un div (DeepSeek).
             let submit = match id {
-                "kimi" => "{\"kind\":\"key\",\"key\":\"Enter\"}",
+                "muse" => "{\"kind\":\"key\",\"key\":\"Enter\"}",
                 "deepseek" => "{\"kind\":\"click\",\"selector\":\"#enviar-div\"}",
                 _ => "{\"kind\":\"click\",\"selector\":\"#enviar\"}",
             };
-            // PART-051: Grok y Perplexity con «binarios» (y Grok con «fuentes») sobre ronda.html.
+            // PART-051: Grok y MiniMax con «binarios» (y Grok con «fuentes») sobre ronda.html.
             let binarios = match id {
                 "grok" => {
                     ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]},\"fuentes\":{\"abrir\":\"button.fuentes\",\"enlaces\":\"#lista-fuentes a\"}"
                 }
-                "perplexity" => {
+                "minimax" => {
                     ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]}"
                 }
                 _ => "",
@@ -1949,7 +1973,7 @@ impl Interfaz {
                     x.resultado(
                         &format!(
                             "Falta que termine {}: las verificaciones se capturan juntas.",
-                            faltan.join(" y ")
+                            enumerar(&faltan)
                         ),
                         true,
                     );
@@ -3470,10 +3494,14 @@ impl Interfaz {
             .filter(|id| !r.falla_rol.borrow().contains_key(*id))
             .map(|id| nombre_proveedor(id))
             .collect();
-        let mut t = format!("Prompt pegado en {}.", nombres.join(" y "));
+        let mut t = format!("Prompt pegado en {}.", enumerar(&nombres));
         let fallaron = ids.len() - nombres.len();
         if fallaron > 0 {
-            t.push_str(" En el otro panel no se pegó: dice por qué en su cabecera.");
+            t.push_str(if ids.len() == 2 {
+                " En el otro panel no se pegó: dice por qué en su cabecera."
+            } else {
+                " En los demás no se pegó: cada uno dice por qué en su cabecera."
+            });
         }
         t.push_str(if con_archivo {
             " Comprueba que el archivo quedó adjunto, revísalo y envíalo."
@@ -4815,6 +4843,15 @@ fn mostrar_ronda(
     }
 }
 
+/// PART-056: «A», «A y B», «A, B y C».
+fn enumerar(nombres: &[String]) -> String {
+    match nombres {
+        [] => String::new(),
+        [uno] => uno.clone(),
+        [antes @ .., ultimo] => format!("{} y {ultimo}", antes.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -4911,5 +4948,17 @@ Fuentes del informe en PDF: Libertinus Serif (SIL Open Font License 1.1) y DejaV
         ));
         assert!(t.lines().any(|l| l.starts_with("slint v")));
         assert!(t.lines().any(|l| l.starts_with("wry v")));
+    }
+
+    #[test]
+    fn enumerar_une_con_comas_y_la_y_final() {
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(enumerar(&n(&[])), "");
+        assert_eq!(enumerar(&n(&["GLM"])), "GLM");
+        assert_eq!(enumerar(&n(&["GLM", "Qwen"])), "GLM y Qwen");
+        assert_eq!(
+            enumerar(&n(&["GLM", "Qwen", "Perplexity"])),
+            "GLM, Qwen y Perplexity"
+        );
     }
 }

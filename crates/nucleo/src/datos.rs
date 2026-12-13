@@ -97,6 +97,18 @@ pub fn ids_en_orden_del_archivo(specs: &str) -> Vec<String> {
         .collect()
 }
 
+/// PART-055 (AC5): los de la ronda cuya «clase» en las specs es `clase` («investigador» u «operador»), en el orden
+/// del pool. Uno sin clase no está en ninguna de las dos: puede ir en cualquier lugar.
+pub fn ids_de_clase(specs: &str, clase: &str) -> Vec<String> {
+    use crate::json::Valor;
+    let mut v = ids_de_la_ronda(specs);
+    v.retain(|id| {
+        matches!(spec(specs, id), Some(Valor::Objeto(o)) if o.iter().any(|(k, v)| k.como_str() == Some("clase")
+            && matches!(v, Valor::Texto(t) if t.como_str() == Some(clase))))
+    });
+    v
+}
+
 /// Los que son solo panel, en el orden de las specs.
 pub fn ids_solo_panel(specs: &str) -> Vec<String> {
     let mut v = ids_de_specs(specs);
@@ -142,6 +154,48 @@ pub fn adjuntos_de(specs: &str, id: &str) -> (Option<usize>, Vec<String>) {
     (maximo, rechaza)
 }
 
+/// PART-056 (AC4): el «motivo» de `adjuntos` de su spec, el que el aviso muestra en lugar del tope.
+pub fn motivo_adjuntos_de(specs: &str, id: &str) -> Option<String> {
+    use crate::json::Valor;
+    let campo = |v: &Valor, k: &str| match v {
+        Valor::Objeto(o) => o
+            .iter()
+            .find(|(n, _)| n.como_str() == Some(k))
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    match spec(specs, id)
+        .and_then(|s| campo(&s, "adjuntos"))
+        .and_then(|a| campo(&a, "motivo"))
+    {
+        Some(Valor::Texto(t)) => t.como_str().map(str::to_string),
+        _ => None,
+    }
+}
+
+/// PART-055 (AC6): los «terminos» de su spec, los que lo delatan en un texto.
+pub fn terminos_de(specs: &str, id: &str) -> Vec<String> {
+    use crate::json::Valor;
+    match spec(specs, id) {
+        Some(Valor::Objeto(o)) => o
+            .into_iter()
+            .find(|(k, _)| k.como_str() == Some("terminos"))
+            .and_then(|(_, v)| match v {
+                Valor::Lista(l) => Some(
+                    l.iter()
+                        .filter_map(|v| match v {
+                            Valor::Texto(t) => t.como_str().map(str::to_string),
+                            _ => None,
+                        })
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
+}
+
 /// La página de conversación nueva del proveedor (newConversationUrl).
 pub fn url_de(specs: &str, id: &str) -> Option<String> {
     match spec(specs, id)? {
@@ -183,7 +237,7 @@ mod pruebas {
     fn los_proveedores_salen_de_las_specs_en_el_orden_del_pool() {
         // Muse es el proveedor 11; desde PART-044 entra en la ronda como los demás.
         let mut todos = crate::revision_pares::CONOCIDOS.map(String::from).to_vec();
-        todos.push("muse".into());
+        todos.extend(["muse".into(), "minimax".into()]);
         assert_eq!(ids_de_specs(SPECS_JSON), todos);
         assert_eq!(ids_de_la_ronda(SPECS_JSON), todos);
         assert!(ids_solo_panel(SPECS_JSON).is_empty());
@@ -206,7 +260,8 @@ mod pruebas {
                 "kimi",
                 "deepseek",
                 "perplexity",
-                "muse"
+                "muse",
+                "minimax"
             ]
         );
         let panel = r#"{"specs":{"x":{"enLaRonda":false},"nuevo":{},"glm":{}}}"#;
@@ -378,7 +433,7 @@ mod pruebas {
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "b9667b20237dd97bf0aa0e4d004c6da0cecebfbe6f7a574ebcbc5f9db1bf2c9a"
+            "d85d39cfc1c3a29d54ecf497361d473d2fbbd5b8c9c2c621c095b680faf9cd42"
         );
     }
 
@@ -426,7 +481,7 @@ mod pruebas {
             ),
             (
                 PROMPT_REDACTOR,
-                "e2fd8cfbe26532f0ecb4b295c25c5336774d2f36e115c585ac5fb8d416e0ad65",
+                "75e2480de5441c09e47267ceb98236fcb64438c1fd90c1062d74fbe610323d4f",
             ),
         ] {
             assert_eq!(sha256(fuente), esperado);
@@ -521,6 +576,12 @@ mod pruebas {
         );
         assert_eq!(adjuntos_de(SPECS_JSON, "chatgpt"), (Some(20), Vec::new()));
         assert_eq!(adjuntos_de(SPECS_JSON, "no-existe"), (None, Vec::new()));
+        assert_eq!(adjuntos_de(SPECS_JSON, "perplexity"), (Some(0), Vec::new()));
+        assert_eq!(
+            motivo_adjuntos_de(SPECS_JSON, "perplexity").as_deref(),
+            Some("su plan solo deja subir unos pocos archivos por semana")
+        );
+        assert_eq!(motivo_adjuntos_de(SPECS_JSON, "kimi"), None);
     }
 
     #[test]

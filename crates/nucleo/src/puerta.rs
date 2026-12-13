@@ -1521,6 +1521,7 @@ impl Puerta {
             &para_operar,
             pool,
             revision_pares::hash_semilla(semilla),
+            &revision_pares::Delatores::de_la_ronda(&self.specs, pool),
             &mut || nuevo_id(),
         )
         .map_err(falla)
@@ -1583,6 +1584,7 @@ impl Puerta {
             }
         }
         let codigos = revision_pares::codigos_estables(pool);
+        let delatores = revision_pares::Delatores::de_la_ronda(&self.specs, pool);
         let carpeta = self
             .carpeta
             .join("archivos")
@@ -1635,13 +1637,14 @@ impl Puerta {
                 let nombre = format!("{}-{}.{ext}", codigos[*p], k + 1);
                 let copia = match original {
                     None => Err(archivos::MOTIVO_NO_SE_LEYO),
-                    Some(original) => anonimizar::copia_anonima(tipo, &original).and_then(|b| {
-                        let destino = carpeta.join(&nombre);
-                        fs::create_dir_all(&carpeta)
-                            .and_then(|()| fs::write(&destino, &b))
-                            .map(|()| (destino, archivos::sha256_hex(&b)))
-                            .map_err(|_| archivos::MOTIVO_NO_SE_COPIO)
-                    }),
+                    Some(original) => anonimizar::copia_anonima(tipo, &original, &delatores)
+                        .and_then(|b| {
+                            let destino = carpeta.join(&nombre);
+                            fs::create_dir_all(&carpeta)
+                                .and_then(|()| fs::write(&destino, &b))
+                                .map(|()| (destino, archivos::sha256_hex(&b)))
+                                .map_err(|_| archivos::MOTIVO_NO_SE_COPIO)
+                        }),
                 };
                 v.push(ArchivoDeEtapa {
                     nombre,
@@ -1686,12 +1689,14 @@ impl Puerta {
             _ => pool.clone(),
         };
         let (maximo, rechaza) = datos::adjuntos_de(&self.specs, destino);
+        let motivo = datos::motivo_adjuntos_de(&self.specs, destino);
         let todos = self.archivos_para_etapa(etapa, destino, &origenes)?;
         Ok(filtrar_para_la_pagina(
             todos,
             maximo,
             &rechaza,
             con_archivo_propio,
+            motivo.as_deref(),
         ))
     }
 }
@@ -1702,6 +1707,8 @@ fn filtrar_para_la_pagina(
     maximo: Option<usize>,
     rechaza: &[String],
     con_archivo_propio: bool,
+    // PART-056 (AC4): el motivo de la spec reemplaza al del tope.
+    motivo_del_tope: Option<&str>,
 ) -> Adjuntos {
     let mut cupo = maximo.map(|m| m.saturating_sub(usize::from(con_archivo_propio)));
     let mut a = Adjuntos::default();
@@ -1716,7 +1723,10 @@ fn filtrar_para_la_pagina(
             {
                 Some(archivos::MOTIVO_PAGINA_RECHAZA.into())
             }
-            Ok(_) if cupo == Some(0) => Some(archivos::motivo_tope_pagina(maximo.unwrap_or(0))),
+            Ok(_) if cupo == Some(0) => Some(motivo_del_tope.map_or_else(
+                || archivos::motivo_tope_pagina(maximo.unwrap_or(0)),
+                str::to_string,
+            )),
             Ok(_) => None,
         };
         match (motivo, x.copia) {
@@ -1961,6 +1971,7 @@ impl Puerta {
         let (verificaciones, sello) = revision_pares::anonimizar_verificaciones(
             &salidas,
             &ronda.texto("semilla").cloned().unwrap_or_default(),
+            &revision_pares::Delatores::de_la_ronda(&self.specs, pool),
         );
         let (leido, ronda, _, ultimas) = self.preparar_ronda(pool)?;
         let respuestas = self
@@ -6831,7 +6842,7 @@ mod pruebas {
             x("P2-2.pdf", "claude", "pdf", ok("P2-2.pdf")),
             x("P3-1.csv", "gemini", "csv", ok("P3-1.csv")),
         ];
-        let a = filtrar_para_la_pagina(todos.clone(), Some(3), &["webp".to_string()], true);
+        let a = filtrar_para_la_pagina(todos.clone(), Some(3), &["webp".to_string()], true, None);
         assert_eq!(a.nombres(), ["P1-1.png", "P2-2.pdf"]);
         assert_eq!(
             a.para_registro()[1],
@@ -6841,7 +6852,17 @@ mod pruebas {
             a.aviso("kimi").unwrap(),
             "A Kimi no pasaron 3 de 5 archivos de las respuestas: P1-2.zip de ChatGPT (es un ZIP); P2-1.webp de Claude (la página no acepta ese formato); P3-1.csv de Gemini (pasó el tope de 3 adjuntos de esa página)."
         );
-        let sin_tope = filtrar_para_la_pagina(todos, None, &[], false);
+        let cero =
+            filtrar_para_la_pagina(todos.clone(), Some(0), &[], false, Some("su plan no deja"));
+        assert!(cero.archivos.is_empty());
+        assert_eq!(
+            cero.no_pasan
+                .iter()
+                .filter(|(_, _, m)| m == "su plan no deja")
+                .count(),
+            4
+        );
+        let sin_tope = filtrar_para_la_pagina(todos, None, &[], false, None);
         assert_eq!(sin_tope.archivos.len(), 4);
         let mut b = sin_tope.clone();
         b.no_recibidos();
@@ -6854,7 +6875,7 @@ mod pruebas {
         assert_eq!(Adjuntos::default().aviso("glm"), None);
         // PART-054 (AC7): el binario desconocido va aparte, cuenta en el tope y se rechaza por su extensión.
         let bin = vec![x("P4-1.dat", "grok", "otro", ok("P4-1.dat"))];
-        let c = filtrar_para_la_pagina(bin.clone(), Some(2), &[], false);
+        let c = filtrar_para_la_pagina(bin.clone(), Some(2), &[], false, None);
         assert!(
             c.archivos.is_empty() && c.nombres() == ["P4-1.dat"] && c.rutas_aparte().len() == 1
         );
@@ -6865,7 +6886,7 @@ mod pruebas {
                 .unwrap()
                 .contains("P4-1.dat de Grok (la página no recibió el archivo)")
         );
-        let e = filtrar_para_la_pagina(bin, None, &["dat".to_string()], false);
+        let e = filtrar_para_la_pagina(bin, None, &["dat".to_string()], false, None);
         assert!(e.aparte.is_empty() && e.no_pasan.len() == 1);
     }
 
@@ -8623,6 +8644,7 @@ Ronda: r{i}
                 "Perplexity"
             ]
         );
+        assert_eq!(dominio::nombre_proveedor("minimax"), "MiniMax");
     }
 
     /// La ronda hasta la redacción: integrador y verificadores capturados, el redactor sin pegar.

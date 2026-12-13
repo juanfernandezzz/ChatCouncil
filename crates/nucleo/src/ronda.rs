@@ -13,7 +13,7 @@ pub const ARCHIVO_SELECCION: &str = "seleccion-proveedores.json";
 
 pub const ERROR_POCOS_INVESTIGADORES: &str = "Elige al menos dos investigadores.";
 pub const ERROR_VERIFICADORES_IGUALES: &str =
-    "Los dos verificadores tienen que ser proveedores distintos.";
+    "Los verificadores tienen que ser proveedores distintos.";
 pub const ERROR_ROLES_IGUALES: &str =
     "El integrador y los verificadores tienen que ser proveedores distintos.";
 pub const ERROR_REDACTOR_VERIFICADOR: &str =
@@ -83,12 +83,14 @@ pub const DIALOGO_ABANDONAR_TEXTO: &str = "La ronda queda en el registro tal com
 pub const DIALOGO_ABANDONAR_BOTON: &str = "Abandonar la ronda";
 pub const ABANDONADA: &str = "Ronda abandonada. Escribe la pregunta nueva.";
 
-/// Quién integra, verifica (D62: dos) y redacta.
+/// Quién integra, verifica (D62: dos; PART-056: más un tercero opcional) y redacta.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RolesElegidos {
     pub integrador: String,
     pub verificador1: String,
     pub verificador2: String,
+    /// PART-056 (AC1): «» es Ninguno.
+    pub verificador3: String,
     pub redactor: String,
 }
 
@@ -98,25 +100,36 @@ impl RolesElegidos {
             integrador: integrador.into(),
             verificador1: verificador1.into(),
             verificador2: verificador2.into(),
+            verificador3: String::new(),
             redactor: redactor.into(),
         }
     }
 
-    /// RON-002 (PART-044): Kimi integra, Qwen y DeepSeek verifican, GLM redacta.
-    pub fn por_defecto() -> Self {
-        Self::new("kimi", "qwen", "deepseek", "glm")
+    /// PART-056 (AC1): con un tercer verificador («» es Ninguno).
+    pub fn con_verificador3(mut self, verificador3: &str) -> Self {
+        self.verificador3 = verificador3.into();
+        self
     }
 
-    /// Los dos verificadores, en orden: el 1 es el que recibe el redactor.
-    pub fn verificadores(&self) -> [&str; 2] {
-        [&self.verificador1, &self.verificador2]
+    /// RON-002 (PART-044, PART-056): Kimi integra; Qwen, DeepSeek y Perplexity verifican; GLM redacta.
+    pub fn por_defecto() -> Self {
+        Self::new("kimi", "qwen", "deepseek", "glm").con_verificador3(VERIFICADOR3_POR_DEFECTO)
+    }
+
+    /// Los verificadores, en orden: dos, o tres si hay un tercero.
+    pub fn verificadores(&self) -> Vec<&str> {
+        let mut v = vec![self.verificador1.as_str(), self.verificador2.as_str()];
+        if !self.verificador3.is_empty() {
+            v.push(&self.verificador3);
+        }
+        v
     }
 
     /// RON-008: los que trabajan en esa etapa de rol; ninguno en las de los investigadores.
     pub fn de_la_etapa(&self, etapa: &str) -> Vec<&str> {
         match etapa {
             "integracion" => vec![&self.integrador],
-            "verificacion" => self.verificadores().to_vec(),
+            "verificacion" => self.verificadores(),
             "redaccion" | "informe" => vec![&self.redactor],
             _ => Vec::new(),
         }
@@ -200,8 +213,29 @@ pub fn leer_roles_con(
     if integrador == verificador1 || integrador == verificador2 || verificador1 == verificador2 {
         return defecto;
     }
+    // PART-056 (AC1): «» es Ninguno. Si falta o no se conoce, su defecto, salvo que choque con otro rol: un
+    // archivo anterior con Perplexity de verificador conserva sus roles y queda sin tercero.
+    let verificador3 = match campo(o, "verificador3") {
+        Some(Valor::Texto(t)) if t.como_str() == Some("") => String::new(),
+        _ => {
+            let v = valido("verificador3", "");
+            let choca =
+                |x: &str| [&integrador, &verificador1, &verificador2].contains(&&x.to_string());
+            if !v.is_empty() && choca(&v) {
+                return defecto;
+            }
+            let d = defecto.verificador3.as_str();
+            if !v.is_empty() {
+                v
+            } else if conocidos.contains(&d) && !choca(d) {
+                d.to_string()
+            } else {
+                String::new()
+            }
+        }
+    };
     let redactor = valido_en("redactor", &sin_redactor, solo_panel);
-    let redactor = if redactor == verificador1 || redactor == verificador2 {
+    let redactor = if [&verificador1, &verificador2, &verificador3].contains(&&redactor) {
         integrador.clone()
     } else {
         redactor
@@ -210,9 +244,13 @@ pub fn leer_roles_con(
         integrador,
         verificador1,
         verificador2,
+        verificador3,
         redactor,
     }
 }
+
+/// PART-056 (AC1): el tercer verificador por defecto.
+pub const VERIFICADOR3_POR_DEFECTO: &str = "perplexity";
 
 /// RON-006: dónde viven los investigadores: como mucho siete (el esquema 7-1-2-1) y al menos dos.
 pub const MAX_INVESTIGADORES: usize = 7;
@@ -220,13 +258,7 @@ pub const MIN_INVESTIGADORES: usize = 2;
 
 /// RON-002: los siete investigadores por defecto, en su orden.
 pub const INVESTIGADORES_POR_DEFECTO: [&str; MAX_INVESTIGADORES] = [
-    "chatgpt",
-    "gemini",
-    "claude",
-    "grok",
-    "mistral",
-    "muse",
-    "perplexity",
+    "chatgpt", "gemini", "claude", "grok", "mistral", "muse", "minimax",
 ];
 
 pub fn error_dos_lugares(id: &str) -> String {
@@ -236,9 +268,11 @@ pub fn error_dos_lugares(id: &str) -> String {
     )
 }
 
-fn operadores(roles: &RolesElegidos) -> [&str; 4] {
-    let [v1, v2] = roles.verificadores();
-    [&roles.integrador, v1, v2, &roles.redactor]
+fn operadores(roles: &RolesElegidos) -> Vec<&str> {
+    let mut v = vec![roles.integrador.as_str()];
+    v.extend(roles.verificadores());
+    v.push(&roles.redactor);
+    v
 }
 
 /// Los conocidos entre `ids`, en el orden de `ids`, sin repetidos ni operadores, hasta siete.
@@ -304,17 +338,37 @@ pub fn consejo(conocidos: &[&str], investigadores: &[&str], roles: &RolesElegido
         .collect()
 }
 
+/// PART-055 (AC5): un operador entre los investigadores o un investigador en un rol, según su clase en las specs.
+pub fn fuera_de_clase(
+    investigadores: &[&str],
+    roles: &RolesElegidos,
+    investigan: &[&str],
+    operan: &[&str],
+) -> Option<String> {
+    let nombre = crate::dominio::nombre_proveedor;
+    investigadores
+        .iter()
+        .find(|id| operan.contains(id))
+        .map(|id| format!("{} solo puede ser operador.", nombre(id)))
+        .or_else(|| {
+            operadores(roles)
+                .into_iter()
+                .find(|id| investigan.contains(id))
+                .map(|id| format!("{} solo puede ser investigador.", nombre(id)))
+        })
+}
+
 /// RON-006 e INV-RON-002: el error que impide guardar este consejo, o None.
 pub fn validar_consejo(investigadores: &[&str], roles: &RolesElegidos) -> Option<String> {
-    let [v1, v2] = roles.verificadores();
+    let v = roles.verificadores();
     let (i, r) = (roles.integrador.as_str(), roles.redactor.as_str());
     if investigadores.len() < MIN_INVESTIGADORES {
         Some(ERROR_POCOS_INVESTIGADORES.into())
-    } else if v1 == v2 {
+    } else if v.iter().enumerate().any(|(n, x)| v[..n].contains(x)) {
         Some(ERROR_VERIFICADORES_IGUALES.into())
-    } else if i == v1 || i == v2 {
+    } else if v.contains(&i) {
         Some(ERROR_ROLES_IGUALES.into())
-    } else if r == v1 || r == v2 {
+    } else if v.contains(&r) {
         Some(ERROR_REDACTOR_VERIFICADOR.into())
     } else {
         investigadores
@@ -333,23 +387,26 @@ pub fn guardar(
     roles: &RolesElegidos,
     guardado_en: &str,
 ) -> Result<String, String> {
-    guardar_con(conocidos, investigadores, roles, guardado_en, &[])
+    guardar_con(conocidos, investigadores, roles, guardado_en, &[], &[])
 }
 
-/// Como `guardar`. `_solo_panel` ya no cambia la validación (PART-044); queda por quien la llama.
+/// Como `guardar`, con la clase de cada proveedor (PART-055): `investigan` solo investigan y `operan` solo operan.
 pub fn guardar_con(
     conocidos: &[&str],
     investigadores: &[&str],
     roles: &RolesElegidos,
     guardado_en: &str,
-    _solo_panel: &[&str],
+    investigan: &[&str],
+    operan: &[&str],
 ) -> Result<String, String> {
     let elegidos: Vec<&str> = investigadores
         .iter()
         .copied()
         .filter(|id| conocidos.contains(id))
         .collect();
-    if let Some(e) = validar_consejo(&elegidos, roles) {
+    if let Some(e) = fuera_de_clase(&elegidos, roles, investigan, operan)
+        .or_else(|| validar_consejo(&elegidos, roles))
+    {
         return Err(e);
     }
     let cadena = |s: &str| {
@@ -364,14 +421,14 @@ pub fn guardar_con(
     };
     // "proveedores" sigue en el archivo: es lo que se carga y lo que lee una versión anterior.
     let proveedores = consejo(conocidos, &elegidos, roles);
-    let [v1, v2] = roles.verificadores();
     Ok(format!(
-        "{{\n  \"proveedores\": [\n{}\n  ],\n  \"investigadores\": [\n{}\n  ],\n  \"integrador\": {},\n  \"verificador1\": {},\n  \"verificador2\": {},\n  \"redactor\": {},\n  \"guardadoEn\": {}\n}}",
+        "{{\n  \"proveedores\": [\n{}\n  ],\n  \"investigadores\": [\n{}\n  ],\n  \"integrador\": {},\n  \"verificador1\": {},\n  \"verificador2\": {},\n  \"verificador3\": {},\n  \"redactor\": {},\n  \"guardadoEn\": {}\n}}",
         lista(&mut proveedores.iter().map(String::as_str)),
         lista(&mut elegidos.iter().copied()),
         cadena(&roles.integrador),
-        cadena(v1),
-        cadena(v2),
+        cadena(&roles.verificador1),
+        cadena(&roles.verificador2),
+        cadena(&roles.verificador3),
         cadena(&roles.redactor),
         cadena(guardado_en)
     ))
@@ -811,27 +868,20 @@ mod pruebas {
         let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
         let c: Vec<&str> = ids.iter().map(String::as_str).collect();
         let leer = |s: &str| leer_investigadores(Some(s), &c, &leer_roles(Some(s), &c));
-        // Los marcados, en el orden de la lista, sin los cuatro operadores y hasta siete.
+        // Los marcados, en el orden de la lista, sin los operadores y hasta siete. PART-056: sin «verificador3», el
+        // archivo viejo toma a Perplexity de tercer verificador.
         assert_eq!(
             leer(
                 r#"{"proveedores":["perplexity","gemini","claude","grok","mistral","glm","kimi","qwen","deepseek","chatgpt"],"integrador":"glm","verificador1":"qwen","verificador2":"deepseek","redactor":"glm"}"#
             ),
-            [
-                "chatgpt",
-                "gemini",
-                "claude",
-                "grok",
-                "mistral",
-                "kimi",
-                "perplexity"
-            ]
+            ["chatgpt", "gemini", "claude", "grok", "mistral", "kimi"]
         );
         // Quedan menos de dos: los de defecto, sin los operadores guardados.
         assert_eq!(
             leer(
                 r#"{"proveedores":["claude","qwen","deepseek","gemini"],"integrador":"claude","verificador1":"qwen","verificador2":"deepseek","redactor":"claude"}"#
             ),
-            ["chatgpt", "gemini", "grok", "mistral", "muse", "perplexity"]
+            ["chatgpt", "gemini", "grok", "mistral", "muse", "minimax"]
         );
         // El formato nuevo conserva el orden elegido y descarta operadores, repetidos y desconocidos.
         assert_eq!(
@@ -855,7 +905,7 @@ mod pruebas {
         assert_eq!(
             escrito.as_deref(),
             Ok(
-                "{\n  \"proveedores\": [\n    \"chatgpt\",\n    \"claude\",\n    \"glm\",\n    \"kimi\",\n    \"qwen\"\n  ],\n  \"investigadores\": [\n    \"kimi\",\n    \"claude\"\n  ],\n  \"integrador\": \"chatgpt\",\n  \"verificador1\": \"glm\",\n  \"verificador2\": \"qwen\",\n  \"redactor\": \"chatgpt\",\n  \"guardadoEn\": \"2026-10-10T12:00:00.000Z\"\n}"
+                "{\n  \"proveedores\": [\n    \"chatgpt\",\n    \"claude\",\n    \"glm\",\n    \"kimi\",\n    \"qwen\"\n  ],\n  \"investigadores\": [\n    \"kimi\",\n    \"claude\"\n  ],\n  \"integrador\": \"chatgpt\",\n  \"verificador1\": \"glm\",\n  \"verificador2\": \"qwen\",\n  \"verificador3\": \"\",\n  \"redactor\": \"chatgpt\",\n  \"guardadoEn\": \"2026-10-10T12:00:00.000Z\"\n}"
             )
         );
         let s = escrito.unwrap_or_default();
@@ -883,14 +933,73 @@ mod pruebas {
         let d = leer_roles(None, &CONOCIDOS);
         assert_eq!(
             pool_de_investigadores(&CONOCIDOS, &d),
-            [
-                "chatgpt",
-                "gemini",
-                "claude",
-                "grok",
-                "mistral",
-                "perplexity"
-            ]
+            ["chatgpt", "gemini", "claude", "grok", "mistral"]
+        );
+    }
+
+    /// PART-056 (AC1): el tercer verificador es opcional («» es Ninguno), cae a Perplexity si falta y no choca, y los
+    /// tres verificadores, el integrador y el redactor van cada uno en su lugar.
+    #[test]
+    fn ronda_el_verificador_3_es_opcional_y_va_en_su_lugar() {
+        let leer = |s: &str| leer_roles(Some(s), &CONOCIDOS);
+        let base = r#""integrador":"kimi","verificador1":"qwen","verificador2":"deepseek","redactor":"glm""#;
+        let defecto = RolesElegidos::por_defecto();
+        assert_eq!(leer(&format!("{{{base}}}")), defecto);
+        assert_eq!(
+            leer(&format!(r#"{{{base},"verificador3":""}}"#)),
+            RolesElegidos::new("kimi", "qwen", "deepseek", "glm")
+        );
+        // Un archivo viejo con Perplexity de verificador conserva sus roles y queda sin tercero.
+        assert_eq!(
+            leer(
+                r#"{"integrador":"kimi","verificador1":"qwen","verificador2":"perplexity","redactor":"glm"}"#
+            ),
+            RolesElegidos::new("kimi", "qwen", "perplexity", "glm")
+        );
+        // Un tercero guardado que choca con otro verificador: vuelven los defectos (RON-005).
+        assert_eq!(
+            leer(&format!(r#"{{{base},"verificador3":"qwen"}}"#)),
+            defecto
+        );
+        // El redactor que es el tercer verificador pasa a ser el integrador.
+        assert_eq!(
+            leer(
+                r#"{"integrador":"kimi","verificador1":"qwen","verificador2":"deepseek","verificador3":"glm","redactor":"glm"}"#
+            ),
+            RolesElegidos::new("kimi", "qwen", "deepseek", "kimi").con_verificador3("glm")
+        );
+        let inv = ["chatgpt", "gemini"];
+        let con = |v3: &str, r: &str| {
+            RolesElegidos::new("kimi", "qwen", "deepseek", r).con_verificador3(v3)
+        };
+        assert_eq!(
+            validar_consejo(&inv, &con("qwen", "glm")),
+            Some(ERROR_VERIFICADORES_IGUALES.into())
+        );
+        assert_eq!(
+            validar_consejo(&inv, &con("kimi", "glm")),
+            Some(ERROR_ROLES_IGUALES.into())
+        );
+        assert_eq!(
+            validar_consejo(&inv, &con("glm", "glm")),
+            Some(ERROR_REDACTOR_VERIFICADOR.into())
+        );
+        assert_eq!(validar_consejo(&inv, &con("perplexity", "glm")), None);
+        assert_eq!(validar_consejo(&inv, &con("", "glm")), None);
+        assert_eq!(
+            con("perplexity", "glm").de_la_etapa("verificacion"),
+            ["qwen", "deepseek", "perplexity"]
+        );
+        assert!(
+            !pool_de_investigadores(&CONOCIDOS, &con("perplexity", "glm"))
+                .contains(&"perplexity".into())
+        );
+        let escrito = guardar(&CONOCIDOS, &inv, &con("perplexity", "glm"), "").unwrap();
+        assert!(escrito.contains("\"verificador3\": \"perplexity\""));
+        assert_eq!(leer(&escrito), con("perplexity", "glm"));
+        assert_eq!(
+            ERROR_VERIFICADORES_IGUALES,
+            "Los verificadores tienen que ser proveedores distintos."
         );
     }
 
@@ -902,7 +1011,7 @@ mod pruebas {
             ("investigacion", vec![]),
             ("revision-pares", vec![]),
             ("integracion", vec!["kimi"]),
-            ("verificacion", vec!["qwen", "deepseek"]),
+            ("verificacion", vec!["qwen", "deepseek", "perplexity"]),
             ("redaccion", vec!["glm"]),
             ("informe", vec!["glm"]),
         ];
@@ -922,6 +1031,43 @@ mod pruebas {
         assert!(!recordatorio("revision-pares").contains("sin búsqueda web"));
     }
 
+    /// PART-055 (AC5): uno fuera de su clase no se guarda; al leer una selección guardada, se descarta como un id
+    /// desconocido (RON-005).
+    #[test]
+    fn un_proveedor_fuera_de_su_clase_no_se_guarda_y_al_leer_se_descarta() {
+        let investigan = ["chatgpt", "gemini", "claude", "grok", "mistral", "muse"];
+        let operan = ["kimi", "qwen", "deepseek", "perplexity", "glm"];
+        let conocidos: Vec<&str> = investigan.iter().chain(&operan).copied().collect();
+        let guardar = |inv: &[&str], r: &RolesElegidos| {
+            guardar_con(
+                &conocidos,
+                inv,
+                r,
+                "2026-12-13T12:00:00.000Z",
+                &investigan,
+                &operan,
+            )
+        };
+        let defecto = RolesElegidos::por_defecto();
+        assert_eq!(
+            guardar(&["chatgpt", "perplexity"], &defecto),
+            Err("Perplexity solo puede ser operador.".into())
+        );
+        let claude_integra = RolesElegidos::new("claude", "qwen", "deepseek", "glm");
+        assert_eq!(
+            guardar(&["chatgpt", "gemini"], &claude_integra),
+            Err("Claude solo puede ser investigador.".into())
+        );
+        assert!(guardar(&["chatgpt", "gemini"], &defecto).is_ok());
+        let guardado = r#"{"investigadores":["chatgpt","perplexity","gemini"],"integrador":"claude","verificador1":"qwen","verificador2":"deepseek","redactor":"muse"}"#;
+        let roles = leer_roles(Some(guardado), &operan);
+        assert_eq!(roles, defecto);
+        assert_eq!(
+            leer_investigadores(Some(guardado), &investigan, &roles),
+            ["chatgpt", "gemini"]
+        );
+    }
+
     /// PART-031 (E1 B): un proveedor que es solo panel se lee como integrador o redactor, nunca como verificador.
     #[test]
     fn ronda_un_proveedor_solo_panel_puede_ser_integrador_o_redactor_y_nada_mas() {
@@ -933,7 +1079,8 @@ mod pruebas {
             &investigadores,
             &en_roles,
             "2026-11-27T12:00:00.000Z",
-            &solo,
+            &[],
+            &[],
         )
         .unwrap_or_default();
         assert_eq!(
@@ -950,10 +1097,11 @@ mod pruebas {
         // Muse de verificador en el archivo no vale: ese campo vuelve a su defecto (RON-005) y Muse no verifica.
         let malo = contenido.replace("\"verificador1\": \"qwen\"", "\"verificador1\": \"muse\"");
         assert_eq!(leer_roles_con(Some(&malo), &CONOCIDOS, &solo), en_roles);
-        let [v1, v2] = leer_roles_con(Some(&malo), &CONOCIDOS, &solo)
-            .verificadores()
-            .map(str::to_string);
-        assert!(v1 != "muse" && v2 != "muse");
+        assert!(
+            !leer_roles_con(Some(&malo), &CONOCIDOS, &solo)
+                .verificadores()
+                .contains(&"muse")
+        );
         assert_eq!(
             leer_roles_con(None, &CONOCIDOS, &solo),
             RolesElegidos::por_defecto()

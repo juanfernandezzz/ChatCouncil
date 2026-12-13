@@ -158,6 +158,8 @@ pub fn nombre_proveedor(id: &str) -> String {
         "qwen" => "Qwen",
         "deepseek" => "DeepSeek",
         "muse" => "Muse",
+        // PART-055 (AC8): MiniMax investiga desde esta parte.
+        "minimax" => "MiniMax",
         _ => {
             let mut c = id.chars();
             return c

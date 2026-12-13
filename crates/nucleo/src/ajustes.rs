@@ -8,10 +8,11 @@ use std::io::{self, Write};
 use std::path::Path;
 
 // AJU-001: las cuatro listas de roles, en orden.
-pub const ETIQUETAS_DE_ROL: [&str; 4] = [
+pub const ETIQUETAS_DE_ROL: [&str; 5] = [
     "Integrador: lee la tabla de hallazgos y escribe el informe",
     "Verificador 1: revisa las fuentes con búsqueda web",
     "Verificador 2: revisa las mismas fuentes por separado, para comparar",
+    "Verificador 3: revisa las mismas fuentes por separado; es opcional",
     "Redactor: escribe la respuesta final; puede ser el integrador",
 ];
 
@@ -89,19 +90,29 @@ pub fn guardar_seleccion(
     roles: &RolesElegidos,
     guardado_en: &str,
 ) -> Result<(), String> {
-    guardar_seleccion_con(carpeta_datos, conocidos, marcados, roles, guardado_en, &[])
+    guardar_seleccion_con(
+        carpeta_datos,
+        conocidos,
+        marcados,
+        roles,
+        guardado_en,
+        &[],
+        &[],
+    )
 }
 
-/// Como `guardar_seleccion`, con los `solo_panel` (Muse) admitidos como integrador o redactor.
+/// Como `guardar_seleccion`, con la clase de cada proveedor (PART-055 AC5).
 pub fn guardar_seleccion_con(
     carpeta_datos: &Path,
     conocidos: &[&str],
     marcados: &[&str],
     roles: &RolesElegidos,
     guardado_en: &str,
-    solo_panel: &[&str],
+    investigan: &[&str],
+    operan: &[&str],
 ) -> Result<(), String> {
-    let contenido = ronda::guardar_con(conocidos, marcados, roles, guardado_en, solo_panel)?;
+    let contenido =
+        ronda::guardar_con(conocidos, marcados, roles, guardado_en, investigan, operan)?;
     reemplazar(&carpeta_datos.join(ronda::ARCHIVO_SELECCION), |f| {
         f.write_all(contenido.as_bytes())
     })
@@ -281,11 +292,12 @@ mod pruebas {
         assert_eq!(ronda::leer_seleccion(None, &CONOCIDOS), None);
         assert_eq!(
             ronda::leer_roles(None, &CONOCIDOS),
-            RolesElegidos::new("kimi", "qwen", "deepseek", "glm")
+            RolesElegidos::new("kimi", "qwen", "deepseek", "glm").con_verificador3("perplexity")
         );
-        assert_eq!(ETIQUETAS_DE_ROL.len(), 4);
+        assert_eq!(ETIQUETAS_DE_ROL.len(), 5);
         assert!(ETIQUETAS_DE_ROL[0].starts_with("Integrador: "));
-        assert!(ETIQUETAS_DE_ROL[3].ends_with("puede ser el integrador"));
+        assert!(ETIQUETAS_DE_ROL[3].ends_with("es opcional"));
+        assert!(ETIQUETAS_DE_ROL[4].ends_with("puede ser el integrador"));
     }
 
     // AJU-002, AJU-003 y AJU-005: se escribe sin BOM con el formato de la Unity; lo guardado es lo

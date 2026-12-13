@@ -3,7 +3,7 @@
 //! Lo que se ve en los píxeles de una imagen no se revisa.
 
 use crate::archivos::{MOTIVO_EJECUTABLE, MOTIVO_ES_ZIP, MOTIVO_NO_SE_REVISO, MOTIVO_NOMBRA};
-use crate::revision_pares::{TERMINOS_BLOQUEADOS, tapar};
+use crate::revision_pares::{Delatores, tapar};
 use flate2::read::{DeflateDecoder, ZlibDecoder};
 use std::io::Read;
 
@@ -13,22 +13,22 @@ const TECHO_ENTRADAS: usize = 4096;
 
 /// La copia anónima del archivo de tipo {tipo} (archivos::tipo), o el motivo por el que no pasa (PART-054, AC7):
 /// sus datos internos nombran a un proveedor, no se pudo revisar entero, es un ZIP o es un ejecutable.
-pub fn copia_anonima(tipo: &str, bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+pub fn copia_anonima(tipo: &str, bytes: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
     let entero = |c: Option<Vec<u8>>| c.ok_or(MOTIVO_NO_SE_REVISO);
     match tipo {
-        "png" => entero(png(bytes)),
-        "jpg" => entero(jpg(bytes)),
-        "webp" => entero(webp(bytes)),
+        "png" => entero(png(bytes, d)),
+        "jpg" => entero(jpg(bytes, d)),
+        "webp" => entero(webp(bytes, d)),
         "gif" => entero(gif(bytes)),
-        "svg" | "svg-codigo" | "md" | "txt" | "csv" => entero(texto(bytes)),
-        "pdf" => pdf(bytes),
-        "docx" | "xlsx" | "pptx" => match ooxml_nombra(bytes) {
+        "svg" | "svg-codigo" | "md" | "txt" | "csv" => entero(texto(bytes, d)),
+        "pdf" => pdf(bytes, d),
+        "docx" | "xlsx" | "pptx" => match ooxml_nombra(bytes, d) {
             Some(false) => Ok(bytes.to_vec()),
             Some(true) => Err(MOTIVO_NOMBRA),
             None => Err(MOTIVO_NO_SE_REVISO),
         },
         "zip" => Err(MOTIVO_ES_ZIP),
-        _ => otro(bytes),
+        _ => otro(bytes, d),
     }
 }
 
@@ -41,7 +41,7 @@ pub fn es_texto(b: &[u8]) -> bool {
 /// Un tipo «otro»: lo que por dentro es un ZIP, un comprimido reconocido por su firma y un ejecutable de Windows
 /// no pasan; el texto se tapa; un binario pasa tal cual si sus bytes no nombran a un proveedor (ASCII y UTF-16).
 /// shortcut: lo comprimido dentro de un formato desconocido no se revisa (queda escrito en openspec).
-fn otro(b: &[u8]) -> Result<Vec<u8>, &'static str> {
+fn otro(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
     let comprimido = [
         &b"\x1F\x8B"[..],
         b"7z\xBC\xAF\x27\x1C",
@@ -56,10 +56,10 @@ fn otro(b: &[u8]) -> Result<Vec<u8>, &'static str> {
     } else if comprimido {
         Err(MOTIVO_NO_SE_REVISO)
     } else if es_texto(b) {
-        texto(b).ok_or(MOTIVO_NO_SE_REVISO)
+        texto(b, d).ok_or(MOTIVO_NO_SE_REVISO)
     } else if b.starts_with(b"MZ") {
         Err(MOTIVO_EJECUTABLE)
-    } else if nombra(b) {
+    } else if nombra(b, d) {
         Err(MOTIVO_NOMBRA)
     } else {
         Ok(b.to_vec())
@@ -67,7 +67,7 @@ fn otro(b: &[u8]) -> Result<Vec<u8>, &'static str> {
 }
 
 /// Se quedan los trozos críticos y los de color y animación; texto, EXIF, fecha y credenciales (caBX) no.
-fn png(b: &[u8]) -> Option<Vec<u8>> {
+fn png(b: &[u8], d: &Delatores) -> Option<Vec<u8>> {
     let mut out = b.get(..8).filter(|f| *f == b"\x89PNG\r\n\x1a\n")?.to_vec();
     let mut i = 8;
     while i < b.len() {
@@ -89,7 +89,7 @@ fn png(b: &[u8]) -> Option<Vec<u8>> {
                     | b"fcTL"
                     | b"fdAT"
             );
-        if queda && !(tipo == b"iCCP" && iccp_nombra(&trozo[8..trozo.len() - 4])) {
+        if queda && !(tipo == b"iCCP" && iccp_nombra(&trozo[8..trozo.len() - 4], d)) {
             out.extend_from_slice(trozo);
         }
         i += trozo.len();
@@ -101,22 +101,22 @@ fn png(b: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// El nombre del perfil ICC o el perfil inflado nombran a un proveedor, o no se puede inflar entero.
-fn iccp_nombra(d: &[u8]) -> bool {
-    let Some(p) = d.iter().position(|&c| c == 0) else {
+fn iccp_nombra(icc: &[u8], d: &Delatores) -> bool {
+    let Some(p) = icc.iter().position(|&c| c == 0) else {
         return true;
     };
-    match d
+    match icc
         .get(p + 2..)
         .and_then(|z| inflar(ZlibDecoder::new(z), &mut 0))
     {
-        Some((v, true)) => nombra(&d[..p]) || nombra(&v),
+        Some((v, true)) => nombra(&icc[..p], d) || nombra(&v, d),
         _ => true,
     }
 }
 
 /// Se quedan JFIF (APP0), el perfil de color (los APP2 «ICC_PROFILE», revisados juntos y en su lugar) y el APP14
 /// «Adobe» si no nombran a un proveedor; los demás APP (EXIF, XMP, JUMBF), COM y lo que sigue al fin de la imagen no.
-fn jpg(b: &[u8]) -> Option<Vec<u8>> {
+fn jpg(b: &[u8], d: &Delatores) -> Option<Vec<u8>> {
     if !b.starts_with(&[0xFF, 0xD8]) {
         return None;
     }
@@ -134,8 +134,8 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
             0xD9 => {
                 out.extend_from_slice(&[0xFF, 0xD9]);
                 if let Some(p) = lugar_icc
-                    && !nombra(&perfil)
-                    && !nombra(&icc)
+                    && !nombra(&perfil, d)
+                    && !nombra(&icc, d)
                 {
                     out.splice(p..p, icc);
                 }
@@ -166,7 +166,7 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
                         icc.extend_from_slice(seg);
                         perfil.extend_from_slice(datos.get(14..).unwrap_or_default());
                     }
-                    0xEE if datos.starts_with(b"Adobe") && !nombra(datos) => {
+                    0xEE if datos.starts_with(b"Adobe") && !nombra(datos, d) => {
                         out.extend_from_slice(seg)
                     }
                     0xE1..=0xEF | 0xFE => {}
@@ -180,7 +180,7 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
 
 /// Se quedan la imagen, el alfa, la animación y el ICC que no nombra a un proveedor; EXIF, XMP y el ICC que nombra no,
 /// con sus banderas de VP8X y el tamaño RIFF al día.
-fn webp(b: &[u8]) -> Option<Vec<u8>> {
+fn webp(b: &[u8], d: &Delatores) -> Option<Vec<u8>> {
     if b.get(..4)? != b"RIFF" || b.get(8..12)? != b"WEBP" {
         return None;
     }
@@ -193,7 +193,7 @@ fn webp(b: &[u8]) -> Option<Vec<u8>> {
         let fin = (i + 8).checked_add(largo)?;
         b.get(i..fin)?;
         let fin = (fin + (largo & 1)).min(b.len());
-        let nombra_icc = id == b"ICCP" && nombra(&b[i + 8..i + 8 + largo]);
+        let nombra_icc = id == b"ICCP" && nombra(&b[i + 8..i + 8 + largo], d);
         sin_icc |= nombra_icc;
         if !nombra_icc
             && matches!(
@@ -269,28 +269,28 @@ fn sub_bloques(b: &[u8], mut i: usize) -> Option<usize> {
 }
 
 /// Como el texto de las respuestas: los términos bloqueados quedan como ▮▮▮.
-fn texto(b: &[u8]) -> Option<Vec<u8>> {
+fn texto(b: &[u8], d: &Delatores) -> Option<Vec<u8>> {
     let bom = if b.starts_with(b"\xEF\xBB\xBF") { 3 } else { 0 };
     let t: Vec<u16> = std::str::from_utf8(&b[bom..])
         .ok()?
         .encode_utf16()
         .collect();
     let mut out = b[..bom].to_vec();
-    out.extend_from_slice(String::from_utf16(&tapar(&t).0).ok()?.as_bytes());
+    out.extend_from_slice(String::from_utf16(&tapar(&t, d).0).ok()?.as_bytes());
     Some(out)
 }
 
 /// Fuera de los streams los términos ASCII se cambian por X del mismo largo, para que la tabla xref siga
 /// valiendo. Un término dentro de un stream comprimido, en hex o en UTF-16 no se puede tapar así.
-fn pdf(b: &[u8]) -> Result<Vec<u8>, &'static str> {
+fn pdf(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
     let mut out = b.to_vec();
     let (mut i, mut total) = (0, 0);
     loop {
         let (ini, fin) = siguiente_stream(b, i).unwrap_or((b.len(), b.len()));
-        for (p, n) in coincidencias(&b[i..ini]) {
+        for (p, n) in coincidencias(&b[i..ini], d) {
             out[i + p..i + p + n].fill(b'X');
         }
-        if nombra(&out[i..ini]) || nombra_en_hex(&b[i..ini]) {
+        if nombra(&out[i..ini], d) || nombra_en_hex(&b[i..ini], d) {
             return Err(MOTIVO_NOMBRA);
         }
         if ini == b.len() {
@@ -299,7 +299,7 @@ fn pdf(b: &[u8]) -> Result<Vec<u8>, &'static str> {
         let datos = &b[ini..fin];
         let (v, entero) = inflar(ZlibDecoder::new(datos), &mut total).ok_or(MOTIVO_NO_SE_REVISO)?;
         // Un stream que no es zlib entero (XMP plano, imágenes, otros filtros) se revisa también crudo.
-        if nombra(&v) || (!entero && (nombra(datos) || nombra_en_hex(datos))) {
+        if nombra(&v, d) || (!entero && (nombra(datos, d) || nombra_en_hex(datos, d))) {
             return Err(MOTIVO_NOMBRA);
         }
         i = fin;
@@ -362,7 +362,7 @@ fn buscar(b: &[u8], aguja: &[u8]) -> Option<usize> {
 }
 
 /// Las cadenas <...> en hex, decodificadas.
-fn nombra_en_hex(b: &[u8]) -> bool {
+fn nombra_en_hex(b: &[u8], d: &Delatores) -> bool {
     let mut i = 0;
     while let Some(p) = b[i..].iter().position(|&c| c == b'<') {
         let ini = i + p + 1;
@@ -381,7 +381,7 @@ fn nombra_en_hex(b: &[u8]) -> bool {
         if digitos.iter().all(u8::is_ascii_hexdigit) {
             let par = |c: &[u8]| u8::from_str_radix(std::str::from_utf8(c).ok()?, 16).ok();
             let bytes: Vec<u8> = digitos.chunks(2).filter_map(par).collect();
-            if nombra(&bytes) {
+            if nombra(&bytes, d) {
                 return true;
             }
         }
@@ -403,7 +403,7 @@ fn inflar(r: impl Read, total: &mut u64) -> Option<(Vec<u8>, bool)> {
 
 /// Some(true) si un nombre o el contenido de una entrada del ZIP nombra a un proveedor; None si el ZIP no
 /// se puede revisar entero (roto, ZIP64, otro método, demasiadas entradas o pasa el techo).
-fn ooxml_nombra(b: &[u8]) -> Option<bool> {
+fn ooxml_nombra(b: &[u8], d: &Delatores) -> Option<bool> {
     let le16 = |i: usize| {
         b.get(i..i + 2)
             .map(|x| u16::from_le_bytes([x[0], x[1]]) as usize)
@@ -448,10 +448,10 @@ fn ooxml_nombra(b: &[u8]) -> Option<bool> {
             },
             _ => return None,
         };
-        let nombra_aqui = nombra(&contenido);
+        let nombra_aqui = nombra(&contenido, d);
         // PART-054 (AC4): en el XML, un nombre puede quedar partido entre trozos de texto.
         let xml = nombre.ends_with(b".xml") || nombre.ends_with(b".rels");
-        if nombra(nombre) || nombra_aqui || (xml && nombra(&sin_etiquetas(&contenido))) {
+        if nombra(nombre, d) || nombra_aqui || (xml && nombra(&sin_etiquetas(&contenido), d)) {
             return Some(true);
         }
         cd += 46 + nl + el + cl;
@@ -473,17 +473,19 @@ fn sin_etiquetas(b: &[u8]) -> Vec<u8> {
 }
 
 /// Algún término bloqueado, en ASCII o en UTF-16 (se saltan los NUL).
-fn nombra(b: &[u8]) -> bool {
-    !coincidencias(b).is_empty()
+fn nombra(b: &[u8], d: &Delatores) -> bool {
+    !coincidencias(b, d).is_empty()
         || (b.contains(&0)
-            && !coincidencias(&b.iter().copied().filter(|&c| c != 0).collect::<Vec<_>>())
-                .is_empty())
+            && !coincidencias(
+                &b.iter().copied().filter(|&c| c != 0).collect::<Vec<_>>(),
+                d,
+            )
+            .is_empty())
 }
 
 /// (posición, largo) de cada término sin letra ni número ASCII a los lados, sin distinguir mayúsculas, los largos primero.
-fn coincidencias(b: &[u8]) -> Vec<(usize, usize)> {
-    let mut por_largo = TERMINOS_BLOQUEADOS;
-    por_largo.sort_by_key(|x| std::cmp::Reverse(x.len()));
+fn coincidencias(b: &[u8], d: &Delatores) -> Vec<(usize, usize)> {
+    let por_largo = d.terminos();
     let (mut v, mut i) = (Vec::new(), 0);
     while i < b.len() {
         let termino = (i == 0 || !b[i - 1].is_ascii_alphanumeric())
@@ -511,6 +513,35 @@ mod pruebas {
     use super::*;
     use flate2::write::{DeflateEncoder, ZlibEncoder};
     use std::io::Write;
+
+    /// Con todos los de specs.json investigando; PART-055 prueba aparte la ronda que no los tiene a todos.
+    fn copia_anonima(tipo: &str, b: &[u8]) -> Result<Vec<u8>, &'static str> {
+        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        super::copia_anonima(
+            tipo,
+            b,
+            &Delatores::de_la_ronda(crate::datos::SPECS_JSON, &ids),
+        )
+    }
+
+    /// PART-055 (AC6): en un archivo solo delatan los investigadores de la ronda.
+    #[test]
+    fn un_archivo_que_nombra_a_un_operador_pasa_y_uno_que_nombra_a_un_investigador_se_tapa() {
+        let d = Delatores::de_la_ronda(crate::datos::SPECS_JSON, &["chatgpt", "claude"]);
+        assert_eq!(
+            super::copia_anonima("txt", b"Kimi y Claude", &d).unwrap(),
+            "Kimi y ▮▮▮".as_bytes()
+        );
+        assert_eq!(
+            super::copia_anonima("otro", b"  Kimi", &d),
+            Ok(b"  Kimi".to_vec())
+        );
+        assert_eq!(
+            super::copia_anonima("otro", b"  Claude", &d),
+            Err(MOTIVO_NOMBRA)
+        );
+    }
 
     /// La copia, sin el motivo; las pruebas del motivo usan copia_anonima.
     fn copia(tipo: &str, b: &[u8]) -> Option<Vec<u8>> {

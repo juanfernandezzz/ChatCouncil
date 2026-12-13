@@ -580,6 +580,37 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             estados_en_la_lista(i)
         ),
     );
+    // PART-054 (AC5, E-7): una página que ya trae una respuesta de antes (el hilo único de Muse) sigue «Pegado, falta
+    // que envíes» mientras el prompt está sin enviar en el compositor, aunque la página parezca quieta.
+    let previa = "(() => { const r = document.createElement('div'); r.className = 'respuesta'; r.id = 'previa'; r.textContent = 'Respuesta de antes.'; document.getElementById('chat').append(r); return 'ok'; })()";
+    let inyectada = en(i, "claude", previa).await;
+    esperar(2000).await;
+    let con_previa = estado_en_la_lista(i, "claude");
+    // El sondeo del panel visible, con la respuesta de antes y el compositor lleno: mediana de 10.
+    let mut ms = Vec::new();
+    if let Some(p) = i.panel_de("claude") {
+        let spec = i.spec_de("claude");
+        for _ in 0..10 {
+            let t = Instant::now();
+            let _ = p.estado(&spec).await;
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    ms.sort_by(f64::total_cmp);
+    a.medido(&format!(
+        "sondeo del panel visible (mediana de 10): {:.2} ms {ms:.2?}",
+        ms.get(5).copied().unwrap_or(f64::NAN)
+    ));
+    let _ = en(i, "claude", "document.getElementById('previa')?.remove()").await;
+    a.anotar(
+        inyectada.is_ok() && con_previa == "Pegado, falta que envíes",
+        "E-7: con una respuesta de antes y el prompt sin enviar, sigue «Pegado, falta que envíes»",
+        &format!("{inyectada:?}; «{con_previa}»"),
+    );
+    hasta(10, || {
+        estado_en_la_lista(i, "claude") == "Pegado, falta que envíes"
+    })
+    .await;
     // PART-032 (A5): «Volver a pegar en este panel…» en ChatGPT, con el pegado hecho y sin enviar nada.
     i.seleccionar("chatgpt");
     let en_panel = renglon(i, "panel", "Volver a pegar en este panel…", false);

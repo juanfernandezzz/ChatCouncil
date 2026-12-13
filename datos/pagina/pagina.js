@@ -338,12 +338,17 @@ function estadoDeGeneracion(spec) {
     }
     const quietoMs = ahora - seguimiento.desde;
     const generando = estaGenerando(spec) ?? (actividad > 0 && quietoMs < spec.completion.quiescenceMs ? true : null);
-    const fin = largo === 0 || generando === true ? null
+    // PART-054 (AC5, E-7): con texto en el compositor el prompt no se envió; la respuesta quieta es una de antes.
+    const fin = largo === 0 || generando === true || compositorConTexto(spec) ? null
         : spec.completion.kind === "element-gone" ? "observado"
             : quietoMs >= spec.completion.quiescenceMs ? "deducido"
                 : null;
     desbloquearScroll(spec);
     return { generando, largo, quietoMs, fin, zoom: outerWidth > 0 && innerWidth > 0 ? Math.round((outerWidth / innerWidth) * 100) : null };
+}
+function compositorConTexto(spec) {
+    const el = buscar(spec.composer.selector);
+    return !!el && /\S/.test(el.value ?? el.textContent ?? "");
 }
 function desbloquearScroll(spec) {
     for (let e = buscar(spec.composer.selector)?.parentElement; e && e !== document.documentElement; e = e.parentElement) {

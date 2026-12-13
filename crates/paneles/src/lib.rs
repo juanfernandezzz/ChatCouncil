@@ -2574,7 +2574,7 @@ mod pruebas {
             .collect();
         assert_eq!(
             sha,
-            "f27ef9f82ac0412910037aa84b7988acc55619cc8084a540c5099953727e2e75"
+            "48eda17f3f0d76034d44d0e1ec416e1a10ecb890f0bdf158ad01c097213f01d6"
         );
     }
 

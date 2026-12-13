@@ -1,0 +1,31 @@
+{
+  "parte": "PART-054 AC5 (E-7)",
+  "que_se_midio": "Panel::estado del panel visible (claude, página falsa de -pruebaronda) con una respuesta de antes y el prompt sin enviar en el compositor: 10 llamadas seguidas, mediana",
+  "build": "cargo build -p app (debug) desde C:\\cc-repo; antes = pagina.js de HEAD 228826e, después = pagina.js con compositorConTexto",
+  "orden": "intercalado antes, después, antes, después (D16)",
+  "orientativo_por_D16": true,
+  "corridas": [
+    {
+      "tag": "antes",
+      "mediana_ms": 3.02,
+      "estado": "Parece terminado"
+    },
+    {
+      "tag": "despues",
+      "mediana_ms": 2.96,
+      "estado": "Pegado, falta que envíes"
+    },
+    {
+      "tag": "antes",
+      "mediana_ms": 2.75,
+      "estado": "Parece terminado"
+    },
+    {
+      "tag": "despues",
+      "mediana_ms": 2.93,
+      "estado": "Pegado, falta que envíes"
+    }
+  ],
+  "umbral_ms": 16,
+  "decision": "el chequeo del compositor no cambia el costo del sondeo (2.75 a 3.02 ms antes, 2.93 a 2.96 ms después); queda bajo 16 ms"
+}

@@ -1431,8 +1431,7 @@ pub(crate) mod pruebas {
 
     #[test]
     fn informe_dice_que_la_app_agrego_la_linea_de_formatos() {
-        let linea =
-            "Al pegar la pregunta, la app agregó al final esta línea: «Si entregas archivos,";
+        let linea = "Al pegar la pregunta, la app agregó al final esta línea: «Si fueras a entregar archivos, nunca con archivos ZIP.»";
         assert!(!armar_caso(0).contains(linea));
         let mut e = de_entrada(&casos()[0].0);
         e.pregunta = crate::archivos::con_linea_de_formatos(&e.pregunta.para_mostrar())
@@ -1440,10 +1439,7 @@ pub(crate) mod pruebas {
             .into();
         let t = armar(&e).para_mostrar().into_owned();
         let condiciones = t.find("## Condiciones de la ronda").unwrap();
-        assert!(
-            t[condiciones..].contains(&format!("{linea} usa solo estos formatos")),
-            "{t}"
-        );
+        assert!(t[condiciones..].contains(linea), "{t}");
     }
 
     // INF-004: las marcas de integridad se quitan y se declaran.

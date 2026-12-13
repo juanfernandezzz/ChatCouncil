@@ -1764,7 +1764,7 @@ impl Interfaz {
         self.yo.borrow().clone()
     }
 
-    fn spec_de(&self, id: &str) -> String {
+    pub(crate) fn spec_de(&self, id: &str) -> String {
         if self.prueba_ronda {
             // ESC-016: el envío de cada proveedor como en su spec real: Kimi con Enter, DeepSeek con un div.
             let submit = match id {
@@ -2901,6 +2901,8 @@ impl Interfaz {
             return Some("el panel no está abierto".into());
         };
         let spec = self.spec_de(id);
+        // PART-054 (AC4): el aviso de adjuntos del pegado anterior se borra al empezar uno nuevo en este panel.
+        r.aviso_adjuntos.borrow_mut().remove(id);
         // PART-053 (AC5, AC6): los archivos de las respuestas que pasan a esta página y el párrafo que los nombra.
         let mut adjuntos = match etapa_archivos {
             None => puerta::Adjuntos::default(),
@@ -2935,6 +2937,16 @@ impl Interfaz {
             .await
         {
             Ok((escritos, presentes)) => diagnosticar_pegado_ok(id, etapa, escritos, presentes),
+            // PART-054 (AC2): la misma regla que verificar_igualdad; lo que la tolera no es un fallo.
+            Err(f)
+                if f.error.starts_with("el texto no quedó")
+                    && nucleo::revision_pares::solo_espacios_junto_a_puntuacion(
+                        texto_,
+                        &f.texto_final.as_str().into(),
+                    ) =>
+            {
+                diagnosticar_pegado_ok(id, etapa, f.escritos, f.presentes)
+            }
             Err(f) => {
                 return Some(
                     self.explicar_fallo(&p, &spec, id, etapa, texto_, f, cuerpo.is_some())
@@ -2983,6 +2995,12 @@ impl Interfaz {
         };
         if arrastre.is_err() {
             adjuntos.no_recibidos();
+        }
+        // PART-054 (AC7): los binarios desconocidos, en un arrastre aparte y después: si la página los rechaza, el
+        // resto ya llegó.
+        let aparte = adjuntos.rutas_aparte();
+        if !aparte.is_empty() && p.adjuntar(&spec, &aparte).await.is_err() {
+            adjuntos.no_recibidos_aparte();
         }
         match adjuntos.aviso(id) {
             Some(a) => r.aviso_adjuntos.borrow_mut().insert(id.to_string(), a),

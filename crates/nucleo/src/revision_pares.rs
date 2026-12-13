@@ -941,10 +941,73 @@ fn sin_marcas_con_saltos(t: &[u16]) -> Vec<u16> {
     r
 }
 
+/// PART-054 (AC2, E1 A): la única tolerancia del pegado. Lo leído pasa si es lo esperado con solo espacios U+0020 o
+/// saltos U+000A agregados junto a un signo de puntuación ASCII y fuera de las marcas [[CC-…]]: ChatGPT vuelve cada URL
+/// un chip y su compositor deja «( https://…». Una letra cambiada, un espacio quitado o uno entre dos letras no pasan.
+pub fn solo_espacios_junto_a_puntuacion(esperado: &Texto, leido: &Texto) -> bool {
+    solo_espacios(&esperado.a_utf16(), &leido.a_utf16())
+}
+
+fn solo_espacios(esperado: &[u16], leido: &[u16]) -> bool {
+    let blanco = |c: u16| c == b' ' as u16 || c == LF;
+    // Los caracteres que no son blancos, y los blancos antes de cada uno y al final.
+    let partes = |t: &[u16]| {
+        let (mut letras, mut huecos) = (Vec::new(), vec![Vec::new()]);
+        for c in normalizar(t) {
+            if blanco(c) {
+                huecos.last_mut().expect("nunca vacío").push(c);
+            } else {
+                letras.push(c);
+                huecos.push(Vec::new());
+            }
+        }
+        (letras, huecos)
+    };
+    let ((letras, huecos_e), (letras_l, huecos_l)) = (partes(esperado), partes(leido));
+    if letras != letras_l {
+        return false;
+    }
+    // Cada carácter, con el número de la marca [[CC-…]] que lo contiene (0: ninguna).
+    let mut marca = vec![0usize; letras.len()];
+    let (inicio, fin): (Vec<u16>, Vec<u16>) = (
+        "[[CC-".encode_utf16().collect(),
+        "]]".encode_utf16().collect(),
+    );
+    let mut i = 0;
+    while let Some(a) = buscar(&letras, &inicio, i) {
+        let Some(b) = buscar(&letras, &fin, a + inicio.len()) else {
+            break;
+        };
+        marca[a..b + fin.len()].fill(a + 1);
+        i = b + fin.len();
+    }
+    let puntuacion = |k: usize| {
+        letras
+            .get(k)
+            .is_some_and(|&c| c < 128 && (c as u8).is_ascii_punctuation())
+    };
+    huecos_e
+        .iter()
+        .zip(&huecos_l)
+        .enumerate()
+        .all(|(k, (e, l))| {
+            let mut resto = l.iter();
+            let solo_agrega = e.iter().all(|c| resto.any(|d| d == c));
+            let junto = (k > 0 && puntuacion(k - 1)) || puntuacion(k);
+            let en_marca = k > 0 && marca[k - 1] != 0 && marca.get(k) == Some(&marca[k - 1]);
+            e == l || (solo_agrega && junto && !en_marca)
+        })
+}
+
 /// Cuerpos.VerificarEscritura (ESC-010, T21): el error de la revisión de pares escrita en el compositor, o
 /// None si quedó bien. Primero las diez cadenas, buscadas sin las marcas que pueden partirlas;
 /// después la igualdad.
 pub fn verificar_escritura(esperado: &Texto, leido: &Texto) -> Option<String> {
+    let leido = if solo_espacios_junto_a_puntuacion(esperado, leido) {
+        esperado
+    } else {
+        leido
+    };
     let sin_marcas = sin_marcas_con_saltos(&normalizar(&leido.a_utf16()));
     let faltantes: Vec<&str> = REQUISITOS_PROMPT_REVISION_PARES
         .into_iter()
@@ -967,7 +1030,7 @@ pub fn verificar_escritura(esperado: &Texto, leido: &Texto) -> Option<String> {
 pub fn verificar_igualdad(esperado: &Texto, leido: &Texto) -> Option<String> {
     let (esperado, leido) = (esperado.a_utf16(), leido.a_utf16());
     let final_ = normalizar(&leido);
-    if final_ == normalizar(&esperado) {
+    if final_ == normalizar(&esperado) || solo_espacios(&esperado, &leido) {
         return None;
     }
     let saltos = |t: &[u16]| t.iter().filter(|&&c| c == LF).count() + 1;
@@ -1988,6 +2051,28 @@ mod pruebas {
                 "el compositor no es igual al prompt: 0 de {l} líneas, 0 de {n} caracteres"
             ))
         );
+    }
+
+    // PART-054 (AC2, E1 A): ChatGPT vuelve cada URL un chip y deja un espacio o un salto después de «(»; se tolera
+    // solo eso, junto a un signo de puntuación ASCII y fuera de las marcas.
+    #[test]
+    fn la_comprobacion_tolera_solo_espacios_junto_a_la_puntuacion() {
+        let e = t("Ver el comunicado oficial (https://example.org/c) y\n[[CC-MARCA-001-t]]\nfin.");
+        let ok = |a: &str, b: &str| verificar_igualdad(&e, &reemplazar(&e, a, b)).is_none();
+        assert!(ok("(https", "( https"));
+        assert!(ok("(https", "(\nhttps"));
+        assert!(ok("/c)", "/c )"));
+        assert!(!ok("oficial", "oficiel"));
+        assert!(!ok("oficial (", "oficial("));
+        assert!(!ok("comunicado", "comu nicado"));
+        assert!(!ok("CC-MARCA", "CC- MARCA"));
+        let (pegado, _) = insertar_marcas_intercaladas(
+            &armar_prompt_revision_pares(&t("¿La pregunta?"), &respuestas_etiquetadas()),
+            "t",
+            INTERVALO_MARCA,
+        );
+        let chip = reemplazar(&pegado, "LIMITACION:CORPUS", "LIMITACION:\nCORPUS");
+        assert_eq!(verificar_escritura(&pegado, &chip), None);
     }
 
     // D62 (RED-002): las verificaciones al redactor sin nombres, barajadas con la semilla de la

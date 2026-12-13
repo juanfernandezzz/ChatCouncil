@@ -2,6 +2,7 @@
 //! tapar sin rehacer el formato; si los datos internos nombran a un proveedor y no se pueden tapar, no hay copia.
 //! Lo que se ve en los píxeles de una imagen no se revisa.
 
+use crate::archivos::{MOTIVO_EJECUTABLE, MOTIVO_ES_ZIP, MOTIVO_NO_SE_REVISO, MOTIVO_NOMBRA};
 use crate::revision_pares::{TERMINOS_BLOQUEADOS, tapar};
 use flate2::read::{DeflateDecoder, ZlibDecoder};
 use std::io::Read;
@@ -10,17 +11,58 @@ use std::io::Read;
 const TECHO_INFLADO: u64 = 64 << 20;
 const TECHO_ENTRADAS: usize = 4096;
 
-/// La copia anónima del archivo de tipo {tipo} (archivos::tipo), o None si no se puede tapar.
-pub fn copia_anonima(tipo: &str, bytes: &[u8]) -> Option<Vec<u8>> {
+/// La copia anónima del archivo de tipo {tipo} (archivos::tipo), o el motivo por el que no pasa (PART-054, AC7):
+/// sus datos internos nombran a un proveedor, no se pudo revisar entero, es un ZIP o es un ejecutable.
+pub fn copia_anonima(tipo: &str, bytes: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let entero = |c: Option<Vec<u8>>| c.ok_or(MOTIVO_NO_SE_REVISO);
     match tipo {
-        "png" => png(bytes),
-        "jpg" => jpg(bytes),
-        "webp" => webp(bytes),
-        "gif" => gif(bytes),
-        "svg" | "md" | "txt" | "csv" => texto(bytes),
+        "png" => entero(png(bytes)),
+        "jpg" => entero(jpg(bytes)),
+        "webp" => entero(webp(bytes)),
+        "gif" => entero(gif(bytes)),
+        "svg" | "svg-codigo" | "md" | "txt" | "csv" => entero(texto(bytes)),
         "pdf" => pdf(bytes),
-        "docx" | "xlsx" | "pptx" => (!ooxml_nombra(bytes)?).then(|| bytes.to_vec()),
-        _ => None,
+        "docx" | "xlsx" | "pptx" => match ooxml_nombra(bytes) {
+            Some(false) => Ok(bytes.to_vec()),
+            Some(true) => Err(MOTIVO_NOMBRA),
+            None => Err(MOTIVO_NO_SE_REVISO),
+        },
+        "zip" => Err(MOTIVO_ES_ZIP),
+        _ => otro(bytes),
+    }
+}
+
+/// PART-054 (AC7): texto UTF-8 sin NUL (con o sin BOM), que se tapa como el texto.
+pub fn es_texto(b: &[u8]) -> bool {
+    std::str::from_utf8(b.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(b))
+        .is_ok_and(|t| !t.contains('\0'))
+}
+
+/// Un tipo «otro»: lo que por dentro es un ZIP, un comprimido reconocido por su firma y un ejecutable de Windows
+/// no pasan; el texto se tapa; un binario pasa tal cual si sus bytes no nombran a un proveedor (ASCII y UTF-16).
+/// shortcut: lo comprimido dentro de un formato desconocido no se revisa (queda escrito en openspec).
+fn otro(b: &[u8]) -> Result<Vec<u8>, &'static str> {
+    let comprimido = [
+        &b"\x1F\x8B"[..],
+        b"7z\xBC\xAF\x27\x1C",
+        b"Rar!\x1A\x07",
+        b"\xFD7zXZ\0",
+    ]
+    .iter()
+    .any(|f| b.starts_with(f))
+        || (b.starts_with(b"BZh") && b.get(3).is_some_and(|c| (b'1'..=b'9').contains(c)));
+    if b.starts_with(b"PK\x03\x04") || b.starts_with(b"PK\x05\x06") {
+        Err(MOTIVO_ES_ZIP)
+    } else if comprimido {
+        Err(MOTIVO_NO_SE_REVISO)
+    } else if es_texto(b) {
+        texto(b).ok_or(MOTIVO_NO_SE_REVISO)
+    } else if b.starts_with(b"MZ") {
+        Err(MOTIVO_EJECUTABLE)
+    } else if nombra(b) {
+        Err(MOTIVO_NOMBRA)
+    } else {
+        Ok(b.to_vec())
     }
 }
 
@@ -72,12 +114,15 @@ fn iccp_nombra(d: &[u8]) -> bool {
     }
 }
 
-/// Se queda JFIF (APP0); APP1 a APP15 (EXIF, XMP, ICC, Adobe, JUMBF), COM y lo que sigue al fin de la imagen no.
+/// Se quedan JFIF (APP0), el perfil de color (los APP2 «ICC_PROFILE», revisados juntos y en su lugar) y el APP14
+/// «Adobe» si no nombran a un proveedor; los demás APP (EXIF, XMP, JUMBF), COM y lo que sigue al fin de la imagen no.
 fn jpg(b: &[u8]) -> Option<Vec<u8>> {
     if !b.starts_with(&[0xFF, 0xD8]) {
         return None;
     }
     let mut out = vec![0xFF, 0xD8];
+    // Los trozos ICC crudos, sus datos unidos (un nombre puede quedar partido entre dos) y dónde van.
+    let (mut icc, mut perfil, mut lugar_icc) = (Vec::new(), Vec::new(), None);
     let mut i = 2;
     loop {
         if *b.get(i)? != 0xFF {
@@ -88,6 +133,12 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
             0xFF => i += 1,
             0xD9 => {
                 out.extend_from_slice(&[0xFF, 0xD9]);
+                if let Some(p) = lugar_icc
+                    && !nombra(&perfil)
+                    && !nombra(&icc)
+                {
+                    out.splice(p..p, icc);
+                }
                 return Some(out);
             }
             0x01 | 0xD0..=0xD7 => {
@@ -108,13 +159,18 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
             _ => {
                 let largo = u16::from_be_bytes([*b.get(i + 2)?, *b.get(i + 3)?]) as usize;
                 let seg = b.get(i..i + 2 + largo.max(2))?;
-                let queda = match m {
-                    0xE0 => true,
-                    0xE1..=0xEF | 0xFE => false,
-                    _ => true,
-                };
-                if queda {
-                    out.extend_from_slice(seg);
+                let datos = seg.get(4..).unwrap_or_default();
+                match m {
+                    0xE2 if datos.starts_with(b"ICC_PROFILE\0") => {
+                        lugar_icc.get_or_insert(out.len());
+                        icc.extend_from_slice(seg);
+                        perfil.extend_from_slice(datos.get(14..).unwrap_or_default());
+                    }
+                    0xEE if datos.starts_with(b"Adobe") && !nombra(datos) => {
+                        out.extend_from_slice(seg)
+                    }
+                    0xE1..=0xEF | 0xFE => {}
+                    _ => out.extend_from_slice(seg),
                 }
                 i += seg.len();
             }
@@ -122,12 +178,14 @@ fn jpg(b: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-/// Se quedan la imagen, el alfa, la animación y el ICC; EXIF y XMP no, con sus banderas de VP8X y el tamaño RIFF al día.
+/// Se quedan la imagen, el alfa, la animación y el ICC que no nombra a un proveedor; EXIF, XMP y el ICC que nombra no,
+/// con sus banderas de VP8X y el tamaño RIFF al día.
 fn webp(b: &[u8]) -> Option<Vec<u8>> {
     if b.get(..4)? != b"RIFF" || b.get(8..12)? != b"WEBP" {
         return None;
     }
     let mut out = b[..12].to_vec();
+    let (mut banderas_vp8x, mut sin_icc) = (None, false);
     let mut i = 12;
     while i + 8 <= b.len() {
         let id = &b[i..i + 4];
@@ -135,17 +193,25 @@ fn webp(b: &[u8]) -> Option<Vec<u8>> {
         let fin = (i + 8).checked_add(largo)?;
         b.get(i..fin)?;
         let fin = (fin + (largo & 1)).min(b.len());
-        if matches!(
-            id,
-            b"VP8 " | b"VP8L" | b"VP8X" | b"ALPH" | b"ANIM" | b"ANMF" | b"ICCP"
-        ) {
+        let nombra_icc = id == b"ICCP" && nombra(&b[i + 8..i + 8 + largo]);
+        sin_icc |= nombra_icc;
+        if !nombra_icc
+            && matches!(
+                id,
+                b"VP8 " | b"VP8L" | b"VP8X" | b"ALPH" | b"ANIM" | b"ANMF" | b"ICCP"
+            )
+        {
             let ini = out.len();
             out.extend_from_slice(&b[i..fin]);
-            if let (b"VP8X", Some(banderas)) = (id, out.get_mut(ini + 8)) {
-                *banderas &= !0x0C;
+            if id == b"VP8X" && out.len() > ini + 8 {
+                out[ini + 8] &= !0x0C;
+                banderas_vp8x = Some(ini + 8);
             }
         }
         i = fin;
+    }
+    if let (Some(k), true) = (banderas_vp8x, sin_icc) {
+        out[k] &= !0x20;
     }
     let tam = u32::try_from(out.len() - 8).ok()?;
     out[4..8].copy_from_slice(&tam.to_le_bytes());
@@ -216,7 +282,7 @@ fn texto(b: &[u8]) -> Option<Vec<u8>> {
 
 /// Fuera de los streams los términos ASCII se cambian por X del mismo largo, para que la tabla xref siga
 /// valiendo. Un término dentro de un stream comprimido, en hex o en UTF-16 no se puede tapar así.
-fn pdf(b: &[u8]) -> Option<Vec<u8>> {
+fn pdf(b: &[u8]) -> Result<Vec<u8>, &'static str> {
     let mut out = b.to_vec();
     let (mut i, mut total) = (0, 0);
     loop {
@@ -225,16 +291,16 @@ fn pdf(b: &[u8]) -> Option<Vec<u8>> {
             out[i + p..i + p + n].fill(b'X');
         }
         if nombra(&out[i..ini]) || nombra_en_hex(&b[i..ini]) {
-            return None;
+            return Err(MOTIVO_NOMBRA);
         }
         if ini == b.len() {
-            return Some(out);
+            return Ok(out);
         }
         let datos = &b[ini..fin];
-        let (v, entero) = inflar(ZlibDecoder::new(datos), &mut total)?;
+        let (v, entero) = inflar(ZlibDecoder::new(datos), &mut total).ok_or(MOTIVO_NO_SE_REVISO)?;
         // Un stream que no es zlib entero (XMP plano, imágenes, otros filtros) se revisa también crudo.
         if nombra(&v) || (!entero && (nombra(datos) || nombra_en_hex(datos))) {
-            return None;
+            return Err(MOTIVO_NOMBRA);
         }
         i = fin;
     }
@@ -253,12 +319,42 @@ fn siguiente_stream(b: &[u8], desde: usize) -> Option<(usize, usize)> {
         };
         match datos {
             Some(ini) if !antes_end => {
-                let fin = ini + buscar(&b[ini..], b"endstream").unwrap_or(b.len() - ini);
+                let fin = largo_directo(b, k, ini).unwrap_or_else(|| {
+                    ini + buscar(&b[ini..], b"endstream").unwrap_or(b.len() - ini)
+                });
                 return Some((ini, fin));
             }
             _ => k += 6,
         }
     }
+}
+
+/// PART-054 (AC4): el fin de los datos según un /Length directo del diccionario del stream que empieza en {k}, si
+/// «endstream» está justo donde indica; con un /Length indirecto («5 0 R») o sin él, None.
+fn largo_directo(b: &[u8], k: usize, ini: usize) -> Option<usize> {
+    let antes = &b[k.saturating_sub(1024)..k];
+    let p = antes.windows(7).rposition(|w| w == b"/Length")?;
+    let resto = &antes[p + 7..];
+    if buscar(resto, b"endobj").is_some() {
+        return None;
+    }
+    let (largo, tras) = numero_pdf(resto)?;
+    if numero_pdf(tras).is_some_and(|(_, r)| r.trim_ascii_start().starts_with(b"R")) {
+        return None;
+    }
+    let fin = ini.checked_add(largo)?;
+    let cola = b.get(fin..)?;
+    let cola = cola.strip_prefix(b"\r").unwrap_or(cola);
+    let cola = cola.strip_prefix(b"\n").unwrap_or(cola);
+    cola.starts_with(b"endstream").then_some(fin)
+}
+
+/// Un entero tras espacios, y lo que sigue.
+fn numero_pdf(t: &[u8]) -> Option<(usize, &[u8])> {
+    let t = t.trim_ascii_start();
+    let n = t.iter().take_while(|c| c.is_ascii_digit()).count();
+    let v = std::str::from_utf8(&t[..n]).ok()?.parse().ok()?;
+    Some((v, &t[n..]))
 }
 
 fn buscar(b: &[u8], aguja: &[u8]) -> Option<usize> {
@@ -337,27 +433,43 @@ fn ooxml_nombra(b: &[u8]) -> Option<bool> {
         }
         let datos = local + 30 + le16(local + 26)? + le16(local + 28)?;
         let crudo = b.get(datos..datos.checked_add(comprimido)?)?;
-        let nombra_aqui = match metodo {
+        let contenido = match metodo {
             0 => {
                 // Las entradas sin comprimir también cuentan para el techo: pueden solaparse.
                 total += crudo.len() as u64;
                 if total > TECHO_INFLADO {
                     return None;
                 }
-                nombra(crudo)
+                std::borrow::Cow::Borrowed(crudo)
             }
             8 => match inflar(DeflateDecoder::new(crudo), &mut total)? {
-                (v, true) => nombra(&v),
+                (v, true) => std::borrow::Cow::Owned(v),
                 _ => return None,
             },
             _ => return None,
         };
-        if nombra(nombre) || nombra_aqui {
+        let nombra_aqui = nombra(&contenido);
+        // PART-054 (AC4): en el XML, un nombre puede quedar partido entre trozos de texto.
+        let xml = nombre.ends_with(b".xml") || nombre.ends_with(b".rels");
+        if nombra(nombre) || nombra_aqui || (xml && nombra(&sin_etiquetas(&contenido))) {
             return Some(true);
         }
         cd += 46 + nl + el + cl;
     }
     Some(false)
+}
+
+/// El texto de un XML sin sus etiquetas: «<w:t>Chat</w:t><w:t>GPT</w:t>» queda «ChatGPT».
+fn sin_etiquetas(b: &[u8]) -> Vec<u8> {
+    let mut dentro = false;
+    b.iter()
+        .filter(|&&c| {
+            let fuera = !dentro && c != b'<';
+            dentro = (dentro || c == b'<') && c != b'>';
+            fuera
+        })
+        .copied()
+        .collect()
 }
 
 /// Algún término bloqueado, en ASCII o en UTF-16 (se saltan los NUL).
@@ -400,6 +512,11 @@ mod pruebas {
     use flate2::write::{DeflateEncoder, ZlibEncoder};
     use std::io::Write;
 
+    /// La copia, sin el motivo; las pruebas del motivo usan copia_anonima.
+    fn copia(tipo: &str, b: &[u8]) -> Option<Vec<u8>> {
+        copia_anonima(tipo, b).ok()
+    }
+
     fn tiene(b: &[u8], s: &str) -> bool {
         b.windows(s.len())
             .any(|w| w.eq_ignore_ascii_case(s.as_bytes()))
@@ -425,7 +542,7 @@ mod pruebas {
         ] {
             b.extend(trozo_png(t, d));
         }
-        let c = copia_anonima("png", &b).unwrap();
+        let c = copia("png", &b).unwrap();
         assert!(!tiene(&c, "ChatGPT") && !tiene(&c, "OpenAI"));
         assert!(tiene(&c, "IHDR") && tiene(&c, "pixeles") && c.ends_with(&trozo_png(b"IEND", b"")));
     }
@@ -441,7 +558,7 @@ mod pruebas {
         b.extend_from_slice(&[0xFF, 0xDA, 0, 2]);
         b.extend_from_slice(b"datos");
         b.extend_from_slice(&[0xFF, 0xD9]);
-        let c = copia_anonima("jpg", &b).unwrap();
+        let c = copia("jpg", &b).unwrap();
         assert!(!tiene(&c, "OpenAI") && !tiene(&c, "Claude"));
         assert!(tiene(&c, "JFIF") && tiene(&c, "datos") && c.ends_with(&[0xFF, 0xD9]));
     }
@@ -461,8 +578,9 @@ mod pruebas {
         b.extend_from_slice(b"scan2");
         b.extend_from_slice(&[0xFF, 0xD9]);
         b.extend_from_slice(b"\xFF\xE1\x00\x08OpenAI\xFF\xD9");
-        let c = copia_anonima("jpg", &b).unwrap();
-        assert!(!tiene(&c, "Google") && !tiene(&c, "Adobe") && !tiene(&c, "OpenAI"));
+        let c = copia("jpg", &b).unwrap();
+        // PART-054 (AC3): el APP14 Adobe ahora se queda; el perfil ICC que nombra a Google, no.
+        assert!(!tiene(&c, "Google") && tiene(&c, "Adobe") && !tiene(&c, "OpenAI"));
         assert!(tiene(&c, "JFIF") && tiene(&c, "scan1") && tiene(&c, "scan2"));
         assert!(c.windows(6).any(|w| w == [0xFF, 0xC4, 0, 4, 1, 2]));
         assert!(c.ends_with(b"scan2\xFF\xD9"));
@@ -479,10 +597,10 @@ mod pruebas {
             b.extend(trozo_png(b"IEND", b""));
             b
         };
-        let sucio = copia_anonima("png", &con_perfil(b"desc Google Pixel P3")).unwrap();
+        let sucio = copia("png", &con_perfil(b"desc Google Pixel P3")).unwrap();
         assert!(!tiene(&sucio, "iCCP") && tiene(&sucio, "IHDR"));
         assert!(tiene(
-            &copia_anonima("png", &con_perfil(b"desc Display P3")).unwrap(),
+            &copia("png", &con_perfil(b"desc Display P3")).unwrap(),
             "iCCP"
         ));
     }
@@ -507,7 +625,7 @@ mod pruebas {
         let mut b = b"RIFF".to_vec();
         b.extend_from_slice(&(cuerpo.len() as u32).to_le_bytes());
         b.extend(cuerpo);
-        let c = copia_anonima("webp", &b).unwrap();
+        let c = copia("webp", &b).unwrap();
         assert!(!tiene(&c, "Gemini") && tiene(&c, "imagen"));
         assert_eq!(
             u32::from_le_bytes(c[4..8].try_into().unwrap()) as usize,
@@ -532,7 +650,7 @@ mod pruebas {
         b.extend_from_slice(b"NETSCAPE2.0");
         b.extend_from_slice(&[3, 1, 0, 0, 0]);
         b.extend_from_slice(&[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0, 0x3B]);
-        let c = copia_anonima("gif", &b).unwrap();
+        let c = copia("gif", &b).unwrap();
         assert!(!tiene(&c, "Grok") && tiene(&c, "NETSCAPE2.0"));
         assert!(c.ends_with(&[0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 0x01, 0, 0x3B]));
     }
@@ -540,16 +658,12 @@ mod pruebas {
     #[test]
     fn texto_tapado_como_las_respuestas() {
         let b = "\u{FEFF}Según ChatGPT y gemini, no Museo.".as_bytes();
-        let c = copia_anonima("md", b).unwrap();
+        let c = copia("md", b).unwrap();
         assert_eq!(
             std::str::from_utf8(&c).unwrap(),
             "\u{FEFF}Según ▮▮▮ y ▮▮▮, no Museo."
         );
-        assert_eq!(
-            copia_anonima("txt", &[0xFF, 0xFE]),
-            None,
-            "texto que no es UTF-8"
-        );
+        assert_eq!(copia("txt", &[0xFF, 0xFE]), None, "texto que no es UTF-8");
     }
 
     fn zlib(datos: &[u8]) -> Vec<u8> {
@@ -574,7 +688,7 @@ mod pruebas {
             "/Producer (Claude) /Creator (Hecho con Mistral)",
             &zlib(b"BT (Hola) Tj ET"),
         );
-        let c = copia_anonima("pdf", &b).unwrap();
+        let c = copia("pdf", &b).unwrap();
         assert_eq!(c.len(), b.len(), "las tablas xref siguen valiendo");
         assert!(!tiene(&c, "Claude") && !tiene(&c, "Mistral"));
         assert!(c.windows(15).any(|w| w == b"/Producer (XXXX"));
@@ -583,26 +697,26 @@ mod pruebas {
     #[test]
     fn pdf_que_nombra_dentro_de_lo_comprimido_o_en_hex_no_tiene_copia() {
         assert_eq!(
-            copia_anonima(
+            copia(
                 "pdf",
                 &pdf_con("/Title (x)", &zlib(b"BT (Segun Qwen) Tj ET"))
             ),
             None
         );
         assert_eq!(
-            copia_anonima(
+            copia(
                 "pdf",
                 &pdf_con("/Author <FEFF0043006C0061007500640065>", b"x")
             ),
             None
         );
-        assert!(copia_anonima("pdf", &pdf_con("/Title (x)", b"\xFF\xD8 jpeg crudo")).is_some());
+        assert!(copia("pdf", &pdf_con("/Title (x)", b"\xFF\xD8 jpeg crudo")).is_some());
     }
 
     #[test]
     fn pdf_con_un_stream_sin_comprimir_que_nombra_no_tiene_copia() {
         let xmp = b"<x:xmpmeta><xmp:CreatorTool>Claude</xmp:CreatorTool></x:xmpmeta>";
-        assert_eq!(copia_anonima("pdf", &pdf_con("/Title (x)", xmp)), None);
+        assert_eq!(copia("pdf", &pdf_con("/Title (x)", xmp)), None);
     }
 
     fn zip(entradas: &[(&str, &[u8], bool)]) -> Vec<u8> {
@@ -656,11 +770,11 @@ mod pruebas {
             ("[Content_Types].xml", b"<Types/>", false),
             ("word/document.xml", b"<w:t>Hola</w:t>", true),
         ]);
-        assert_eq!(copia_anonima("docx", &limpio), Some(limpio.clone()));
+        assert_eq!(copia("docx", &limpio), Some(limpio.clone()));
         let sucio = zip(&[("docProps/app.xml", b"<Application>Kimi</Application>", true)]);
-        assert_eq!(copia_anonima("pptx", &sucio), None);
+        assert_eq!(copia("pptx", &sucio), None);
         let en_el_nombre = zip(&[("xl/media/deepseek.png", b"x", false)]);
-        assert_eq!(copia_anonima("xlsx", &en_el_nombre), None);
+        assert_eq!(copia("xlsx", &en_el_nombre), None);
     }
 
     #[test]
@@ -668,22 +782,177 @@ mod pruebas {
         let mut b = zip(&[("a.xml", b"<a/>", false)]);
         let n = b.len() - 22 + 10;
         b[n..n + 2].copy_from_slice(&5000u16.to_le_bytes());
-        assert_eq!(copia_anonima("docx", &b), None);
+        assert_eq!(copia("docx", &b), None);
     }
 
     #[test]
     fn ooxml_que_pasa_el_techo_sin_comprimir_no_tiene_copia() {
         let grande = vec![b'a'; (TECHO_INFLADO + 1) as usize];
-        assert_eq!(
-            copia_anonima("docx", &zip(&[("a.xml", &grande, false)])),
-            None
+        assert_eq!(copia("docx", &zip(&[("a.xml", &grande, false)])), None);
+    }
+
+    fn seg_jpg(m: u8, datos: &[u8]) -> Vec<u8> {
+        let mut v = vec![0xFF, m];
+        v.extend_from_slice(&((datos.len() + 2) as u16).to_be_bytes());
+        v.extend_from_slice(datos);
+        v
+    }
+
+    fn jpg_con(segmentos: &[Vec<u8>]) -> Vec<u8> {
+        let mut b = vec![0xFF, 0xD8];
+        b.extend(seg_jpg(0xE0, b"JFIF\0"));
+        for s in segmentos {
+            b.extend_from_slice(s);
+        }
+        b.extend(seg_jpg(0xDA, b""));
+        b.extend_from_slice(b"datos\xFF\xD9");
+        b
+    }
+
+    // PART-054 (AC3): el perfil de color (sus trozos juntos, en orden) y el APP14 Adobe se quedan si no nombran.
+    #[test]
+    fn jpg_conserva_el_perfil_de_color_y_adobe() {
+        let icc1 = seg_jpg(0xE2, b"ICC_PROFILE\0\x01\x02desc Display");
+        let icc2 = seg_jpg(0xE2, b"ICC_PROFILE\0\x02\x02 P3");
+        let adobe = seg_jpg(0xEE, b"Adobe\0\x64\0\0\0\0\x01");
+        let b = jpg_con(&[
+            seg_jpg(0xE1, b"Exif OpenAI"),
+            icc1.clone(),
+            seg_jpg(0xE2, b"MPF\0\0\0"),
+            icc2.clone(),
+            adobe.clone(),
+            seg_jpg(0xFE, b"Claude"),
+        ]);
+        let c = copia("jpg", &b).unwrap();
+        let mut juntos = icc1;
+        juntos.extend(icc2);
+        assert!(
+            c.windows(juntos.len()).any(|w| w == juntos),
+            "los dos trozos ICC, en orden"
         );
+        assert!(c.windows(adobe.len()).any(|w| w == adobe));
+        assert!(!tiene(&c, "OpenAI") && !tiene(&c, "Claude") && !tiene(&c, "MPF"));
     }
 
     #[test]
-    fn zip_y_desconocidos_no_tienen_copia() {
-        assert_eq!(copia_anonima("zip", b"PK\x03\x04"), None);
-        assert_eq!(copia_anonima("svg-codigo", b"<svg/>"), None);
-        assert_eq!(copia_anonima("bin", b"x"), None);
+    fn jpg_sin_el_perfil_de_color_que_nombra_aunque_vaya_partido() {
+        let b = jpg_con(&[
+            seg_jpg(0xE2, b"ICC_PROFILE\0\x01\x02desc Goo"),
+            seg_jpg(0xE2, b"ICC_PROFILE\0\x02\x02gle Pixel"),
+            seg_jpg(0xEE, b"Adobe\0\x64\0\0\0\0\x01"),
+        ]);
+        let c = copia("jpg", &b).unwrap();
+        assert!(!tiene(&c, "ICC_PROFILE") && tiene(&c, "Adobe") && tiene(&c, "JFIF"));
+    }
+
+    // PART-054 (AC4): el ICCP de WebP que nombra se va, con su bandera 0x20 de VP8X apagada.
+    #[test]
+    fn webp_sin_el_perfil_de_color_que_nombra() {
+        let con_perfil = |perfil: &[u8]| {
+            let mut cuerpo = b"WEBP".to_vec();
+            cuerpo.extend(trozo_riff(b"VP8X", &[0x20, 0, 0, 0, 1, 0, 0, 1, 0, 0]));
+            cuerpo.extend(trozo_riff(b"ICCP", perfil));
+            cuerpo.extend(trozo_riff(b"VP8 ", b"imagen"));
+            let mut b = b"RIFF".to_vec();
+            b.extend_from_slice(&(cuerpo.len() as u32).to_le_bytes());
+            b.extend(cuerpo);
+            b
+        };
+        let sucio = copia("webp", &con_perfil(b"desc Google Pixel")).unwrap();
+        assert!(!tiene(&sucio, "ICCP") && tiene(&sucio, "imagen"));
+        assert_eq!(sucio[20] & 0x20, 0, "bandera ICC de VP8X");
+        assert_eq!(
+            u32::from_le_bytes(sucio[4..8].try_into().unwrap()) as usize,
+            sucio.len() - 8
+        );
+        let limpio = copia("webp", &con_perfil(b"desc Display P3")).unwrap();
+        assert!(tiene(&limpio, "ICCP") && limpio[20] & 0x20 != 0);
+    }
+
+    // PART-054 (AC4): un nombre partido entre trozos de texto del XML también nombra.
+    #[test]
+    fn ooxml_con_un_nombre_partido_entre_trozos_no_tiene_copia() {
+        let doc = zip(&[(
+            "word/document.xml",
+            b"<w:r><w:t>Chat</w:t></w:r><w:r><w:t>GPT dijo</w:t></w:r>",
+            true,
+        )]);
+        assert_eq!(copia("docx", &doc), None);
+        let rels = zip(&[("_rels/.rels", b"<R><T>Gem</T><T>ini</T></R>", false)]);
+        assert_eq!(copia("xlsx", &rels), None);
+    }
+
+    // PART-054 (AC4): con un /Length directo, un «endstream» dentro de los datos no corta el stream.
+    #[test]
+    fn pdf_lee_el_stream_entero_con_su_length_directo() {
+        let datos = b"abc endstream Claude xyz";
+        let con = |largo: &str| {
+            let mut b = format!("%PDF-1.7\n1 0 obj << /Length {largo} >>\nstream\n").into_bytes();
+            b.extend_from_slice(datos);
+            b.extend_from_slice(b"\nendstream\nendobj\n%%EOF\n");
+            b
+        };
+        assert_eq!(copia("pdf", &con(&datos.len().to_string())), None);
+        assert!(
+            copia("pdf", &con("5 0 R")).is_some(),
+            "con /Length indirecto, como hoy"
+        );
+    }
+
+    // PART-054 (AC7, D85, D87): sin lista de formatos. Antes un SVG con código y un tipo «otro» no pasaban; ahora
+    // pasan tapados o, si son binarios, solo si no nombran. No pasan el ZIP, lo comprimido y el ejecutable.
+    #[test]
+    fn todo_pasa_salvo_el_zip_lo_comprimido_y_el_ejecutable() {
+        use crate::archivos::{
+            MOTIVO_EJECUTABLE, MOTIVO_ES_ZIP, MOTIVO_NO_SE_REVISO, MOTIVO_NOMBRA,
+        };
+        assert_eq!(copia_anonima("zip", b"PK\x03\x04"), Err(MOTIVO_ES_ZIP));
+        assert_eq!(copia_anonima("otro", b"PK\x05\x06"), Err(MOTIVO_ES_ZIP));
+        for firma in [
+            &b"\x1F\x8B\x08\0"[..],
+            b"7z\xBC\xAF\x27\x1C\0",
+            b"Rar!\x1A\x07\0",
+            b"BZh91AY&SY",
+            b"\xFD7zXZ\0\0",
+        ] {
+            assert_eq!(
+                copia_anonima("otro", firma),
+                Err(MOTIVO_NO_SE_REVISO),
+                "{firma:?}"
+            );
+        }
+        assert_eq!(
+            copia_anonima("otro", b"MZ\x90\0\x03\0\0\0\x04\0\0\0\xFF\xFF"),
+            Err(MOTIVO_EJECUTABLE)
+        );
+        assert_eq!(
+            copia_anonima("otro", "<p>Según ChatGPT</p>".as_bytes()).unwrap(),
+            "<p>Según ▮▮▮</p>".as_bytes()
+        );
+        assert_eq!(
+            copia_anonima("svg-codigo", b"<svg><script>Claude()</script></svg>").unwrap(),
+            "<svg><script>▮▮▮()</script></svg>".as_bytes()
+        );
+        assert_eq!(
+            copia_anonima("otro", b"\0\x01\xFE binario").unwrap(),
+            b"\0\x01\xFE binario"
+        );
+        assert_eq!(
+            copia_anonima("otro", b"\0\x01\xFE OpenAI"),
+            Err(MOTIVO_NOMBRA)
+        );
+        assert_eq!(
+            copia_anonima("otro", b"\xFE\0C\0l\0a\0u\0d\0e\0"),
+            Err(MOTIVO_NOMBRA),
+            "UTF-16"
+        );
+        let mut muchas = zip(&[("a.xml", b"<a/>", false)]);
+        let n = muchas.len() - 22 + 10;
+        muchas[n..n + 2].copy_from_slice(&5000u16.to_le_bytes());
+        assert_eq!(copia_anonima("docx", &muchas), Err(MOTIVO_NO_SE_REVISO));
+        assert_eq!(
+            copia_anonima("pdf", &pdf_con("/Title (x)", &zlib(b"Segun Qwen"))),
+            Err(MOTIVO_NOMBRA)
+        );
     }
 }

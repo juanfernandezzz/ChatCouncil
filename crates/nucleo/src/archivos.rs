@@ -17,8 +17,9 @@ pub const MOTIVO_TIEMPO_RESPUESTA: &str = "se acabó el tiempo de captura de est
 
 // PART-053: por qué un archivo de una respuesta no pasa a una etapa.
 pub const MOTIVO_ES_ZIP: &str = "es un ZIP";
-pub const MOTIVO_SVG_CODIGO: &str = "es un SVG con código";
-pub const MOTIVO_FORMATO: &str = "su formato no está en la lista";
+// PART-054 (AC7): lo comprimido o lo que no se puede leer entero, y el ejecutable de Windows.
+pub const MOTIVO_NO_SE_REVISO: &str = "no se pudo revisar entero";
+pub const MOTIVO_EJECUTABLE: &str = "es un ejecutable";
 pub const MOTIVO_PAGINA_RECHAZA: &str = "la página no acepta ese formato";
 pub const MOTIVO_NOMBRA: &str = "sus datos internos nombran a un proveedor y no se pueden tapar";
 pub const MOTIVO_NO_SE_LEYO: &str = "no se pudo leer el archivo guardado";
@@ -26,7 +27,7 @@ pub const MOTIVO_NO_SE_COPIO: &str = "no se pudo escribir su copia";
 pub const MOTIVO_NO_RECIBIO: &str = "la página no recibió el archivo";
 
 /// PART-053 (AC2): la línea que la app agrega al final de la pregunta al pegarla.
-pub const LINEA_FORMATOS: &str = "Si entregas archivos, usa solo estos formatos: PDF, PNG, JPG, WebP, GIF, SVG, Markdown (.md), texto (.txt), CSV (.csv), Word (.docx), Excel (.xlsx) o PowerPoint (.pptx). No entregues archivos ZIP.";
+pub const LINEA_FORMATOS: &str = "Si fueras a entregar archivos, nunca con archivos ZIP.";
 
 /// La pregunta tal como se pega: con la línea de formatos tras una línea en blanco, salvo que ya termine con ella.
 pub fn con_linea_de_formatos(pregunta: &str) -> String {
@@ -37,13 +38,17 @@ pub fn con_linea_de_formatos(pregunta: &str) -> String {
     }
 }
 
-/// PART-053: los tipos que pasan a las etapas (la línea de formatos de la pregunta).
-pub const PASAN: [&str; 12] = [
-    "pdf", "png", "jpg", "webp", "gif", "svg", "md", "txt", "csv", "docx", "xlsx", "pptx",
-];
+/// PART-054 (AC7): la extensión del nombre que dio la página, en minúsculas, si son solo letras y cifras ASCII y
+/// hasta 10; si no, ninguna.
+pub fn extension_de_pagina(nombre: &str) -> Option<String> {
+    let ext = Path::new(nombre).extension()?.to_str()?;
+    (!ext.is_empty() && ext.len() <= 10 && ext.bytes().all(|c| c.is_ascii_alphanumeric()))
+        .then(|| ext.to_ascii_lowercase())
+}
 
 pub fn motivo_tope_pagina(maximo: usize) -> String {
-    format!("pasó el tope de {maximo} adjuntos de esa página")
+    let adjuntos = if maximo == 1 { "adjunto" } else { "adjuntos" };
+    format!("pasó el tope de {maximo} {adjuntos} de esa página")
 }
 
 /// Un id que genera la app; aun así, nada que no sea un nombre simple forma una ruta.
@@ -385,8 +390,10 @@ mod pruebas {
         let con = con_linea_de_formatos("¿Qué pasó?\n");
         assert_eq!(con, format!("¿Qué pasó?\n\n{LINEA_FORMATOS}"));
         assert_eq!(con_linea_de_formatos(&con), con);
-        assert!(
-            LINEA_FORMATOS.starts_with("Si entregas archivos, usa solo estos formatos: PDF, PNG,")
+        // PART-054 (AC6): la frase de Juan, literal (D83.2).
+        assert_eq!(
+            LINEA_FORMATOS,
+            "Si fueras a entregar archivos, nunca con archivos ZIP."
         );
     }
 

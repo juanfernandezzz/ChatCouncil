@@ -444,11 +444,22 @@ pub struct Adjuntos {
     pub archivos: Vec<(String, String, PathBuf, String)>,
     /// (nombre anónimo, proveedor de origen, motivo).
     pub no_pasan: Vec<(String, String, String)>,
+    /// PART-054 (AC7): los binarios desconocidos, como `archivos`, para un arrastre aparte después de los demás: una
+    /// página que los rechace no tumba al resto.
+    pub aparte: Vec<(String, String, PathBuf, String)>,
 }
 
 impl Adjuntos {
     pub fn nombres(&self) -> Vec<String> {
-        self.archivos.iter().map(|(n, _, _, _)| n.clone()).collect()
+        self.archivos
+            .iter()
+            .chain(&self.aparte)
+            .map(|(n, _, _, _)| n.clone())
+            .collect()
+    }
+
+    pub fn rutas_aparte(&self) -> Vec<PathBuf> {
+        self.aparte.iter().map(|(_, _, r, _)| r.clone()).collect()
     }
 
     pub fn rutas(&self) -> Vec<PathBuf> {
@@ -459,6 +470,7 @@ impl Adjuntos {
     pub fn para_registro(&self) -> Vec<(String, String)> {
         self.archivos
             .iter()
+            .chain(&self.aparte)
             .map(|(n, _, _, s)| (n.clone(), s.clone()))
             .collect()
     }
@@ -471,21 +483,37 @@ impl Adjuntos {
         }
     }
 
+    /// El arrastre aparte falló: ninguno de los binarios llegó a la página.
+    pub fn no_recibidos_aparte(&mut self) {
+        for (n, p, _, _) in self.aparte.drain(..) {
+            self.no_pasan
+                .push((n, p, archivos::MOTIVO_NO_RECIBIO.into()));
+        }
+    }
+
     /// «A {Proveedor} no pasaron {k} de {n} archivos de las respuestas: {lista}.»; None si pasaron todos.
     pub fn aviso(&self, destino: &str) -> Option<String> {
         if self.no_pasan.is_empty() {
             return None;
         }
-        let lista: Vec<String> = self
-            .no_pasan
+        // PART-054 (AC4): agrupados por motivo, en el orden en que aparece cada uno.
+        let mut grupos: Vec<(&str, Vec<String>)> = Vec::new();
+        for (a, p, m) in &self.no_pasan {
+            let archivo = format!("{a} de {}", dominio::nombre_proveedor(p));
+            match grupos.iter_mut().find(|(g, _)| g == m) {
+                Some((_, v)) => v.push(archivo),
+                None => grupos.push((m, vec![archivo])),
+            }
+        }
+        let lista: Vec<String> = grupos
             .iter()
-            .map(|(a, p, m)| format!("{a} de {} ({m})", dominio::nombre_proveedor(p)))
+            .map(|(m, v)| format!("{} ({m})", v.join(", ")))
             .collect();
         Some(format!(
             "A {} no pasaron {} de {} archivos de las respuestas: {}.",
             dominio::nombre_proveedor(destino),
             self.no_pasan.len(),
-            self.archivos.len() + self.no_pasan.len(),
+            self.archivos.len() + self.aparte.len() + self.no_pasan.len(),
             lista.join("; ")
         ))
     }
@@ -499,6 +527,8 @@ pub struct ArchivoDeEtapa {
     pub tipo: String,
     /// La copia anónima y su sha256, o el motivo por el que no pasa.
     pub copia: Result<(PathBuf, String), &'static str>,
+    /// PART-054 (AC7): un binario desconocido va en un arrastre aparte, después de los demás.
+    pub aparte: bool,
 }
 
 /// Los .v2.jsonl de conversaciones/, en orden de nombre (el de NTFS); los .jsonl de antes no se listan (D59).
@@ -1574,45 +1604,51 @@ impl Puerta {
                     .texto("tipoArchivo")
                     .and_then(Texto::como_str)
                     .unwrap_or("otro");
-                let nombre = format!("{}-{}.{}", codigos[*p], k + 1, archivos::extension(tipo));
-                let copia = match tipo {
-                    "zip" => Err(archivos::MOTIVO_ES_ZIP),
-                    "svg-codigo" => Err(archivos::MOTIVO_SVG_CODIGO),
-                    t if !archivos::PASAN.contains(&t) => Err(archivos::MOTIVO_FORMATO),
-                    t => {
-                        // La ruta viene del registro; aun así solo se lee dentro de archivos/. Un archivo que
-                        // no se lee o no se copia lleva su motivo y no frena a los demás.
-                        let ruta = h
-                            .texto("ruta")
-                            .and_then(Texto::como_str)
-                            .unwrap_or_default();
-                        let valida = ruta.starts_with("archivos/")
-                            && !ruta.split(['/', '\\']).any(|s| s == "..");
-                        match valida
-                            .then(|| fs::read(self.carpeta.join(ruta)).ok())
-                            .flatten()
-                        {
-                            None => Err(archivos::MOTIVO_NO_SE_LEYO),
-                            Some(original) => match anonimizar::copia_anonima(t, &original) {
-                                None => Err(archivos::MOTIVO_NOMBRA),
-                                Some(b) => {
-                                    let destino = carpeta.join(&nombre);
-                                    match fs::create_dir_all(&carpeta)
-                                        .and_then(|()| fs::write(&destino, &b))
-                                    {
-                                        Ok(()) => Ok((destino, archivos::sha256_hex(&b))),
-                                        Err(_) => Err(archivos::MOTIVO_NO_SE_COPIO),
-                                    }
-                                }
-                            },
-                        }
-                    }
+                // La ruta viene del registro; aun así solo se lee dentro de archivos/. Un archivo que no se lee o
+                // no se copia lleva su motivo y no frena a los demás.
+                let ruta = h
+                    .texto("ruta")
+                    .and_then(Texto::como_str)
+                    .unwrap_or_default();
+                let valida =
+                    ruta.starts_with("archivos/") && !ruta.split(['/', '\\']).any(|s| s == "..");
+                let original = valida
+                    .then(|| fs::read(self.carpeta.join(ruta)).ok())
+                    .flatten();
+                // PART-054 (AC7): un tipo «otro» va con la extensión que dio la página: el texto como
+                // «.<ext>.txt» (sin extensión, «.txt»), el binario como «.<ext>» (sin extensión, «.bin»), aparte.
+                let de_pagina = h
+                    .texto("nombreEnPagina")
+                    .and_then(Texto::como_str)
+                    .and_then(archivos::extension_de_pagina);
+                let aparte = tipo == "otro"
+                    && original
+                        .as_deref()
+                        .is_some_and(|b| !anonimizar::es_texto(b));
+                let ext = match (tipo, de_pagina) {
+                    ("otro", Some(e)) if aparte => e,
+                    ("otro", None) if aparte => "bin".into(),
+                    ("otro", Some(e)) => format!("{e}.txt"),
+                    ("otro", None) => "txt".into(),
+                    (t, _) => archivos::extension(t).into(),
+                };
+                let nombre = format!("{}-{}.{ext}", codigos[*p], k + 1);
+                let copia = match original {
+                    None => Err(archivos::MOTIVO_NO_SE_LEYO),
+                    Some(original) => anonimizar::copia_anonima(tipo, &original).and_then(|b| {
+                        let destino = carpeta.join(&nombre);
+                        fs::create_dir_all(&carpeta)
+                            .and_then(|()| fs::write(&destino, &b))
+                            .map(|()| (destino, archivos::sha256_hex(&b)))
+                            .map_err(|_| archivos::MOTIVO_NO_SE_COPIO)
+                    }),
                 };
                 v.push(ArchivoDeEtapa {
                     nombre,
                     proveedor_id: p.to_string(),
                     tipo: tipo.to_string(),
                     copia,
+                    aparte,
                 });
             }
         }
@@ -1672,7 +1708,12 @@ fn filtrar_para_la_pagina(
     for x in todos {
         let motivo = match &x.copia {
             Err(m) => Some(m.to_string()),
-            Ok(_) if rechaza.iter().any(|r| r == archivos::extension(&x.tipo)) => {
+            // La extensión con la que llega a la página: la del nombre anónimo.
+            Ok(_)
+                if Path::new(&x.nombre)
+                    .extension()
+                    .is_some_and(|e| rechaza.iter().any(|r| e.eq_ignore_ascii_case(r))) =>
+            {
                 Some(archivos::MOTIVO_PAGINA_RECHAZA.into())
             }
             Ok(_) if cupo == Some(0) => Some(archivos::motivo_tope_pagina(maximo.unwrap_or(0))),
@@ -1682,7 +1723,12 @@ fn filtrar_para_la_pagina(
             (Some(m), _) => a.no_pasan.push((x.nombre, x.proveedor_id, m)),
             (None, Ok((ruta, sha))) => {
                 cupo = cupo.map(|c| c - 1);
-                a.archivos.push((x.nombre, x.proveedor_id, ruta, sha));
+                let lista = if x.aparte {
+                    &mut a.aparte
+                } else {
+                    &mut a.archivos
+                };
+                lista.push((x.nombre, x.proveedor_id, ruta, sha));
             }
             (None, Err(_)) => unreachable!("un Err siempre trae motivo"),
         }
@@ -6638,6 +6684,9 @@ mod pruebas {
                 ("g2.parcial", b"PK\x03\x04 zip".to_vec()),
                 ("g3.parcial", pdf_de(1536)),
                 ("g4.parcial", b"<svg><script>x()</script></svg>".to_vec()),
+                ("g5.parcial", "<p>Según ChatGPT</p>".as_bytes().to_vec()),
+                ("g6.parcial", b"\0\x01\xFE datos".to_vec()),
+                ("g7.parcial", b"\0\x01\xFE sin nombre".to_vec()),
             ],
         );
         p.registrar_archivos(
@@ -6647,6 +6696,9 @@ mod pruebas {
                 entrega("descarga", "datos.zip", Ok(t[1].clone())),
                 entrega("descarga", "informe.pdf", Ok(t[2].clone())),
                 entrega("descarga", "dibujo.svg", Ok(t[3].clone())),
+                entrega("descarga", "nota.HTML", Ok(t[4].clone())),
+                entrega("descarga", "tabla.dat", Ok(t[5].clone())),
+                entrega("descarga", "sin extension", Ok(t[6].clone())),
             ],
         )
         .unwrap();
@@ -6665,12 +6717,23 @@ mod pruebas {
                 format!("{n}-1.png"),
                 format!("{n}-2.zip"),
                 format!("{n}-3.pdf"),
-                format!("{n}-4.{svg}")
+                format!("{n}-4.{svg}"),
+                format!("{n}-5.html.txt"),
+                format!("{n}-6.dat"),
+                format!("{n}-7.bin"),
             ]
         );
         assert!(a.iter().all(|x| x.proveedor_id == "grok"));
         assert_eq!(a[1].copia, Err(archivos::MOTIVO_ES_ZIP));
-        assert_eq!(a[3].copia, Err(archivos::MOTIVO_SVG_CODIGO));
+        // PART-054 (AC7): antes un SVG con código no pasaba; ahora pasa como texto, tapado.
+        assert!(a[3].copia.is_ok() && !a[3].aparte);
+        let html = fs::read(&a[4].copia.clone().unwrap().0).unwrap();
+        assert_eq!(html, "<p>Según ▮▮▮</p>".as_bytes());
+        assert!(!a[4].aparte, "el texto va con los demás");
+        assert!(
+            a[5].copia.is_ok() && a[5].aparte && a[6].aparte,
+            "los binarios, en un arrastre aparte"
+        );
         let (ruta, sha) = a[0].copia.clone().unwrap();
         let ronda = p.ronda_actual.clone().unwrap();
         assert_eq!(
@@ -6709,6 +6772,45 @@ mod pruebas {
         );
     }
 
+    // PART-054 (AC4): el aviso agrupa por motivo, en el orden en que aparece cada uno; el tope de 1 va en singular.
+    #[test]
+    fn el_aviso_de_adjuntos_agrupa_por_motivo() {
+        let a = Adjuntos {
+            archivos: vec![(
+                "P1-1.png".into(),
+                "chatgpt".into(),
+                PathBuf::new(),
+                String::new(),
+            )],
+            no_pasan: vec![
+                (
+                    "P1-2.zip".into(),
+                    "chatgpt".into(),
+                    archivos::MOTIVO_ES_ZIP.into(),
+                ),
+                (
+                    "P2-1.pdf".into(),
+                    "claude".into(),
+                    archivos::motivo_tope_pagina(1),
+                ),
+                (
+                    "P3-1.zip".into(),
+                    "gemini".into(),
+                    archivos::MOTIVO_ES_ZIP.into(),
+                ),
+            ],
+            aparte: Vec::new(),
+        };
+        assert_eq!(
+            a.aviso("kimi").unwrap(),
+            "A Kimi no pasaron 3 de 4 archivos de las respuestas: P1-2.zip de ChatGPT, P3-1.zip de Gemini (es un ZIP); P2-1.pdf de Claude (pasó el tope de 1 adjunto de esa página)."
+        );
+        assert_eq!(
+            archivos::motivo_tope_pagina(3),
+            "pasó el tope de 3 adjuntos de esa página"
+        );
+    }
+
     // PART-053 (AC5): se corta antes de arrastrar; el archivo propio ocupa un lugar; el aviso lista los que no pasan.
     #[test]
     fn la_pagina_recibe_hasta_su_tope_y_sin_lo_que_rechaza() {
@@ -6718,6 +6820,7 @@ mod pruebas {
                 proveedor_id: p.into(),
                 tipo: tipo.into(),
                 copia,
+                aparte: tipo == "otro",
             }
         };
         let ok = |n: &str| Ok((PathBuf::from(n), format!("sha-{n}")));
@@ -6746,9 +6849,24 @@ mod pruebas {
         assert!(
             b.aviso("glm")
                 .unwrap()
-                .contains("P1-1.png de ChatGPT (la página no recibió el archivo)")
+                .contains("P1-1.png de ChatGPT, P2-1.webp de Claude, P2-2.pdf de Claude, P3-1.csv de Gemini (la página no recibió el archivo)")
         );
         assert_eq!(Adjuntos::default().aviso("glm"), None);
+        // PART-054 (AC7): el binario desconocido va aparte, cuenta en el tope y se rechaza por su extensión.
+        let bin = vec![x("P4-1.dat", "grok", "otro", ok("P4-1.dat"))];
+        let c = filtrar_para_la_pagina(bin.clone(), Some(2), &[], false);
+        assert!(
+            c.archivos.is_empty() && c.nombres() == ["P4-1.dat"] && c.rutas_aparte().len() == 1
+        );
+        let mut d = c.clone();
+        d.no_recibidos_aparte();
+        assert!(
+            d.aviso("glm")
+                .unwrap()
+                .contains("P4-1.dat de Grok (la página no recibió el archivo)")
+        );
+        let e = filtrar_para_la_pagina(bin, None, &["dat".to_string()], false);
+        assert!(e.aparte.is_empty() && e.no_pasan.len() == 1);
     }
 
     // PART-053 (AC6): el párrafo va solo con archivos, literal, con o sin la frase del archivo de marcas.

@@ -1,0 +1,27 @@
+{
+  "parte": "PART-056",
+  "ac": 4,
+  "fecha": "2026-12-13",
+  "perfil": "C:\\cc-target\\perfil-prueba",
+  "binario": "C:\\cc-target\\b56\\inicial (debug, paso 2)",
+  "pagina": "https://www.perplexity.ai/ (chat nuevo del panel)",
+  "compositor": {
+    "selector": "#ask-input, div[data-lexical-editor=\"true\"][role=\"textbox\"]",
+    "kind": "contenteditable"
+  },
+  "metodo": "Por CDP: evento paste con DataTransfer text/plain de 100000 caracteres sinteticos (1301 lineas) sobre el compositor; se lee el largo cada 100 ms hasta 10 lecturas iguales. Sin enviar; despues se quito el adjunto con su boton.",
+  "pegados": 100000,
+  "caracteresEnElCompositor": 0,
+  "msHastaEstable": 146,
+  "loConvierteEnAdjunto": true,
+  "adjunto": {
+    "nombre": "paste.txt",
+    "tamanoMostrado": "100 kB"
+  },
+  "pideMejorarElPlan": "no al pegar: ningun dialogo ni aviso nuevo; el boton «Mejorar plan» de la barra lateral ya estaba",
+  "conclusion": "Un texto largo pegado en Perplexity no queda como texto: la pagina lo vuelve un adjunto paste.txt, que cuenta contra su cupo semanal de archivos del plan gratis (D82.3). La verificacion se pega como texto, pero si es larga la pagina la convierte en archivo.",
+  "quitado": {
+    "adjuntosQueQuedan": 0,
+    "caracteresQueQuedan": 0
+  }
+}

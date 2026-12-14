@@ -124,6 +124,13 @@ Propósito: pegar pregunta, revisión de pares y prompts de rol en el compositor
 
 ## Invariantes
 
+### ESC-019 · Única tolerancia del pegado
+- Qué hace: lo leído del compositor pasa por igual si es lo esperado con solo espacios U+0020 o saltos U+000A agregados junto a un signo de puntuación ASCII y fuera de las marcas [[CC-…]]; es la única tolerancia y la usan la verificación por igualdad y la rama «el texto no quedó». ChatGPT vuelve cada URL un chip y deja «( https://…» (PART-054, E1 A).
+- Condición y resultado observable: «(https://» leído como «( https://» pasa; una letra cambiada, un espacio quitado, un espacio agregado entre dos letras o dentro de una marca siguen dando «la página cambió el texto».
+- Fuente: crates/nucleo/src/revision_pares.rs (solo_espacios_junto_a_puntuacion) ; crates/app/src/interfaz.rs
+- Prueba: pruebas de `solo_espacios_junto_a_puntuacion` (crates/nucleo)
+- Plataforma: ambas
+
 ### INV-ESC-001 · La app envía solo con confirmación
 - Qué nunca pasa: la app pulsa enviar sin que la persona haya pulsado «Enviar a todos» y respondido «Sí» en esa misma ventana; en un panel cuyo compositor no tiene exactamente el texto pegado; dos veces el mismo texto en el mismo panel; o, en una prueba, fuera de las páginas locales de tests/paginas.
 - Fuente: ADR-0011 (D33)

@@ -78,6 +78,13 @@ Propósito: que dos verificadores, por separado, busquen fuentes para lo que el 
 
 ## Invariantes
 
+### VER-011 · Dos o tres verificadores
+- Qué hace: el mismo prompt se pega en cada verificador de la ronda, dos o tres (RON-019), y se capturan juntos; la lista de nombres del mensaje va con comas y «y» («GLM, Qwen y Perplexity»). Cada verificación comprueba hasta 20 URLs: con tres, hasta 60 por ronda. Reemplaza en esto a VER-002 y VER-003 (PART-056).
+- Condición y resultado observable: «Enviado en los 3 paneles», «Falta que termine Qwen y Perplexity: las verificaciones se capturan juntas.» y el informe con una sección por verificador.
+- Fuente: crates/nucleo/src/ronda.rs (de_la_etapa) ; crates/app/src/interfaz.rs (enumerar)
+- Prueba: pruebaronda «capturar las tres verificaciones» y «las tres verificaciones en el informe, con su nombre» ; `enumerar` (crates/app)
+- Plataforma: ambas
+
 ### INV-VER-001 · Los verificadores nunca se ven entre sí
 - Qué nunca pasa: el prompt de un verificador incluye la salida del otro; ambos reciben el mismo prompt armado desde el integrador.
 - Fuente: motor/Runtime/Puerta.cs:626-649 ; unity/Assets/Interfaz/PantallaRonda.cs:1128

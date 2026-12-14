@@ -60,6 +60,11 @@
       "maximo": 1,
       "rechaza": [],
       "detalle": "plan gratis, dos cuentas: un pdf solo subio bien; los arrastres de 12 y 30 dieron \"Error al subir\" en todos y despues, con 2 y 3 archivos, aparecio \"Mejora tu plan para analizar mas documentos\": el 1 es la cuota de documentos del plan, no un tope por mensaje medido; rechaza vacio = formatos no medidos (se aceptan todos)"
+    },
+    "minimax": {
+      "maximo": 20,
+      "rechaza": [],
+      "detalle": "medido el 2026-12-13 (PART-055) con el mismo metodo: acepto los 12 formatos en un arrastre; con 30 png acepto 20 y descarto el resto sin aviso"
     }
   }
 }

@@ -1,0 +1,78 @@
+{
+  "parte": "PART-055 paso 14c",
+  "fecha": "2026-12-14",
+  "binario": "C:\\cc-target\\b56\\final\\ChatCouncil.exe (release con pagina.js de pastillas con enlace y specs de MiniMax)",
+  "perfil": "perfil de prueba",
+  "etapa": "revision de pares, siete investigadores (gemini, claude, grok, mistral, chatgpt, minimax, muse); nada enviado",
+  "primer_pegado_a_todos": {
+    "hora_local": "03:14",
+    "pegados": [
+      "grok",
+      "minimax",
+      "muse"
+    ],
+    "fallidos": [
+      "gemini",
+      "claude",
+      "mistral",
+      "chatgpt"
+    ],
+    "causa": "las paginas restauraron el borrador del pegado de la sesion anterior; la app no escribe encima de un borrador y lo dijo en cada cabecera"
+  },
+  "repegado": "los cuatro se vaciaron (CDP o teclado) y se pegaron con «Pegar la revision de pares aqui»; claude.ai restauro su borrador tambien en la conversacion nueva de «Volver a pegar», y la app lo detecto: «la conversacion nueva no quedo vacia»",
+  "resultado_final": {
+    "gemini": {
+      "ok": true,
+      "hora_local": "03:22:51",
+      "caracteres_escritos": 6921,
+      "caracteres_presentes": 6921,
+      "espacios_tolerados": 0
+    },
+    "claude": {
+      "ok": true,
+      "hora_local": "04:00:42",
+      "caracteres_escritos": 6931,
+      "caracteres_presentes": 6931,
+      "espacios_tolerados": 0
+    },
+    "grok": {
+      "ok": true,
+      "hora_local": "03:14:22",
+      "caracteres_escritos": 6912,
+      "caracteres_presentes": 6912,
+      "espacios_tolerados": 0
+    },
+    "mistral": {
+      "ok": true,
+      "hora_local": "04:02:20",
+      "caracteres_escritos": 6931,
+      "caracteres_presentes": 6931,
+      "espacios_tolerados": 0
+    },
+    "chatgpt": {
+      "ok": true,
+      "hora_local": "03:28:23",
+      "caracteres_escritos": 6912,
+      "caracteres_presentes": 6914,
+      "espacios_tolerados": 2
+    },
+    "minimax": {
+      "ok": true,
+      "hora_local": "03:14:32",
+      "caracteres_escritos": 6931,
+      "caracteres_presentes": 6935,
+      "espacios_tolerados": 4
+    },
+    "muse": {
+      "ok": true,
+      "hora_local": "03:41:00",
+      "caracteres_escritos": 6910,
+      "caracteres_presentes": 6910,
+      "espacios_tolerados": 0
+    }
+  },
+  "estado_en_la_app": "los siete «Pegado, falta que envies»",
+  "archivos_no_pasados": "P5-2.pdf de ChatGPT en todos los destinos: «sus datos internos nombran a un proveedor y no se pueden tapar»",
+  "muse_chat_paralelo": "tras el pegado Muse muestra el compositor con flecha atras en muse.ai/thread/new; la lista «Chats paralelos» no lo muestra porque nada se envio",
+  "sin_texto_de_respuestas": true
+}

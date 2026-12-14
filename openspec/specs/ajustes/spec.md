@@ -78,6 +78,13 @@ Propósito: elegir el consejo y sus roles, entrar a las cuentas, ajustar tema y 
 
 ## Invariantes
 
+### AJU-011 · Verificador 3 en Ajustes
+- Qué hace: Ajustes muestra cinco roles; el cuarto es «Verificador 3: revisa las mismas fuentes por separado; es opcional», con «Ninguno» primero y luego los operadores, Perplexity elegido por defecto. El cambio se aplica al reabrir, como AJU-003 (PART-056).
+- Condición y resultado observable: elegir «Ninguno» y guardar escribe `"verificador3": ""`.
+- Fuente: crates/nucleo/src/ajustes.rs (ETIQUETAS_DE_ROL) ; crates/app/src/ventana.rs ; crates/app/src/interfaz.rs (guardar)
+- Prueba: pruebainterfaz «el verificador 3: «Ninguno», los operadores y Perplexity por defecto» ; pruebaronda «con «Ninguno», la ronda nueva tiene dos verificadores»
+- Plataforma: ambas
+
 ### INV-AJU-001 · La selección nunca va al registro
 - Qué nunca pasa: la selección de proveedores o la apariencia se escriben en el registro de conversaciones.
 - Fuente: motor/Runtime/Roles.cs:42-43 ; unity/Assets/Interfaz/Aplicacion.cs:355

@@ -127,6 +127,13 @@ Propósito: armar para cada investigador del pool un cuerpo ciego con las respue
 
 ## Invariantes
 
+### OPE-018 · Términos tapados por ronda
+- Qué hace: se tapan y bloquean solo los términos, ids y dominios de los investigadores de la ronda (Delatores), no los de los operadores: un archivo o una respuesta pueden nombrar a un operador sin que se descarten. Un specs.json sin «terminos» para un investigador no tapa nada de él: es fail-open, y por eso cada investigador de specs.json trae sus términos (PART-055).
+- Condición y resultado observable: con MiniMax de investigador, «MiniMax» se tapa en las respuestas y en las copias; «Perplexity», operador, no.
+- Fuente: crates/nucleo/src/revision_pares.rs (Delatores::de_la_ronda) ; crates/nucleo/src/anonimizar.rs
+- Prueba: pruebas de términos de `revision_pares` y `anonimizar` (crates/nucleo)
+- Plataforma: ambas
+
 ### INV-OPE-001 · El barajado nunca se recalcula distinto
 - Qué nunca pasa: una misma ronda produce dos órdenes o dos sellos distintos; si discrepan, no se escribe nada.
 - Fuente: motor/Runtime/Puerta.cs:496-521 ; motor/Runtime/Anonimizacion.cs:183-186

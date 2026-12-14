@@ -38,8 +38,10 @@ function leerTexto(el, tipo) {
     const hijos = Array.from(el.children);
     const esBloque = (h) => /^(P|DIV|H[1-6]|LI|PRE|BLOCKQUOTE)$/.test(h.tagName);
     let t = hijos.length > 0 && hijos.every(esBloque) ? hijos.map((h) => (h.innerText ?? "").replace(/\n$/, "")).join("\n") : el.innerText ?? "";
+    // Una pastilla con enlace (MiniMax convierte las URL) es parte del texto; las demás, no.
     for (const pildora of Array.from(el.querySelectorAll('[contenteditable="false"]')))
-        t = t.replace(pildora.innerText ?? "", "");
+        if (!pildora.querySelector("a[href]"))
+            t = t.replace(pildora.innerText ?? "", "");
     return t;
 }
 function tramosDePegado(texto, max) {

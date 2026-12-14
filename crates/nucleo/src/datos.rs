@@ -433,7 +433,7 @@ mod pruebas {
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "d85d39cfc1c3a29d54ecf497361d473d2fbbd5b8c9c2c621c095b680faf9cd42"
+            "bbb9ab86fe7a29d9cdd9afaf5b93f50cce5cda5254babd3982164f7f2b2a40ac"
         );
     }
 

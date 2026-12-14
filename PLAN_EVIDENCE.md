@@ -1284,3 +1284,31 @@ Revisión final: un proveedor del pool sin respuesta ya no frena los archivos de
 
 Artifacts:
 - C:\cc-target\pr53\release-fin-1797100006983\pruebaronda.txt
+
+### PART-053
+
+AC4 y AC8 cerrados por D87 y el vivo de PART-055: Perplexity ya no investiga; queda de verificador con adjuntos maximo 0 y el motivo «su plan solo deja subir unos pocos archivos por semana» (pruebaronda «a Perplexity no pasan archivos, con su motivo»). adjuntos-53.json suma la fila de MiniMax (20, sin rechazos). Con el binario final, la revisión de pares quedó pegada en los siete investigadores sin enviar (vivo-55.json).
+
+Artifacts:
+- bench/resultados/adjuntos-53.json; bench/resultados/vivo-55.json
+
+### PART-054
+
+AC1 a AC9: rojo-chatgpt-evento.json y diagnostico-real-sha256.txt (C:\cc-target\b56) con la causa de los espacios; pruebas solo_espacios, la_comprobacion_tolera_solo_espacios_junto_a_la_puntuacion, jpg_conserva_el_perfil_de_color_y_adobe, jpg_sin_el_perfil_de_color_que_nombra_aunque_vaya_partido, webp_sin_el_perfil_de_color_que_nombra, ooxml_con_un_nombre_partido_entre_trozos_no_tiene_copia, pdf_lee_el_stream_entero_con_su_length_directo, todo_pasa_salvo_el_zip_lo_comprimido_y_el_ejecutable, el_aviso_de_adjuntos_agrupa_por_motivo; pruebaronda «E-7: con una respuesta de antes y el prompt sin enviar, sigue «Pegado, falta que envíes»» y sondeo del panel visible 2,32 a 2,65 ms (mediana de 10). En vivo (vivo-55.json): ChatGPT pegado con 2 espacios tolerados (6912 escritos, 6914 presentes) y sus adjuntos; los siete «Pegado, falta que envíes» sin enviar. pegado-54.json: todas las medianas por destino bajo 100 ms, así que queda como está.
+
+Artifacts:
+- cargo test --workspace; bench/resultados/pegado-54.json; bench/resultados/vivo-55.json
+
+### PART-055
+
+AC2, AC3, AC5 a AC10 cumplidos; AC1 PARCIAL y AC4 NO CUMPLIDO. minimax-55.json: agent.minimax.io; selectores de compositor (lineaParrafo, porque ProseMirror ignora el pegado sintético), envío, respuesta y raíz; fin por quietud de 20 s; «/» abre skills; el modelo se ve («M3.1-Flash default»). Faltan la capacidad de 100.000 caracteres, los créditos, el método de inicio de sesión, la recarga y el selector de conversación nueva. T1: recordó entre chats (riesgo). Adjuntos: 20 sin rechazos. AC4: specs.json no lleva grupo «binarios» de MiniMax (su respuesta trae pdf, md e imagen). Pruebas: un_proveedor_fuera_de_su_clase_no_se_guarda_y_al_leer_se_descarta, revision_pares_tapa_y_bloquea_solo_lo_de_los_investigadores_de_la_ronda, un_archivo_que_nombra_a_un_operador_pasa_y_uno_que_nombra_a_un_investigador_se_tapa, un_termino_o_dominio_vacio_no_cuenta; pruebainterfaz «con el teclado, cada Elegir recorre solo los de su clase». Vivo: pegado en los siete con el binario final; MiniMax 6931 escritos y 6935 presentes (pastillas con enlace contadas por pagina.js).
+
+Artifacts:
+- bench/resultados/minimax-55.json; bench/resultados/vivo-55.json; bench/resultados/adjuntos-53.json
+
+### PART-056
+
+AC1 a AC6: pruebas tres_verificaciones_llevan_a_b_y_c, ronda_el_verificador_3_es_opcional_y_va_en_su_lugar, el_tercero_por_defecto_no_desplaza_al_redactor_guardado; pruebaronda recorre la ronda con tres verificadores («pegar en los tres verificadores», «capturar las tres verificaciones», «el archivo del redactor trae las verificaciones A, B y C») y otra con «Ninguno»; pruebainterfaz «el verificador 3: «Ninguno», los operadores y Perplexity por defecto». perplexity-56.json con el pegado de 100.000 caracteres. Gates finales: fmt y clippy -D warnings limpios; cargo test --workspace ok (nucleo 304); autoprueba 68/68; pruebainterfaz 21/21, 10/10 y 24/24; pruebaronda debug 153/153 y release 153/153.
+
+Artifacts:
+- C:\cc-target\b56\gates55\pr.txt; C:\cc-target\b56\gates55\prr.txt; bench/resultados/perplexity-56.json

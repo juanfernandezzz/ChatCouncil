@@ -64,6 +64,13 @@ Propósito: entregar al redactor un archivo con todo el material de la ronda (in
 
 ## Invariantes
 
+### RED-009 · Verificaciones A, B y C
+- Qué hace: las verificaciones vigentes llegan al redactor anónimas como A, B y, si hay verificador 3, C, en un orden que no dice quién hizo cada una; con «Ninguno», solo A y B. El prompt del redactor dice lo que pide el lote (datos/prompts/prompt-redactor.ts, sha en DAT-002) (PART-056).
+- Condición y resultado observable: el archivo del redactor trae las verificaciones A, B y C; con «Ninguno», A y B y ninguna C.
+- Fuente: crates/nucleo/src/revision_pares.rs (anonimizar_verificaciones)
+- Prueba: `tres_verificaciones_llevan_a_b_y_c` (crates/nucleo) ; pruebaronda «el archivo del redactor trae las verificaciones A, B y C» y «con «Ninguno», el redactor recibe A y B…»
+- Plataforma: ambas
+
 ### INV-RED-001 · El redactor nunca sabe qué verificador hizo cada verificación
 - Qué nunca pasa: el archivo del redactor nombra al verificador; solo trae A y B barajadas con términos tapados.
 - Fuente: motor/Runtime/Anonimizacion.cs:87-94 ; motor/Runtime/Puerta.cs:662-664

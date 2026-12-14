@@ -2190,7 +2190,8 @@ async fn roles(
             && !prompt_integrador.is_empty()
             && compositor(i, "deepseek").await == con_archivos(i, "deepseek", &prompt_integrador, true).await
             && visible() == "deepseek"
-            && en_la_vista().len() == 3
+            // PART-056: el recorrido suma al tercer verificador (DeepSeek, GLM, Qwen y Perplexity).
+            && en_la_vista().len() == 4
             && estado_en_la_lista(i, "deepseek") == deepseek_pegado,
         "pegar el integrador",
         &format!(

@@ -1,24 +1,19 @@
-HANDOFF PARA EL PRÓXIMO LOTE · PART-053 (parado antes del merge)
+HANDOFF PARA EL PRÓXIMO LOTE · Paso 1 · lote 3B cerrado (PART-053 a PART-056)
 
 Estado
-- Rama part-050, PR 34 abierto, sin merge. No se publicó ninguna versión. La app real no se tocó: ni se abrió ni se instaló nada.
-- Código, pruebas y specs de PART-053 completos. Gates locales en verde tras la revisión: fmt, clippy, cargo test --workspace (nucleo 289), autoprueba 68/68, pruebainterfaz 20/20, 10/10 y 24/24, pruebaronda debug y release 145/145.
-- plannable: evidencia de AC1 a AC9 registrada. PART-053 no se marcó con complete porque AC4 y AC8 no se cumplen.
+- Rama part-050, PR 34. PART-053 a 056 completos en plannable (verify 832/0).
+- Gates locales en verde: fmt; clippy -D warnings; cargo test --workspace (nucleo 304); autoprueba 68/68; pruebainterfaz 21/21, 10/10 y 24/24; pruebaronda debug 153/153 y release 153/153.
+- Esquema 7-1-3-1. Investigan solo ChatGPT, Gemini, Claude, Grok, Mistral, Muse y MiniMax. Operan solo Kimi, Qwen, DeepSeek, Perplexity y GLM. Perplexity es el tercer verificador, opcional, y no recibe archivos («su plan solo deja subir unos pocos archivos por semana»).
+- Vivo con el binario final en el perfil de prueba: la revisión de pares quedó pegada en los siete sin enviar (bench/resultados/vivo-55.json). ChatGPT pasó con 2 espacios tolerados. MiniMax pasó con 4, por las pastillas con enlace.
 
-Lo que falta para cerrar
-1. Perplexity (AC4 y AC8). La cuota de documentos del plan gratis está agotada en las dos cuentas: «Mejora tu plan para analizar más documentos», medido el 2026-12-12 16:02Z. Hace falta una cuota o un plan que deje subir archivos. Con eso: medir tope y formatos con los 12 sintéticos (C:\cc-target\b53\sinteticos), actualizar «adjuntos» de perplexity en datos/specs.json y bench/resultados/adjuntos-53.json, y repetir el vivo.
-2. ChatGPT (AC8). Al pegar la revisión de pares, la página reescribió «(https://» como «( https://» en el carácter 4955 (6936 caracteres pegados, 6938 en el compositor). La app dio «Con problema» y no arrastró. Falta diagnosticar si es nuevo o anterior a este lote: en esta ronda no hay otro pegado de revisión de pares en ChatGPT para comparar. La comparación del texto pegado está en interfaz.rs y paneles (escribir); un arreglo probable es tolerar espacios que la página agrega, pero sin medir no se decide.
-3. Recaptura con el binario final (AC8). La de Juan fue con el binario inicial del lote. Capturar lo decide Juan.
-4. Con 1 a 3 en verde: CI verde a la primera, merge de PR 34, publicar, mensaje del paso 10 y esperar «actualiza».
-
-Datos útiles
-- Códigos de esta ronda: gemini P1, claude P2, grok P3, mistral P4, chatgpt P5, perplexity P6, muse P7. En vivo, ninguna página recibió su propio código. El tope descuenta el archivo propio: Gemini 9 = 10 − 1, Mistral 7 = 8 − 1, Perplexity 0 = 1 − 1.
-- La lista de la app muestra a Muse como «Parece terminado» aunque su compositor sigue con el prompt sin enviar: la etiqueta es incorrecta.
-- Pendiente de la revisión, no aplicado:
-  - un CSV, TXT o MD que no es UTF-8 sale con el motivo «nombran a un proveedor», que es falso;
-  - cada destino vuelve a anonimizar y copiar todos los archivos (no se midió el costo);
-  - el ICCP de WebP no se revisa;
-  - un nombre partido en runs de docx no se detecta;
-  - un «endstream» dentro de datos comprimidos corta el stream antes;
-  - un aviso de adjuntos queda viejo si el pegado vuelve antes.
-- El rendimiento del pegado con archivos reales no se midió contra la línea base.
+Lo que queda abierto
+1. MiniMax, PART-055 AC1 parcial:
+   - No se midió: capacidad de 100.000 caracteres, créditos, método de inicio de sesión, recarga y selector de conversación nueva.
+   - AC4 no cumplido: specs.json no lleva grupo «binarios» de MiniMax, aunque su respuesta trae pdf, md e imagen. Hay que medirlo sobre su respuesta en el perfil de prueba.
+2. MiniMax recordó entre chats (T1). Es un riesgo para el aislamiento.
+3. Muse: el botón «+» de «Chats paralelos» (nuevaConversacion.boton) se pulsa al abrir y al volver a pegar. La página queda en muse.ai/thread/new, pero la lista muestra el chat recién al enviar. Falta confirmar, con un envío real, que la conversación nace como chat paralelo. No se comprobó que el clic llegue antes de que la página hidrate.
+4. claude.ai restaura el borrador anterior incluso en una conversación nueva. La app lo detecta y no escribe encima («la conversación nueva no quedó vacía»), pero Juan tiene que vaciar el compositor a mano.
+5. Hallazgos de revisión que se dejaron como están:
+   - El redactor tapa a los investigadores y a los verificadores, pero no al integrador. INV-RED-001 solo exige los verificadores.
+   - Una spec sin «terminos» no tapa nada.
+   - El dominio de MiniMax cuenta solo agent.minimax.io.

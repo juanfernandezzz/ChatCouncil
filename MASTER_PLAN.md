@@ -264,23 +264,23 @@
   - Outcome: Causa medida de las descargas fallidas de ChatGPT y de la imagen de Grok, con su arreglo; cada descarga seguida por su DownloadOperation y cancelada al vencer; techos de 10 s, 30 s y 90 s; SVG con código activo como texto en el informe; archivos de Muse y Perplexity; prueba de punta a punta con una ronda real en el perfil de prueba.
   - Evidence: recorded
 
-- [ ] Part 53: Read `plans/PART53_PLAN.ai.md`
+- [x] Part 53: Read `plans/PART53_PLAN.ai.md`
   - Scenario: SCN-053
   - Outcome: Los archivos de cada investigador pasan anónimos a la revisión de pares, la integración, la verificación y la redacción, todos los formatos menos ZIP; la pregunta lleva la línea de formatos; tope y formatos medidos por página; párrafo literal en los cuatro prompts; pegado con sus adjuntos en el registro; comprobación en vivo con el binario final; merge, publicación y actualización de la app real.
   - Evidence: recorded
 
-- [ ] Part 54: Read `plans/PART54_PLAN.ai.md`
+- [x] Part 54: Read `plans/PART54_PLAN.ai.md`
   - Scenario: SCN-054
   - Outcome: Las correcciones de D82: la comprobación del pegado tolera solo los espacios que la página agrega junto a la puntuación; los JPEG conservan su perfil de color y el de Adobe; E-7; los defectos chicos de la revisión de PART-053; la línea de Juan al final de la pregunta; los archivos pasan sin lista de formatos, todos menos el ZIP y siempre anónimos; y el costo de anonimizar y copiar, medido.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 55: Read `plans/PART55_PLAN.ai.md`
+- [x] Part 55: Read `plans/PART55_PLAN.ai.md`
   - Scenario: SCN-055
   - Outcome: Siete proveedores solo investigan y cinco solo operan; MiniMax, en su web, investiga en lugar de Perplexity, medido en el perfil de prueba con la cuenta de Juan; lo que se tapa y la guarda de fugas salen de los investigadores de cada ronda; comprobación en vivo con el binario final en una ronda nueva con los siete investigadores.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 56: Read `plans/PART56_PLAN.ai.md`
+- [x] Part 56: Read `plans/PART56_PLAN.ai.md`
   - Scenario: SCN-056
   - Outcome: Un tercer verificador opcional, con Perplexity por defecto, las verificaciones A, B y C y la regla del redactor para dos o tres; los textos de la interfaz y de la documentación al día; merge de PR 34, publicación y actualización de la app real.
-  - Evidence: pending
+  - Evidence: recorded
 

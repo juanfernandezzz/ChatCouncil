@@ -39,12 +39,18 @@ impl Delatores {
     }
 
     pub fn con(terminos: &[&str], ids: &[&str], dominios: &[&str]) -> Self {
-        let mut terminos: Vec<String> = terminos.iter().map(|s| s.to_string()).collect();
+        // Un término o dominio vacío taparía todo el texto: no cuenta.
+        let mut terminos: Vec<String> = terminos
+            .iter()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect();
         // Estable, como OrderByDescending: «GPT-4» se prueba antes que «GPT».
         terminos.sort_by_key(|x| std::cmp::Reverse(x.encode_utf16().count()));
         let dominios = dominios
             .iter()
             .map(|d| d.strip_prefix("www.").unwrap_or(d).to_string())
+            .filter(|d| !d.is_empty())
             .collect();
         Self {
             terminos,
@@ -1010,7 +1016,9 @@ fn solo_espacios(esperado: &[u16], leido: &[u16]) -> bool {
 /// None si quedó bien. Primero las diez cadenas, buscadas sin las marcas que pueden partirlas;
 /// después la igualdad.
 pub fn verificar_escritura(esperado: &Texto, leido: &Texto) -> Option<String> {
-    let leido = if solo_espacios_junto_a_puntuacion(esperado, leido) {
+    let (e16, l16) = (esperado.a_utf16(), leido.a_utf16());
+    // Igual primero: la tolerancia recorre el texto entero.
+    let leido = if normalizar(&l16) == normalizar(&e16) || solo_espacios(&e16, &l16) {
         esperado
     } else {
         leido
@@ -2222,5 +2230,12 @@ mod pruebas {
         let mut ids: Vec<String> = sello.iter().map(|(_, id)| id.to_string()).collect();
         ids.sort();
         assert_eq!(ids, ["glm", "perplexity", "qwen"]);
+    }
+
+    #[test]
+    fn un_termino_o_dominio_vacio_no_cuenta() {
+        let d = Delatores::con(&["", "X"], &["x"], &["", "www."]);
+        assert_eq!(d.terminos(), ["X"]);
+        assert!(d.dominios.is_empty());
     }
 }

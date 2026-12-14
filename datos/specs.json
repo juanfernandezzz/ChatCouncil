@@ -602,6 +602,10 @@
       "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada es un blob con carga diferida (binarios.js la trae a la vista y espera hasta 3 s). Las tarjetas de archivo abren un editor cuya descarga esta en «Mas acciones», fuera de los clics medidos: no verificado.",
       "nombre": "Muse",
       "newConversationUrl": "https://muse.ai/",
+      "nuevaConversacion": {
+        "boton": "[data-testid=\"hatch-chat-compose\"]"
+      },
+      "_notaNuevaConversacion2026-12-13": "Juan, 2026-12-13: Muse abre en «Chat principal»; la conversación nueva es un chat paralelo, del botón «+» junto a «Chats paralelos» (data-testid hatch-chat-compose, aria-label «Nuevo chat paralelo»), medido en el perfil de prueba. La URL no cambia al abrirlo (muse.ai/thread/new).",
       "_notaEnLaRonda": "Entra en la ronda desde PART-044: puede ser investigador u operador y es investigador por defecto. Antes era solo panel (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",
       "_notaMemoria": "Según la ayuda oficial de Meta (consultada el 2026-11-25), Muse \"stays aware across the main chat and side chats\". Se mide en PART-030 antes de darle un rol (D47).",
       "_notaSkills": "Muse usa research-protocol y se invoca con /research-protocol (Juan, 2026-12-02), como dice el README.",
@@ -645,27 +649,33 @@
     "minimax": {
       "clase": "investigador",
       "terminos": ["MiniMax"],
-      "_notaProvisional": "PART-055: entrada provisional; los selectores se miden en el perfil de prueba (paso 3e) y reemplazan estos.",
       "newConversationUrl": "https://agent.minimax.io/",
       "escritura": "lineaParrafo",
       "composer": {
-        "selector": "textarea, div[contenteditable=\"true\"]",
+        "selector": "div[data-testid=\"message-textarea\"][contenteditable=\"true\"]",
         "kind": "contenteditable"
       },
+      "_notaComposer2026-12-13": "PART-055, paso 3e: medido en el perfil de prueba en un chat vacío de agent.minimax.io: el compositor es un ProseMirror (tiptap) con data-testid message-textarea y aria-label en inglés; el envío es un div con role implícito, data-testid send-button y aria-label «Send message»; el de adjuntar, data-testid attach-button. Se escribió una letra para ver el envío y se borró; nada se envió.",
       "submit": {
-        "kind": "key",
-        "key": "Enter"
+        "kind": "click",
+        "selector": "[data-testid=\"send-button\"]"
       },
       "responseRoot": {
-        "selector": "main"
+        "selector": "[data-testid=\"message-list\"]"
       },
       "assistantMessage": {
-        "selector": "main",
+        "selector": "[data-testid=\"message-item\"]:not(:has([data-testid=\"user-message-bubble\"]))",
         "pick": "last"
       },
+      "adjuntos": {
+        "maximo": 20,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-14, PART-055, perfil de prueba, compositor de un chat nuevo: aceptó los 12 formatos; con 30 png aceptó 20 sin aviso y descartó el resto (tope medido 20). El compositor dice «Use / to use Skill».",
+      "_notaRespuesta2026-12-13": "PART-055, paso 3g: medido en la respuesta a la pregunta de prueba: la página no tiene <main>; cada turno es un message-item dentro de message-list y el del usuario lleva user-message-bubble. assistant-active-flow sigue presente al terminar, así que no sirve de señal; el fin es por quietud, larga porque el agente hace pausas entre pasos.",
       "completion": {
         "kind": "quiescence",
-        "quiescenceMs": 4000
+        "quiescenceMs": 20000
       }
     }
   }

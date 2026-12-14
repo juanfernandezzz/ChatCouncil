@@ -385,6 +385,40 @@ fn sistema_oscuro() -> bool {
     ajustes::windows_en_oscuro(r.is_ok().then_some(valor))
 }
 
+/// Muse abre en «Chat principal»: su conversación nueva es un chat paralelo, que abre el botón
+/// `nuevaConversacion.boton` de su spec con la página ya cargada (hasta 10 s). Sin ese campo, nada.
+async fn abrir_con_boton(spec: &str, p: &Panel) {
+    use nucleo::json::{self, Valor};
+    let campo = |v: &Valor, k: &str| match v {
+        Valor::Objeto(o) => o
+            .iter()
+            .find(|(n, _)| n.para_mostrar() == k)
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    let Some(boton @ Valor::Texto(_)) = json::leer(spec)
+        .and_then(|v| campo(&v, "nuevaConversacion"))
+        .and_then(|v| campo(&v, "boton"))
+    else {
+        return;
+    };
+    // El selector va como literal JSON (escapado), no la spec entera.
+    let mut selector = Vec::new();
+    json::escribir(&boton, &mut selector);
+    let selector = String::from_utf8_lossy(&selector);
+    let js = format!(
+        "(()=>{{const b=document.querySelector({selector}); if(!b) return false; b.click(); return true;}})()"
+    );
+    for _ in 0..50 {
+        if p.ejecutar(&js).await.is_ok_and(|r| r == "true") {
+            return;
+        }
+        if paneles::dormir(Duration::from_millis(200)).await.is_err() {
+            return;
+        }
+    }
+}
+
 /// Abre una carpeta o una dirección con el programa del sistema (Application.OpenURL).
 fn abrir_en_el_sistema(destino: &str) -> Result<(), String> {
     use windows::Win32::UI::Shell::ShellExecuteW;
@@ -1718,20 +1752,21 @@ impl Interfaz {
             }
         };
         let todos = r.ids();
-        let urls: Vec<(String, String)> = r
+        let urls: Vec<(String, String, String)> = r
             .en_la_vista()
             .into_iter()
             .map(|id| {
                 let i = todos.iter().position(|x| *x == id).unwrap_or(0);
                 let url = self.url_de(&id, i);
-                (id, url)
+                let spec = self.spec_de(&id);
+                (id, url, spec)
             })
             .collect();
         let w = self.ui.as_weak();
         let yo = self.yo();
         let _ = slint::spawn_local(async move {
             let mut cargas = Vec::new();
-            for (id, url) in &urls {
+            for (id, url, spec) in &urls {
                 let Some(ui) = w.upgrade() else { return };
                 let area = (
                     f64::from(ui.get_area_x()),
@@ -1741,8 +1776,9 @@ impl Interfaz {
                 );
                 match crate::crear_panel(&nav, ui.window(), "proveedores", area).await {
                     Ok(p) => {
-                        cargas.push((url.clone(), p.navegar(url)));
-                        r.paneles.borrow_mut().insert(id.clone(), Rc::new(p));
+                        let p = Rc::new(p);
+                        cargas.push((url.clone(), spec.clone(), p.clone(), p.navegar(url)));
+                        r.paneles.borrow_mut().insert(id.clone(), p);
                         ui.invoke_area_cambio();
                     }
                     Err(e) => {
@@ -1756,9 +1792,10 @@ impl Interfaz {
                 }
             }
             // Como Paneles.EsperarCarga: una página que tarda no descarta su panel.
-            for (url, carga) in cargas {
-                if let Err(e) = carga.await {
-                    eprintln!("{url}: {e}");
+            for (url, spec, p, carga) in cargas {
+                match carga.await {
+                    Ok(()) => abrir_con_boton(&spec, &p).await,
+                    Err(e) => eprintln!("{url}: {e}"),
                 }
             }
             if let Some(x) = yo.upgrade() {
@@ -2884,6 +2921,7 @@ impl Interfaz {
         if let Err(e) = p.navegar(&self.url_de(id, i)).await {
             return Some(format!("no se pudo abrir una conversación nueva: {e}"));
         }
+        abrir_con_boton(&spec, &p).await;
         let limite = Instant::now() + ESPERA_CHAT_NUEVO;
         let mut vacias = 0;
         loop {
@@ -3499,6 +3537,8 @@ impl Interfaz {
         if fallaron > 0 {
             t.push_str(if ids.len() == 2 {
                 " En el otro panel no se pegó: dice por qué en su cabecera."
+            } else if fallaron == 1 {
+                " En uno no se pegó: dice por qué en su cabecera."
             } else {
                 " En los demás no se pegó: cada uno dice por qué en su cabecera."
             });

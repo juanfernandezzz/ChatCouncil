@@ -1971,7 +1971,16 @@ impl Puerta {
         let (verificaciones, sello) = revision_pares::anonimizar_verificaciones(
             &salidas,
             &ronda.texto("semilla").cloned().unwrap_or_default(),
-            &revision_pares::Delatores::de_la_ronda(&self.specs, pool),
+            // INV-RED-001: el redactor tampoco ve los nombres de los verificadores.
+            &revision_pares::Delatores::de_la_ronda(&self.specs, &{
+                let mut todos: Vec<&str> = pool.to_vec();
+                for (v, _) in &salidas {
+                    if !todos.contains(&v.as_str()) {
+                        todos.push(v);
+                    }
+                }
+                todos
+            }),
         );
         let (leido, ronda, _, ultimas) = self.preparar_ronda(pool)?;
         let respuestas = self

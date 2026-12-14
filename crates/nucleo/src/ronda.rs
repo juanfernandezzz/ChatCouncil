@@ -177,7 +177,11 @@ pub fn leer_roles_con(
     conocidos: &[&str],
     solo_panel: &[&str],
 ) -> RolesElegidos {
-    let defecto = RolesElegidos::por_defecto();
+    let mut defecto = RolesElegidos::por_defecto();
+    // El tercero por defecto solo si su spec está en la ronda.
+    if !conocidos.contains(&defecto.verificador3.as_str()) {
+        defecto.verificador3.clear();
+    }
     let Some(json) = contenido.and_then(json::leer) else {
         return defecto;
     };
@@ -215,6 +219,7 @@ pub fn leer_roles_con(
     }
     // PART-056 (AC1): «» es Ninguno. Si falta o no se conoce, su defecto, salvo que choque con otro rol: un
     // archivo anterior con Perplexity de verificador conserva sus roles y queda sin tercero.
+    let redactor = valido_en("redactor", &sin_redactor, solo_panel);
     let verificador3 = match campo(o, "verificador3") {
         Some(Valor::Texto(t)) if t.como_str() == Some("") => String::new(),
         _ => {
@@ -227,14 +232,13 @@ pub fn leer_roles_con(
             let d = defecto.verificador3.as_str();
             if !v.is_empty() {
                 v
-            } else if conocidos.contains(&d) && !choca(d) {
+            } else if conocidos.contains(&d) && !choca(d) && d != redactor {
                 d.to_string()
             } else {
                 String::new()
             }
         }
     };
-    let redactor = valido_en("redactor", &sin_redactor, solo_panel);
     let redactor = if [&verificador1, &verificador2, &verificador3].contains(&&redactor) {
         integrador.clone()
     } else {
@@ -1122,6 +1126,25 @@ mod pruebas {
         assert_eq!(
             funciones_de_roles(&en_roles)[0],
             ("muse".to_string(), "Integra")
+        );
+    }
+
+    #[test]
+    fn el_tercero_por_defecto_no_desplaza_al_redactor_guardado() {
+        let r = leer_roles(
+            Some(
+                r#"{"integrador":"kimi","verificador1":"qwen","verificador2":"deepseek","redactor":"perplexity"}"#,
+            ),
+            &CONOCIDOS,
+        );
+        assert_eq!(
+            (r.redactor.as_str(), r.verificador3.as_str()),
+            ("perplexity", "")
+        );
+        // Sin su spec en la ronda, no hay tercero por defecto.
+        assert_eq!(
+            leer_roles(None, &["kimi", "qwen", "deepseek", "glm"]).verificador3,
+            ""
         );
     }
 }

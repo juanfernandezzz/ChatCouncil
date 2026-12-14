@@ -1,0 +1,102 @@
+{
+  "parte": "PART-054 AC8",
+  "que_se_midio": "Puerta::adjuntos_para (lectura del registro, copia anónima de cada archivo y filtro de la página) sobre la ronda de prueba de PART-052, copiada en C:\\cc-target\\b56\\costo; revisión de pares para cada uno de los siete destinos e integración con todas las respuestas; y copia_anonima de un binario desconocido sintético de 25 MB",
+  "build": "arnés fuera del repo (C:\\cc-target\\b56\\arnes-costo, cargo run --release) con nucleo por ruta desde C:\\cc-repo",
+  "cpu_de_la_maquina_porcentaje": 64,
+  "orientativo_por_D16": true,
+  "corridas_por_medida": 3,
+  "filas": [
+    {
+      "que": "revision-pares chatgpt",
+      "mediana_ms": 93.2,
+      "corridas_ms": [
+        93.2,
+        112.9,
+        56.8
+      ],
+      "detalle": "12 a la página, 0 aparte"
+    },
+    {
+      "que": "revision-pares gemini",
+      "mediana_ms": 65.6,
+      "corridas_ms": [
+        44.8,
+        96.4,
+        65.6
+      ],
+      "detalle": "9 a la página, 0 aparte"
+    },
+    {
+      "que": "revision-pares claude",
+      "mediana_ms": 68.5,
+      "corridas_ms": [
+        80,
+        59.1,
+        68.5
+      ],
+      "detalle": "11 a la página, 0 aparte"
+    },
+    {
+      "que": "revision-pares grok",
+      "mediana_ms": 58,
+      "corridas_ms": [
+        109.7,
+        58,
+        54.5
+      ],
+      "detalle": "11 a la página, 0 aparte"
+    },
+    {
+      "que": "revision-pares mistral",
+      "mediana_ms": 60.7,
+      "corridas_ms": [
+        59.5,
+        75.2,
+        60.7
+      ],
+      "detalle": "7 a la página, 0 aparte"
+    },
+    {
+      "que": "revision-pares muse",
+      "mediana_ms": 54.5,
+      "corridas_ms": [
+        54.5,
+        54.8,
+        53.6
+      ],
+      "detalle": "11 a la página, 0 aparte"
+    },
+    {
+      "que": "revision-pares perplexity",
+      "mediana_ms": 43.9,
+      "corridas_ms": [
+        40.3,
+        59.6,
+        43.9
+      ],
+      "detalle": "0 a la página, 0 aparte"
+    },
+    {
+      "que": "integracion kimi",
+      "mediana_ms": 58.3,
+      "corridas_ms": [
+        68.4,
+        57.6,
+        58.3
+      ]
+    },
+    {
+      "que": "binario 25 MB",
+      "mediana_ms": 3028,
+      "corridas_ms": [
+        2995.8,
+        3028,
+        3433.2
+      ],
+      "detalle": "Err(\"sus datos internos nombran a un proveedor y no se pueden tapar\")"
+    }
+  ],
+  "umbral_ms_por_destino": 100,
+  "decision": "la mediana por destino más alta es 93.2 ms (chatgpt), bajo 100: cada etapa sigue anonimizando por destino; no se cambia",
+  "hallazgo": "el binario de 25 MB con bytes pseudoaleatorios tarda 3.0 s y queda fuera con «sus datos internos nombran a un proveedor»: en 25 MB al azar aparecen por casualidad términos cortos (de 3 letras) entre bordes no alfanuméricos; un binario desconocido grande casi nunca pasa"
+}

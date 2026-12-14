@@ -1,0 +1,30 @@
+{
+  "parte": "PART-055",
+  "fecha": "2026-12-13 y 2026-12-14",
+  "perfil": "perfil de prueba, modelo mostrado «M3.1-Flash default»",
+  "url": "agent.minimax.io",
+  "selectores": {
+    "composer": "div[data-testid=\"message-textarea\"][contenteditable=\"true\"]",
+    "submit": "[data-testid=\"send-button\"] (aria-label «Send message»)",
+    "responseRoot": "[data-testid=\"message-list\"] (no hay <main>)",
+    "assistantMessage": "[data-testid=\"message-item\"]:not(:has([data-testid=\"user-message-bubble\"])), el ultimo",
+    "completion": "quiescence 20000 ms"
+  },
+  "escritura": "lineaParrafo: ProseMirror ignora el pegado sintetico (con «pegado» quedaron 0 caracteres)",
+  "urls_como_pastillas": "convierte las URL en pastillas contenteditable=false con enlace; pagina.js ahora las cuenta como texto (antes 6881 de 6931)",
+  "respuesta": "trae pdf, md, 1 imagen y 4 enlaces",
+  "memoria_entre_chats": "T1: recordo entre chats",
+  "adjuntos": {
+    "maximo": 20,
+    "rechaza": [],
+    "detalle": "12 formatos aceptados; con 30 png acepta 20 y descarta el resto sin aviso"
+  },
+  "skills": "el compositor dice «Use / to use Skill»: «/» abre skills; sin nota en el README",
+  "pegado_en_vivo": {
+    "ok": true,
+    "escritos": 6931,
+    "presentes": 6935
+  },
+  "no_medido": "capacidad de pegado de 100.000 caracteres",
+  "sin_texto_de_respuestas": true
+}

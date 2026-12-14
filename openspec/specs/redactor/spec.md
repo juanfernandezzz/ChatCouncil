@@ -55,7 +55,21 @@ Propósito: entregar al redactor un archivo con todo el material de la ronda (in
 - Prueba: vector — motor/Tests/ParseosPruebas.cs:34 (ElCuerpoDelRedactorEnMarkdownSinLosControlesDeLaPagina) ; motor/Tests/ParseosPruebas.cs:46 (UnDominioDelMaterialEnlazadoSoloNoCuentaComoFueraDelMaterial)
 - Plataforma: ambas
 
+### RED-008 · Archivos de las respuestas en la redacción
+- Qué hace: el redactor recibe las copias anónimas de los archivos de todas las respuestas del pool, junto a su archivo. Nombres, tope, motivos, aviso y registro como en OPE-017; el párrafo «ARCHIVOS DE LAS RESPUESTAS» va sin la frase del archivo con marcas. Una cita [P#-k.ext] no es una referencia H## ni cuenta en los controles (PART-053).
+- Condición y resultado observable: el resumen del pegado suma el aviso de lo que no pasó a cada página.
+- Fuente: crates/nucleo/src/puerta.rs (adjuntos_para) ; crates/app/src/interfaz.rs (pegar_rol_armado) ; crates/nucleo/src/informe.rs (marcar_referencias)
+- Prueba: vector — crates/nucleo/src/informe.rs (las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor) ; crates/app/src/pruebaronda.rs («archivos de las respuestas en la redacción»)
+- Plataforma: Windows (el arrastre usa WebView2)
+
 ## Invariantes
+
+### RED-009 · Verificaciones A, B y C
+- Qué hace: las verificaciones vigentes llegan al redactor anónimas como A, B y, si hay verificador 3, C, en un orden que no dice quién hizo cada una; con «Ninguno», solo A y B. El prompt del redactor dice lo que pide el lote (datos/prompts/prompt-redactor.ts, sha en DAT-002) (PART-056).
+- Condición y resultado observable: el archivo del redactor trae las verificaciones A, B y C; con «Ninguno», A y B y ninguna C.
+- Fuente: crates/nucleo/src/revision_pares.rs (anonimizar_verificaciones)
+- Prueba: `tres_verificaciones_llevan_a_b_y_c` (crates/nucleo) ; pruebaronda «el archivo del redactor trae las verificaciones A, B y C» y «con «Ninguno», el redactor recibe A y B…»
+- Plataforma: ambas
 
 ### INV-RED-001 · El redactor nunca sabe qué verificador hizo cada verificación
 - Qué nunca pasa: el archivo del redactor nombra al verificador; solo trae A y B barajadas con términos tapados.

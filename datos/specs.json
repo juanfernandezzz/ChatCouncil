@@ -2,6 +2,26 @@
   "_nota": "Selectores DERIVADOS del DOM real de cada proveedor y validados en el navegador de Juan (v2, secciones 0.19 y 0.35). Es conocimiento del DOM ajeno, no del armazon que los usaba: sobrevive intacto a la reconstruccion. SOLO datos declarativos, nunca codigo.",
   "specs": {
     "chatgpt": {
+      "clase": "investigador",
+      "terminos": ["OpenAI", "ChatGPT", "GPT-5", "GPT-4", "GPT"],
+      "adjuntos": {
+        "maximo": 20,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos de prueba en un arrastre; con 30 png rechazo el arrastre entero: \"Puedes cargar hasta 20 archivos a la vez\"",
+      "binarios": {
+        "turno": "[data-turn-key]",
+        "descargas": [
+          {
+            "boton": "button[aria-label=\"Descargar archivo\"]"
+          }
+        ],
+        "dependeDelIdioma": [
+          "button[aria-label=\"Descargar archivo\"]"
+        ]
+      },
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051, bench/resultados/binarios-3b.json) con la cuenta principal de Juan en el perfil de prueba: 3 botones «Descargar archivo» en el turno (png, pdf, md) por blob; las imagenes del turno eran favicons de 32 px, sin imagenes de 128 o mas.",
+      "_notaBinariosPART052": "Medido el 2026-12-08 (PART-052, bench/resultados/causa-descargas-52.json): el cuadro de 2 x 2 (archivo nuevo o viejo, clic del script o de DevTools) completo las 10 descargas con sus bytes; la falla de AC9 de PART-051 no se reprodujo y el clic queda igual. Si una descarga no empieza en 10 s, la captura la corta con su motivo y no corre la asignacion.",
       "newConversationUrl": "https://chatgpt.com/",
       "escritura": "lineaParrafo",
       "composer": {
@@ -51,6 +71,13 @@
       "_notaEnvio": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): con el texto de prueba escrito, button[data-testid=\"send-button\"] dio 0 coincidencias; el boton de enviar es un button[type=submit] con aria-label \"Enviar\" y sin data-testid. form button[type=\"submit\"] aparece una vez, activo, y el clic lo envio. Se evita el aria-label porque depende del idioma."
     },
     "glm": {
+      "clase": "operador",
+      "terminos": ["GLM", "Zhipu", "Z.ai"],
+      "adjuntos": {
+        "maximo": 10,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos en dos arrastres de 6; con 11 png rechazo el arrastre entero y con 10 los acepto: \"maximum of 10 file(s) at a time\"",
       "newConversationUrl": "https://chat.z.ai/",
       "escritura": "insertText",
       "composer": {
@@ -88,6 +115,26 @@
       "_notaIdioma": "derivado con la cuenta de Juan en INGLES: completion usa [aria-label=\"Stop\"] y modelLabel usa button[aria-label=\"Select a model\"]. Ambos son localizados. Si esa cuenta pasa a espanol, los dos dejan de matchear: el sintoma seria 'generating' siempre falso y el gate de modelo abortando por etiqueta ilegible, ninguno de los dos parecido a la causa. Latente desde la Fase 0; lo detecto guard:specs en su primera corrida."
     },
     "claude": {
+      "clase": "investigador",
+      "terminos": ["Anthropic", "Claude", "Sonnet", "Opus", "Haiku"],
+      "adjuntos": {
+        "maximo": 20,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos; con 30 png rechazo el arrastre entero: \"Puedes agregar como maximo 20 archivos adjuntos a un mensaje\"",
+      "binarios": {
+        "turno": "[data-testid=\"transcript-row\"]",
+        "imagenes": "[data-testid=\"delivered-image-tile\"] img",
+        "descargas": [
+          {
+            "boton": "button[aria-label^=\"Descargar \"]"
+          }
+        ],
+        "dependeDelIdioma": [
+          "button[aria-label^=\"Descargar \"]"
+        ]
+      },
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): delivered-image-tile es la imagen entregada; la miniatura de la fila de herramienta (data-cds-row) queda fuera. Botones «Descargar <archivo>» (2) y «Descargar todo», que baja los mismos (el sha256 los cuenta una vez).",
       "newConversationUrl": "https://claude.ai/new",
       "escritura": "pegado",
       "composer": {
@@ -134,6 +181,22 @@
       "_notaFin": "claude, interfaz nueva medida el 2026-10-25: el mensaje del asistente es [data-testid=assistant-message] y lleva data-is-streaming (true mientras escribe, false al terminar). Antes el selector div.font-claude-response ya no encontraba nada: la respuesta nunca terminaba ni se capturaba. Se conserva como alternativa."
     },
     "gemini": {
+      "clase": "investigador",
+      "terminos": ["Google", "Gemini", "DeepMind", "Bard"],
+      "adjuntos": {
+        "maximo": 10,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos en dos arrastres de 6; con 12 o mas rechazo el arrastre entero: \"solo puedes adjuntar 10 a la vez\"",
+      "binarios": {
+        "turno": "model-response",
+        "descargas": [
+          {
+            "boton": "[data-test-id=\"download-generated-image-button\"] button"
+          }
+        ]
+      },
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada es un blob que fetch no entrega; su boton de descarga baja el jpg completo (912212 B). getResourceContent daba solo la vista previa: no se usa. sources-list vacio y sin boton de fuentes en esta conversacion: «fuentes» queda fuera de la spec hasta medirlo.",
       "newConversationUrl": "https://gemini.google.com/app",
       "escritura": "insertText",
       "composer": {
@@ -182,6 +245,24 @@
       "_notaUsuario": "Derivado por sondeo (contenedoresDeTextoLargo) el 2026-08-26, confirmado en dos corridas distintas: div.query-text contiene el ultimo mensaje del usuario, con el prefijo de accesibilidad \"Tu dijiste\" incluido en el texto -no se filtra porque esta funcion solo se usa para COMPARAR prompts entre proveedores, no para mostrar el texto; el prefijo no cambia si dos prompts son iguales o no. CORREGIDO 2026-09-06: pick paso de \"last\" a \"first\". Medido con una conversacion real de Deep Research: \"last\" traia \"Empezar la investigacion\" -el clic de confirmacion del plan, que gemini registra como un turno de usuario mas-, no la pregunta original. \"first\" es lo que hay que comparar entre proveedores para saber si recibieron la MISMA pregunta."
     },
     "grok": {
+      "clase": "investigador",
+      "terminos": ["Grok", "xAI"],
+      "adjuntos": {
+        "maximo": 30,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos; acepto los 30 png sin aviso: no se vio tope hasta 30",
+      "binarios": {
+        "turno": "[id^=\"response-\"]",
+        "imagenes": "[data-testid=\"generated-image-row\"] img",
+        "descargas": [
+          {
+            "boton": "button:has(use[href=\"#icon-xs-cloud-download\"]):not([data-testid=\"generated-image-row\"] button)"
+          }
+        ]
+      },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): la imagen esta en assets.grok.com y responde 403 al fetch sin cookies y 200 con credentials include; binarios.js reintenta con include solo si el fetch por defecto falla. El boton de descarga de la fila de la imagen baja un blob que terminaba cancelado y ya no se pulsa: sus bytes llegan por la imagen. Quedan los botones del PDF y del .md.",
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada (1485x885) y su copia oculta tienen los mismos bytes; la miniatura data: de la tarjeta del PDF queda fuera. Los 3 botones con el icono cloud-download bajan imagen, PDF y .md; la imagen repetida se cuenta una vez por sha256.",
       "newConversationUrl": "https://grok.com/",
       "escritura": "lineaParrafo",
       "composer": {
@@ -225,6 +306,13 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-testid=user-message] antepone la etiqueta \"Tú\" a su textContent; el span con id (React) interior trae solo el texto."
     },
     "mistral": {
+      "clase": "investigador",
+      "terminos": ["Mistral"],
+      "adjuntos": {
+        "maximo": 8,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos; con 30 png rechazo el arrastre entero: \"El numero maximo de imagenes por mensaje es 8\" (el tope medido es de imagenes)",
       "newConversationUrl": "https://chat.mistral.ai/",
       "escritura": "lineaParrafo",
       "composer": {
@@ -272,6 +360,13 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-author-role=user] agrega la hora (\"16:41\") al textContent; el [dir=auto] interior trae solo el texto."
     },
     "qwen": {
+      "clase": "operador",
+      "terminos": ["Qwen3", "Qwen", "Alibaba"],
+      "adjuntos": {
+        "maximo": 5,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: imagenes: 5 por mensaje (\"hasta 5 imagenes\"); documentos: 5 por ronda (\"maxima de 5 documentos\"), por separado; acepto pdf, svg, md, txt, csv, docx y xlsx; el pptx de prueba dio \"Error al analizar\" porque estaba vacio, no por formato",
       "newConversationUrl": "https://chat.qwen.ai/",
       "escritura": "insertText",
       "composer": {
@@ -311,6 +406,13 @@
       "_notaFin": "qwen: sin indicador de generacion conocido en su DOM. El fin se INFIERE por quiescencia, mismo piso provisional que el resto."
     },
     "kimi": {
+      "clase": "operador",
+      "terminos": ["Kimi", "Moonshot"],
+      "adjuntos": {
+        "maximo": 10,
+        "rechaza": ["webp"]
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto 11 de los 12 formatos; la webp quedo en error; con 30 png no hubo aviso: 10 terminaron de subir y las otras 20 siguieron sin subir durante 3 minutos (tope efectivo 10)",
       "newConversationUrl": "https://kimi.ai/",
       "escritura": "pegado",
       "composer": {
@@ -360,6 +462,13 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El span.user-content__text trae solo el texto enviado."
     },
     "deepseek": {
+      "clase": "operador",
+      "terminos": ["DeepSeek"],
+      "adjuntos": {
+        "maximo": 20,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos; con 30 png rechazo el arrastre entero: \"You can add at most 20 attachments to a message\"",
       "newConversationUrl": "https://chat.deepseek.com/sign_in",
       "escritura": "insertText",
       "composer": {
@@ -394,6 +503,43 @@
       "_notaEnvio": "submit es un div[role=\"button\"] (clase ds-button--primary), NO un <button>: el metodo de clic nativo sobre un HTMLElement funciona igual, y a diferencia de kimi el compositor es un TEXTAREA (kind:\"textarea\"), no un contenteditable rico -la misma categoria que qwen, donde el clic con escritura por DOM ya funciona-. No se le puso envioConfiable:true por eso: el corte medido entre kimi y el resto es el TIPO de compositor (contenteditable vs. textarea), no el proveedor (ver BLUEPRINT, regla de compositor). Sin confirmar todavia con un envio real en esta cuenta -promovido a INVESTIGADORES el 2026-08-23 sin haber gastado un envio de verificacion; se confirma en la primera ronda real."
     },
     "perplexity": {
+      "clase": "operador",
+      "terminos": ["Perplexity", "Sonar"],
+      "adjuntos": {
+        "maximo": 0,
+        "rechaza": [],
+        "motivo": "su plan solo deja subir unos pocos archivos por semana"
+      },
+      "_notaAdjuntosPART056": "2026-12-13, PART-056 (D82.3): con el plan gratis su cupo semanal de archivos no tiene numero publicado y se agoto en las pruebas; maximo 0: no se le adjunta nada y el aviso muestra el motivo.",
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: plan gratis, dos cuentas: un pdf solo subio bien; los arrastres de 12 y 30 dieron \"Error al subir\" en todos y despues, con 2 y 3 archivos, aparecio \"Mejora tu plan para analizar mas documentos\": el 1 es la cuota de documentos del plan, no un tope por mensaje medido; rechaza vacio = formatos no medidos (se aceptan todos)",
+      "binarios": {
+        "turno": "[data-workflow-items]",
+        "descargas": [
+          {
+            "abrirAntes": "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como imagen"
+          },
+          {
+            "abrirAntes": "button[aria-label=\"Opciones de artefacto\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como Markdown"
+          },
+          {
+            "abrirAntes": "button[aria-label=\"Opciones de artefacto\"]",
+            "boton": "[role=\"menuitem\"]",
+            "texto": "Descargar como PDF"
+          }
+        ],
+        "dependeDelIdioma": [
+          "button[aria-haspopup=\"menu\"][aria-label=\"Descargar\"]",
+          "texto «Descargar como imagen»",
+          "button[aria-label=\"Opciones de artefacto\"]",
+          "textos «Descargar como Markdown» y «Descargar como PDF»"
+        ]
+      },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): «Opciones de artefacto» abre un menu; en un documento trae «Descargar como Markdown», DOCX y PDF, en un PDF solo «Descargar como PDF», y en un artefacto sin archivo solo Copiar y Fijar. Se pulsan solo las opciones Markdown y PDF; si el menu no tiene la que toca, el candidato se omite sin falla. «Guardar en Drive» y «Fijar artefacto» nunca se pulsan.",
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen es de cloudfront y fetch no la entrega; el boton «Descargar» abre un menu y «Descargar como imagen» baja el png. «Guardar en Drive» no se pulsa. La descarga de los artefactos esta en «Opciones de artefacto», fuera de los clics medidos: no verificado.",
       "newConversationUrl": "https://www.perplexity.ai/",
       "escritura": "pegado",
       "composer": {
@@ -432,8 +578,34 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-bubble=right] trae solo el texto enviado."
     },
     "muse": {
+      "clase": "investigador",
+      "terminos": ["Muse", "Meta AI"],
+      "adjuntos": {
+        "maximo": 30,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: acepto los 12 formatos; acepto los 30 png sin aviso: no se vio tope hasta 30",
+      "binarios": {
+        "imagenes": "[data-testid=\"hatch-chat-attachment-presentation-image\"] img",
+        "descargas": [
+          {
+            "abrirAntes": "[data-testid^=\"hatch-chat-file-card-\"]",
+            "pasos": [
+              "[data-testid=\"hatch-file-editor-more-actions\"]"
+            ],
+            "boton": "[data-testid=\"hatch-file-editor-download\"]",
+            "cerrarDespues": "[data-testid=\"hatch-file-editor-close\"]"
+          }
+        ]
+      },
+      "_notaBinariosPART052": "Medido el 2026-12-08 en vivo (PART-052, bench/resultados/causa-descargas-52.json): cada tarjeta de archivo abre el editor; «Mas acciones» (hatch-file-editor-more-actions) abre un menu con Descargar, Imprimir y Eliminar; solo se pulsa Descargar (hatch-file-editor-download) y despues se cierra el editor. Los pasos llegaron a Browser.downloadWillBegin con el nombre del archivo; la entrega completa se comprueba por la ruta de la app (punta a punta).",
+      "_notaBinarios2026-12-08": "Medido el 2026-12-08 en vivo (PART-051): la imagen generada es un blob con carga diferida (binarios.js la trae a la vista y espera hasta 3 s). Las tarjetas de archivo abren un editor cuya descarga esta en «Mas acciones», fuera de los clics medidos: no verificado.",
       "nombre": "Muse",
       "newConversationUrl": "https://muse.ai/",
+      "nuevaConversacion": {
+        "boton": "[data-testid=\"hatch-chat-compose\"]"
+      },
+      "_notaNuevaConversacion2026-12-13": "Juan, 2026-12-13: Muse abre en «Chat principal»; la conversación nueva es un chat paralelo, del botón «+» junto a «Chats paralelos» (data-testid hatch-chat-compose, aria-label «Nuevo chat paralelo»), medido en el perfil de prueba. La URL no cambia al abrirlo (muse.ai/thread/new).",
       "_notaEnLaRonda": "Entra en la ronda desde PART-044: puede ser investigador u operador y es investigador por defecto. Antes era solo panel (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",
       "_notaMemoria": "Según la ayuda oficial de Meta (consultada el 2026-11-25), Muse \"stays aware across the main chat and side chats\". Se mide en PART-030 antes de darle un rol (D47).",
       "_notaSkills": "Muse usa research-protocol y se invoca con /research-protocol (Juan, 2026-12-02), como dice el README.",
@@ -472,6 +644,38 @@
         "submitConfirmMs": 30000,
         "emptyResponseMs": 90000,
         "composerMs": 45000
+      }
+    },
+    "minimax": {
+      "clase": "investigador",
+      "terminos": ["MiniMax"],
+      "newConversationUrl": "https://agent.minimax.io/",
+      "escritura": "lineaParrafo",
+      "composer": {
+        "selector": "div[data-testid=\"message-textarea\"][contenteditable=\"true\"]",
+        "kind": "contenteditable"
+      },
+      "_notaComposer2026-12-13": "PART-055, paso 3e: medido en el perfil de prueba en un chat vacío de agent.minimax.io: el compositor es un ProseMirror (tiptap) con data-testid message-textarea y aria-label en inglés; el envío es un div con role implícito, data-testid send-button y aria-label «Send message»; el de adjuntar, data-testid attach-button. Se escribió una letra para ver el envío y se borró; nada se envió.",
+      "submit": {
+        "kind": "click",
+        "selector": "[data-testid=\"send-button\"]"
+      },
+      "responseRoot": {
+        "selector": "[data-testid=\"message-list\"]"
+      },
+      "assistantMessage": {
+        "selector": "[data-testid=\"message-item\"]:not(:has([data-testid=\"user-message-bubble\"]))",
+        "pick": "last"
+      },
+      "adjuntos": {
+        "maximo": 20,
+        "rechaza": []
+      },
+      "_notaAdjuntos": "2026-12-14, PART-055, perfil de prueba, compositor de un chat nuevo: aceptó los 12 formatos; con 30 png aceptó 20 sin aviso y descartó el resto (tope medido 20). El compositor dice «Use / to use Skill».",
+      "_notaRespuesta2026-12-13": "PART-055, paso 3g: medido en la respuesta a la pregunta de prueba: la página no tiene <main>; cada turno es un message-item dentro de message-list y el del usuario lleva user-message-bubble. assistant-active-flow sigue presente al terminar, así que no sirve de señal; el fin es por quietud, larga porque el agente hace pausas entre pasos.",
+      "completion": {
+        "kind": "quiescence",
+        "quiescenceMs": 20000
       }
     }
   }

@@ -118,7 +118,21 @@ Propósito: armar para cada investigador del pool un cuerpo ciego con las respue
 - Prueba: vector — motor/Tests/Referencias.g.cs:585 (MensajeReusoKimi) ; motor/Tests/Referencias.g.cs:587 (MensajeReusoChatgpt)
 - Plataforma: ambas
 
+### OPE-017 · Archivos de las respuestas en la revisión de pares
+- Qué hace: al pegar la revisión de pares, cada página recibe en un solo arrastre su archivo con marcas y las copias anónimas de los archivos de las otras respuestas, nunca de la suya. Cada copia se llama «P{n}-{k}.{ext}», con el código estable de esa respuesta y el orden en que se capturó. Se respeta el tope de la spec de la página («adjuntos»: «maximo», donde su archivo propio ocupa un lugar, y «rechaza»), y las copias quedan en archivos\<rondaId>\etapas\<etapa>\<destino>\. El prompt suma el párrafo literal «ARCHIVOS DE LAS RESPUESTAS» solo si hay archivos, y el hecho «pegado» guarda en «adjuntos» el nombre y el sha256 de cada copia (PART-053).
+- Condición y resultado observable: si alguno no pasa, el resumen suma «A {Proveedor} no pasaron {k} de {n} archivos de las respuestas: {P#-k.ext} de {Origen} ({motivo}); ….», con los motivos «es un ZIP», «es un SVG con código», «su formato no está en la lista», «la página no acepta ese formato», «pasó el tope de {m} adjuntos de esa página», «sus datos internos nombran a un proveedor y no se pueden tapar», «no se pudo leer el archivo guardado», «no se pudo escribir su copia» y, si el arrastre falla, «la página no recibió el archivo». Un archivo que falla no frena a los demás.
+- Fuente: crates/nucleo/src/puerta.rs (adjuntos_para, archivos_para_etapa, filtrar_para_la_pagina, Adjuntos) ; crates/nucleo/src/revision_pares.rs (con_parrafo_de_archivos) ; crates/nucleo/src/datos.rs (adjuntos_de) ; crates/nucleo/src/registro.rs ; crates/paneles/src/lib.rs (adjuntar) ; crates/app/src/interfaz.rs (escribir_y_adjuntar, avisos_de_adjuntos) ; datos/prompts/prompt-revision-pares.ts (ARCHIVOS_DE_LAS_RESPUESTAS)
+- Prueba: vector — crates/nucleo/src/puerta.rs (los_archivos_pasan_anonimos_a_la_etapa_con_su_nombre_p_k, la_pagina_recibe_hasta_su_tope_y_sin_lo_que_rechaza, el_prompt_lleva_el_parrafo_de_los_archivos_solo_si_hay, un_archivo_que_no_se_lee_no_frena_a_los_demas) ; crates/nucleo/src/datos.rs (los_adjuntos_de_cada_pagina_salen_de_su_spec) ; crates/app/src/pruebaronda.rs («archivos de las respuestas en la revisión de pares», con el ZIP y el SVG con código de Perplexity que no pasan)
+- Plataforma: Windows (el arrastre usa WebView2)
+
 ## Invariantes
+
+### OPE-018 · Términos tapados por ronda
+- Qué hace: se tapan y bloquean solo los términos, ids y dominios de los investigadores de la ronda (Delatores), no los de los operadores: un archivo o una respuesta pueden nombrar a un operador sin que se descarten. Un specs.json sin «terminos» para un investigador no tapa nada de él: es fail-open, y por eso cada investigador de specs.json trae sus términos (PART-055).
+- Condición y resultado observable: con MiniMax de investigador, «MiniMax» se tapa en las respuestas y en las copias; «Perplexity», operador, no.
+- Fuente: crates/nucleo/src/revision_pares.rs (Delatores::de_la_ronda) ; crates/nucleo/src/anonimizar.rs
+- Prueba: pruebas de términos de `revision_pares` y `anonimizar` (crates/nucleo)
+- Plataforma: ambas
 
 ### INV-OPE-001 · El barajado nunca se recalcula distinto
 - Qué nunca pasa: una misma ronda produce dos órdenes o dos sellos distintos; si discrepan, no se escribe nada.

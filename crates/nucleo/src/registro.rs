@@ -71,6 +71,8 @@ const PROCEDENCIA: &[Campo] = &[
 const COPIA_RESPUESTA: &[Campo] = &[c("rondaId", Texto), c("respuestaId", Texto)];
 const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaInvestigadorId", Texto)];
 const ETIQUETA_VERIFICADOR: &[Campo] = &[c("etiqueta", Texto), c("verificadorId", Texto)];
+// PART-053 (AC7): un archivo de las respuestas que recibió la página, con el sha256 de su copia anónima.
+const ADJUNTO_PEGADO: &[Campo] = &[c("nombre", Texto), c("sha256", Texto)];
 
 /// Los tipos; todos empiezan con esquema e id (tipo se escribe antes, desde el nombre).
 const TIPOS: &[(&str, &[Campo])] = &[
@@ -124,6 +126,25 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("fuentesHref", EnteroNulo),
             c("html", Texto),
             omitible("copiadaDe", Objeto(COPIA_RESPUESTA)),
+        ],
+    ),
+    // PART-051 (CAP-017, INV-CAP-004): una imagen o archivo de esa respuesta, guardado por su sha256.
+    (
+        "archivo",
+        &[
+            c("esquema", Esquema),
+            c("id", Texto),
+            c("rondaId", Texto),
+            c("respuestaId", Texto),
+            c("proveedorId", Texto),
+            c("origen", Texto),
+            c("nombreEnPagina", Texto),
+            // «tipo» ya es el tipo del hecho en la misma línea: con el mismo nombre ganaría el último.
+            c("tipoArchivo", Texto),
+            c("bytes", Entero),
+            c("sha256", Texto),
+            c("ruta", Texto),
+            c("capturadoEn", Texto),
         ],
     ),
     (
@@ -299,6 +320,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
             omitible("bytesArchivo", EnteroNulo),
             omitible("sha256Archivo", Texto),
             c("pegadoEn", Texto),
+            omitible("adjuntos", ListaObjetos(ADJUNTO_PEGADO)),
         ],
     ),
     // PART-037 (C1): las partes del informe que la persona quiso conservar; vale el último de la ronda.
@@ -324,6 +346,8 @@ const TIPOS: &[(&str, &[Campo])] = &[
             c("proveedorId", Texto),
             omitible("mensajesDePersona", EnteroNulo),
             c("enlaceDescarga", Bool),
+            // PART-051: el aviso de éxito o parcial de los archivos de la respuesta.
+            omitible("archivos", Texto),
             c("avisadoEn", Texto),
         ],
     ),

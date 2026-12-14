@@ -1039,3 +1039,276 @@ AC6 tandas sobre 9b1a255: local 60/60 sin fallas (corridas49\final2\resumen.txt,
 
 Artifacts:
 - gh run view 47747372047 --repo juanfernandezzz/ChatCouncil
+
+### PART-050
+
+AC1 copia: un solo archivo, aacbf12c-93be-4ae4-bb21-d70881225c57.v2.jsonl; sha256 b3603c859c22233a893ac5e101d1768d80ca213b02b5d10bfc1663fb91d645b1 en el origen antes, en el origen después y en C:\cc-target\muestra50 (los tres iguales).
+
+Artifacts:
+- sha256sum C:/cc-target/muestra50/*.v2.jsonl
+
+### PART-050
+
+AC2 ronda de muestra 07612700-e75c-4488-9f75-6395a366f302 (única con ese prompt): los siete investigadores capturados con todas las claves (chatgpt, gemini, claude, grok, mistral, perplexity, muse). Operadores kimi (integradorRegistrado), qwen, deepseek y glm sin hecho respuesta en la ronda, listados aparte. Resumen: chatgpt img 4 (https 3, data 1) pdf 1 tarjetas 3 fuentesHref 3; gemini img 0 pdf 3 fuentesHref 3; claude img 0 sin enlaces fuentesHref 0; grok img 6 (https 5, data 1) tarjetas 2 fuentesHref 3; mistral img 1 (https 1) fuentesHref 2; perplexity img 0 pdf 3 tarjetas 2 fuentesHref 3; muse img 3 (blob 1, otro 2) canvas 1 fuentesHref 3. aDownload 0 e iframe 0 en todos.
+
+Artifacts:
+- bench/resultados/archivos-3b.json
+
+### PART-050
+
+AC3 CC-3 (ronda 3bd1441a-105b-40de-94ed-334bb09eab4d), respuesta-redactor de glm: «<svg» en html 18, en textoCrudo 0; html: pre 11, svg 18 (fueraDeBotones 0), img 0, iframe 0; «&lt;svg» escapado 0; pre que empiezan con <svg 0. Los 18 svg son íconos de botones: el html registrado no trae bloques SVG.
+
+Artifacts:
+- bench/resultados/archivos-3b.json, clave cc3RedactorGlm
+
+### PART-050
+
+AC4 búsqueda de los primeros 40 caracteres de los 7 textoOriginal medidos y del textoCrudo de glm en archivos-3b.json: buscados 8, coincidencias 0 (forma literal y escapada JSON). Búsqueda extra de chile, censo, poblaci, 2002, 2017, 2024, millones, habitantes, ine.gob, gráfico, tabla: 0 cada una. Dos etiquetas de Muse se redactaron antes (título de la imagen generada y data-testid con la ruta del archivo en hex).
+
+Artifacts:
+- python medir50.py (salida AC4)
+
+### PART-050
+
+AC5 caso de falla: html con <img src=https://x.test/a.png width=512>, <a href=https://x.test/t.pdf> y <a download href=blob:x> → {"img": 1, "aArchivo.pdf": 1, "aDownload": 1}; html vacío → {"img": 0, "aArchivo.pdf": 0, "aDownload": 0}. Medidor: Python 3.14, html.parser (stdlib), fuera del repo.
+
+Artifacts:
+- python -c medidor.medir(html)
+
+### PART-051
+
+AC1 binarios-3b.json: medición en vivo de los siete (chatgpt, gemini, claude, grok, mistral, perplexity, muse) en la app 0.2.50 con el perfil de prueba y ChatGPT con la cuenta principal (D78); por proveedor: imágenes ≥128, botones de descarga, fuentes y el motivo cuando no se pudo; sin texto de las respuestas.
+
+Artifacts:
+- bench/resultados/binarios-3b.json
+
+### PART-051
+
+AC2 specs.json: grupo «binarios» en chatgpt, gemini, claude, grok, perplexity y muse (los seis con imagen ≥128 o descarga medida); Mistral sin grupo (nada medido). dependeDelIdioma en chatgpt, claude y perplexity (aria-label en español), nota _notaBinarios2026-12-08 en cada uno. DAT-001 actualiza el sha de specs.json.
+
+Artifacts:
+- datos/specs.json
+
+### PART-051
+
+AC3 rojo: archivos::pruebas::se_guarda_una_vez_con_su_sha256 FAILED y paneles fuera_de_una_captura… FAILED (todo!()); verde: pruebaronda debug 134/134 «OK archivos de Grok guardados: tipos ["png", "pdf"]; en disco 2; … De Grok se guardaron 1 imagen y 1 PDF de la respuesta. Quedan en el registro y van al informe.» (el ícono de 16 px no se guarda; dos hechos archivo; sin .parcial).
+
+Artifacts:
+- C:/cc-target/gates51c-1796715101485-pruebaronda-debug.txt
+
+### PART-051
+
+AC4 pruebaronda: «De Perplexity se guardaron 1 de 2 archivos de la respuesta. No se guardaron: Descargar lento (la descarga no terminó en 30 s). Si los necesitas, pídele que escriba su contenido en el chat y vuelve a capturar.» y el panel queda Con problema; cargo test puerta::los_topes_dan_el_aviso_parcial_con_cada_motivo ok («pesa más de 25 MB», «pasó el tope de 12 archivos por respuesta»).
+
+Artifacts:
+- cargo test --workspace (265 passed)
+
+### PART-051
+
+AC5 archivos::pruebas::el_tipo_sale_de_los_bytes: png, jpg, webp, gif, svg, pdf, md, txt, csv, zip, docx, xlsx, otro, y un PNG con nombre informe.pdf queda png; ok. Rojo previo: FAILED (rojo1).
+
+Artifacts:
+- cargo test -p nucleo archivos
+
+### PART-051
+
+AC6 puerta::el_informe_trae_los_archivos_en_su_subcarpeta_y_en_la_seccion y sin_la_investigacion_el_informe_no_trae_archivos ok (rojo2: FAILED antes); pruebaronda: subcarpeta «Archivos de los investigadores» con ["Grok — 1.png","Grok — 2.pdf","Perplexity — 1.png"].
+
+Artifacts:
+- cargo test -p nucleo puerta
+
+### PART-051
+
+AC7 los proveedores sin binarios (chatgpt, gemini, claude, mistral, kimi de la ronda de prueba) capturan con los mismos avisos: pruebaronda 134/134 sin cambios en sus aserciones previas; la captura de binarios solo corre si la spec trae «binarios» y la etapa es investigación.
+
+Artifacts:
+- C:/cc-target/gates51c-1796715101485-pruebaronda-debug.txt
+
+### PART-051
+
+AC8 paneles::pruebas::fuera_de_una_captura_la_descarga_sigue_como_en_el_navegador ok: sin carpeta de captura el manejador devuelve None y la descarga no se toca (WebView2 la guarda y la muestra como el navegador); una descarga ajena que termina no se toma por la de la captura.
+
+Artifacts:
+- cargo test -p paneles (18 passed)
+
+### PART-051
+
+AC9 binarios.js por DevTools en las 7 conversaciones de muestra: listar encuentra lo medido (salvo exclusiones de diseño). Entregados: Gemini jpg 912212 B 3,2 s; Claude webp+pdf+md 1,5 s; Grok pdf+md; Perplexity png 35846 B; Muse webp 9032 B. ChatGPT 0/3 (el clic pide el archivo, 200, pero no empieza descarga; 90,8 s) e imagen de Grok (fetch falla, su botón abre emergentes): fallan en esta sesión, causa no determinada.
+
+Artifacts:
+- bench/resultados/binarios-3b.json clave ac9
+
+### PART-051
+
+AC10 techo corrido con el código actual (nodo inexistente, temporal y revertido): 135/135, «… último error None · esperó 5000 ms»; «E-2 provocado» anota «vueltas que probaron el retraso: 5 de 5» y solo falla si falta el campo.
+
+Artifacts:
+- C:/cc-target/gates51c-1796715101485-pruebaronda-debug.txt
+
+### PART-051
+
+Gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targets -D warnings limpio; cargo test --workspace 265+29+18 passed; autoprueba 68/68; pruebainterfaz 20/20, 10/10, 24/24; pruebaronda debug 134/134; pruebaronda release 134/134. Revisores rust-reviewer y security-reviewer: aplicados guardar sin abortar la lista, reescritura de un archivo truncado con su sha y temporales con pid; asignación por orden y descarga que pasa el techo sin cancelar quedan como shortcut comentado.
+
+Artifacts:
+- C:\cc-target\gates51d-1796716600358-pruebaronda-release.txt
+
+### PART-052
+
+AC1 causa-descargas-52.json: cuadro de 2 × 2 de ChatGPT (archivo nuevo y viejo × clic del script y de DevTools): las 10 celdas completaron con bytes y tipo correctos; no reproducido, ni isTrusted ni vencimiento; el clic de la app queda igual y el techo de 10 s la corta si vuelve. Imagen de Grok: assets.grok.com responde 403 sin cookies y 200 image/png 44636 B con credentials include; arreglo: reintento con cookies y fuera el botón de la fila de imagen.
+
+Artifacts:
+- bench/resultados/causa-descargas-52.json
+
+### PART-052
+
+AC2 rojo y verde con la página falsa (tests/paginas/ronda.html): rojo 131/134 «FALLA archivos de Grok guardados: tipos ["pdf"] … imagen 1 (la página no entregó el archivo)» y «FALLA aviso parcial de los archivos de Perplexity … la descarga no terminó en 30 s»; verde 135/135 «OK archivos de Grok guardados: tipos ["png", "pdf"]; en disco 2».
+
+Artifacts:
+- C:/cc-target/tmp/pr52-rojo.txt; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+AC3 la descarga tardía no pasa al siguiente: paneles::pruebas::la_anterior_que_empieza_tarde_no_toma_la_espera_de_la_nueva ok; pruebaronda «Descargar tarde (la página no empezó la descarga en 10 s)» y el siguiente con su propio archivo «tabla.md». Tras la revisión la cuarentena de 5 s también corre cuando el pedido de una descarga falla.
+
+Artifacts:
+- cargo test -p paneles; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+AC4 techo de 90 s: paneles::pruebas::un_techo_corta_una_respuesta_que_no_llega ok; pruebaronda «Descargar lento 2 (se acabó el tiempo de captura de esta respuesta (90 s))».
+
+Artifacts:
+- cargo test -p paneles; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+AC5 puerta::pruebas::el_svg_con_codigo_va_como_texto_en_el_informe ok: ["Grok — 1.svg.txt", "Grok — 2.svg"], «imagen SVG con código, guardada como texto». Tras la revisión de seguridad: el detector respeta comillas y detecta >-en-comillas, atributo pegado a comillas, entidades numéricas, java<TAB>script:, <set>/<animate>, data:text/html; el SVG con código se guarda también como .svg.txt en los datos (INV-CAP-005).
+
+Artifacts:
+- cargo test -p nucleo archivos::pruebas::el_tipo_sale_de_los_bytes
+
+### PART-052
+
+AC6 Muse y Perplexity con «descargas» en datos/specs.json, medidos en vivo (downloadWillBegin con nombre y esquema en causa-descargas-52.json); entrega por la app en la punta a punta: Perplexity 4, Muse 2 de 3.
+
+Artifacts:
+- bench/resultados/causa-descargas-52.json; bench/resultados/punta-a-punta-52.json
+
+### PART-052
+
+AC7 punta a punta (ronda real, perfil de prueba): ChatGPT 3, Gemini 1, Claude 3 (tras recapturar con E1 B), Grok 2 de 3 (png «la página no entregó el archivo»), Perplexity 4, Muse 2 de 3; Mistral no ofreció archivos. Avisos literales y msCapturaArchivos por proveedor en el JSON. E1 B: rojo 133/135 «FALLA recapturar antes de la revisión de pares busca los archivos: de la respuesta nueva []», verde «OK … ["png", "pdf"]; avisos 1 → 2».
+
+Artifacts:
+- bench\resultados\punta-a-punta-52.json; C;C:\Program Files\Git\cc-target\tmp\pr52-rojo-e1b.txt
+
+### PART-052
+
+AC8 y gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targets -D warnings limpio; cargo test --workspace (266+29+18+14+11) ok; autoprueba 68/68; pruebainterfaz 20/20, 10/10, 24/24; pruebaronda debug 135/135; pruebaronda release 135/135. Revisión aplicada: cancelar sin préstamo tomado (reentrada de Cancel), referencias a operaciones sueltas al cerrar, descarga cancelada si falla seguirla, motivo vencido en un solo lugar.
+
+Artifacts:
+- C:/cc-target/tmp/pr52-gates-b-debug-pruebaronda.txt; C:/cc-target/tmp/pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+Precisión AC3: lo probado es el mecanismo (sin candidato que espere, al_empezar_descarga da Cancelar; paneles::pruebas) y la cuarentena tras «no empezó» (pruebaronda). La espera de 5 s tras un pedido de descarga fallido, agregada en la revisión, no tiene prueba propia.
+
+Artifacts:
+- cargo test -p paneles
+
+### PART-052
+
+Precisión AC7: la ronda real se midió con el release previo a la revisión (antes de last_mut en DownloadStarting, la cancelación si falla seguirla, la cuarentena tras pedido fallido, el .svg.txt en los datos y el orden de Cancel). Esos arreglos quedan cubiertos por pruebaronda debug y release 135/135 con páginas falsas; la ronda no se repitió (capturar lo decide Juan).
+
+Artifacts:
+- bench\resultados\punta-a-punta-52.json; C;C:\Program Files\Git\cc-target\tmp\pr52-gates-b-release-pruebaronda.txt
+
+### PART-052
+
+CI de b369cdc en verde (push y pull_request): rust (fmt, clippy, cargo test --workspace, autoprueba, pruebainterfaz, pruebaronda debug) y migracion (pruebaronda release, instaladores, migración): corridas 48162680034 y 48162694118.
+
+Artifacts:
+- gh pr checks 34
+
+### PART-053
+
+AC1 pptx y zip: el_tipo_sale_de_los_bytes y zip_y_desconocidos_no_tienen_copia en verde; pruebaronda «archivos de las respuestas en la revisión de pares» con el ZIP de Perplexity capturado y en el aviso con «es un ZIP».
+
+Artifacts:
+- cargo test -p nucleo; C:\cc-target\pr53\release-rev-1797095753351\pruebaronda.txt
+
+### PART-053
+
+AC2 línea de formatos: la_pregunta_se_pega_con_la_linea_de_formatos_una_vez e informe_dice_que_la_app_agrego_la_linea_de_formatos en verde; pruebaronda compara el compositor con pregunta_pegada().
+
+Artifacts:
+- cargo test -p nucleo; pruebaronda 145/145
+
+### PART-053
+
+AC3 anonimización: 14 pruebas de anonimizar.rs en verde. La revisión (rust-reviewer y security-reviewer) encontró que un stream de PDF que no es zlib (XMP plano) no se revisaba, que el JPEG conservaba APP2, APP14 y lo que sigue al fin, que el iCCP del PNG no se miraba y que las entradas ZIP sin comprimir no contaban para el techo. Rojo: 5 pruebas nuevas FAILED (C:/cc-target/tmp/pr53-rojo-revision.txt); verde tras el arreglo: 18/18 del filtro y nucleo 289 passed.
+
+Artifacts:
+- C:/cc-target/tmp/pr53-rojo-revision.txt; cargo test --workspace
+
+### PART-053
+
+AC4 NO CUMPLIDO para Perplexity: adjuntos-53.json trae los once proveedores medidos con archivos sintéticos y sin enviar; Perplexity con maximo 1 por la cuota de documentos del plan («Mejora tu plan para analizar más documentos», re-medido el 2026-12-12 16:02Z con 2 sintéticos), sin formatos medidos. specs.json lleva «adjuntos» de los once.
+
+Artifacts:
+- bench/resultados/adjuntos-53.json; datos/specs.json
+
+### PART-053
+
+AC5, AC6 y AC7: puerta.rs (los_archivos_pasan_anonimos_a_la_etapa_con_su_nombre_p_k, la_pagina_recibe_hasta_su_tope_y_sin_lo_que_rechaza, el_prompt_lleva_el_parrafo_de_los_archivos_solo_si_hay, un_archivo_que_no_se_lee_no_frena_a_los_demas), informe.rs (las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor) y pruebaronda en las cuatro etapas con nombre y sha256 en el hecho pegado. En vivo, las 6 páginas pegadas excluyen su propio P# y el tope da 9 = 10 − 1 (Gemini), 7 = 8 − 1 (Mistral), 0 = 1 − 1 (Perplexity).
+
+Artifacts:
+- cargo test -p nucleo; bench/resultados/vivo-53.json
+
+### PART-053
+
+AC8 PARCIAL: con el binario final, revisión de pares pegada en 6 de 7 sin enviar; adjuntos en el registro: Gemini 9, Claude 13, Grok 13, Mistral 7, Perplexity 0 (tope 1), Muse 13; ChatGPT no se pegó (la página reescribió «(https://» como «( https://»). Png de Grok guardada; tercer archivo de Muse (md) guardado. La recaptura de Juan fue con el binario inicial del lote y no se repitió con el final. Falta Perplexity (cuota) y ChatGPT.
+
+Artifacts:
+- bench/resultados/vivo-53.json
+
+### PART-053
+
+AC9 y gates tras la revisión: cargo fmt --check limpio; clippy --workspace --all-targets -D warnings limpio; cargo test --workspace (289+29+18+14+11) ok; autoprueba 68/68; pruebainterfaz 20/20, 10/10, 24/24; pruebaronda debug 145/145 y release 145/145.
+
+Artifacts:
+- C:\cc-target\pr53\debug-rev-1797095454638\pruebaronda.txt; C:\cc-target\pr53\release-rev-1797095753351\pruebaronda.txt
+
+### PART-053
+
+Revisión final: un proveedor del pool sin respuesta ya no frena los archivos de la integración, la verificación ni la redacción (rojo: «faltan respuestas capturadas en esta ronda: sin-respuesta»; verde: nucleo 290 passed). ponytail-review: doc de archivos_de_conversacion devuelta a su función. Gates: fmt, clippy, cargo test --workspace, autoprueba 68/68, pruebainterfaz 20/20, 10/10, 24/24, pruebaronda debug 145/145 y release 145/145.
+
+Artifacts:
+- C:\cc-target\pr53\release-fin-1797100006983\pruebaronda.txt
+
+### PART-053
+
+AC4 y AC8 cerrados por D87 y el vivo de PART-055: Perplexity ya no investiga; queda de verificador con adjuntos maximo 0 y el motivo «su plan solo deja subir unos pocos archivos por semana» (pruebaronda «a Perplexity no pasan archivos, con su motivo»). adjuntos-53.json suma la fila de MiniMax (20, sin rechazos). Con el binario final, la revisión de pares quedó pegada en los siete investigadores sin enviar (vivo-55.json).
+
+Artifacts:
+- bench/resultados/adjuntos-53.json; bench/resultados/vivo-55.json
+
+### PART-054
+
+AC1 a AC9: rojo-chatgpt-evento.json y diagnostico-real-sha256.txt (C:\cc-target\b56) con la causa de los espacios; pruebas solo_espacios, la_comprobacion_tolera_solo_espacios_junto_a_la_puntuacion, jpg_conserva_el_perfil_de_color_y_adobe, jpg_sin_el_perfil_de_color_que_nombra_aunque_vaya_partido, webp_sin_el_perfil_de_color_que_nombra, ooxml_con_un_nombre_partido_entre_trozos_no_tiene_copia, pdf_lee_el_stream_entero_con_su_length_directo, todo_pasa_salvo_el_zip_lo_comprimido_y_el_ejecutable, el_aviso_de_adjuntos_agrupa_por_motivo; pruebaronda «E-7: con una respuesta de antes y el prompt sin enviar, sigue «Pegado, falta que envíes»» y sondeo del panel visible 2,32 a 2,65 ms (mediana de 10). En vivo (vivo-55.json): ChatGPT pegado con 2 espacios tolerados (6912 escritos, 6914 presentes) y sus adjuntos; los siete «Pegado, falta que envíes» sin enviar. pegado-54.json: todas las medianas por destino bajo 100 ms, así que queda como está.
+
+Artifacts:
+- cargo test --workspace; bench/resultados/pegado-54.json; bench/resultados/vivo-55.json
+
+### PART-055
+
+AC2, AC3, AC5 a AC10 cumplidos; AC1 PARCIAL y AC4 NO CUMPLIDO. minimax-55.json: agent.minimax.io; selectores de compositor (lineaParrafo, porque ProseMirror ignora el pegado sintético), envío, respuesta y raíz; fin por quietud de 20 s; «/» abre skills; el modelo se ve («M3.1-Flash default»). Faltan la capacidad de 100.000 caracteres, los créditos, el método de inicio de sesión, la recarga y el selector de conversación nueva. T1: recordó entre chats (riesgo). Adjuntos: 20 sin rechazos. AC4: specs.json no lleva grupo «binarios» de MiniMax (su respuesta trae pdf, md e imagen). Pruebas: un_proveedor_fuera_de_su_clase_no_se_guarda_y_al_leer_se_descarta, revision_pares_tapa_y_bloquea_solo_lo_de_los_investigadores_de_la_ronda, un_archivo_que_nombra_a_un_operador_pasa_y_uno_que_nombra_a_un_investigador_se_tapa, un_termino_o_dominio_vacio_no_cuenta; pruebainterfaz «con el teclado, cada Elegir recorre solo los de su clase». Vivo: pegado en los siete con el binario final; MiniMax 6931 escritos y 6935 presentes (pastillas con enlace contadas por pagina.js).
+
+Artifacts:
+- bench/resultados/minimax-55.json; bench/resultados/vivo-55.json; bench/resultados/adjuntos-53.json
+
+### PART-056
+
+AC1 a AC6: pruebas tres_verificaciones_llevan_a_b_y_c, ronda_el_verificador_3_es_opcional_y_va_en_su_lugar, el_tercero_por_defecto_no_desplaza_al_redactor_guardado; pruebaronda recorre la ronda con tres verificadores («pegar en los tres verificadores», «capturar las tres verificaciones», «el archivo del redactor trae las verificaciones A, B y C») y otra con «Ninguno»; pruebainterfaz «el verificador 3: «Ninguno», los operadores y Perplexity por defecto». perplexity-56.json con el pegado de 100.000 caracteres. Gates finales: fmt y clippy -D warnings limpios; cargo test --workspace ok (nucleo 304); autoprueba 68/68; pruebainterfaz 21/21, 10/10 y 24/24; pruebaronda debug 153/153 y release 153/153.
+
+Artifacts:
+- C:\cc-target\b56\gates55\pr.txt; C:\cc-target\b56\gates55\prr.txt; bench/resultados/perplexity-56.json

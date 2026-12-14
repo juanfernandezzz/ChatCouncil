@@ -8,6 +8,7 @@
   <textarea id="compositor" rows="6" cols="60"></textarea>
   <input type="file" id="adjunto">
   <output id="archivo"></output>
+  <output id="archivos"></output>
   <!-- ESC-014 (ADR-0011): el botón de enviar de cada proveedor según su spec de prueba: #enviar, el div de DeepSeek o
        el Enter de Kimi. Cuenta los envíos en data-clics y anota la vía en data-via; con data-tragar="1" no envía nada,
        como una página que ignora el clic. -->
@@ -42,6 +43,71 @@
       r.textContent = "Mensaje que quedó del chat anterior.";
       document.getElementById("chat").append(r);
     }
+    // PART-051 (CAP-017, CAP-018): lo que la última respuesta trae aparte. «exito»: una imagen de 200 × 200, un ícono
+    // de 16 × 16 que no se guarda, un botón que descarga un PDF y un botón de fuentes. «cuelga»: una imagen y un botón
+    // de descarga que nunca entrega nada.
+    function binariosDePrueba(modo) {
+      const resp = [...document.querySelectorAll(".respuesta")].pop();
+      const imagen = (lado, color) => {
+        const c = document.createElement("canvas");
+        c.width = c.height = lado;
+        const g = c.getContext("2d");
+        g.fillStyle = color;
+        g.fillRect(0, 0, lado, lado);
+        g.fillStyle = "#fff";
+        g.fillRect(lado / 4, lado / 4, lado / 2, lado / 2);
+        const i = document.createElement("img");
+        i.src = c.toDataURL("image/png");
+        resp.append(i);
+      };
+      const pdf = new Blob(["%PDF-1.4\n%prueba de ChatCouncil\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n"], { type: "application/pdf" });
+      const boton = (clase, etiqueta, accion) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = clase;
+        b.setAttribute("aria-label", etiqueta);
+        b.addEventListener("click", accion);
+        resp.append(b);
+      };
+      const descargar = (blob, nombre) => {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = nombre;
+        document.body.append(a);
+        a.click();
+        a.remove();
+      };
+      if (modo === "exito") {
+        imagen(200, "#2a6");
+        // PART-052 (causa medida en Grok): la imagen está en otro origen y responde 403 sin las cookies de la cuenta.
+        const conCookies = resp.querySelector("img").src;
+        const original = window.fetch;
+        window.fetch = (u, o) =>
+          String(u) === conCookies && !(o && o.credentials === "include")
+            ? Promise.resolve(new Response("", { status: 403 }))
+            : original(u, o);
+        imagen(16, "#a26");
+        boton("bajar", "Descargar PDF", () => descargar(pdf, "informe.pdf"));
+        const lista = document.createElement("div");
+        lista.id = "lista-fuentes";
+        lista.hidden = true;
+        lista.innerHTML = '<a href="https://ejemplo.org/a">Fuente A</a><a href="https://ejemplo.org/b">Fuente B</a>';
+        document.body.append(lista);
+        boton("fuentes", "Fuentes", () => { lista.hidden = !lista.hidden; });
+      } else {
+        // PART-052 (CAP-017, AC 3 y 4): una descarga que empieza a los 3,5 s, una que llega enseguida y dos que
+        // nunca empiezan, con los techos de prueba.
+        imagen(200, "#26a");
+        boton("bajar", "Descargar tarde", () => setTimeout(() => descargar(pdf, "tarde.pdf"), 3500));
+        boton("bajar", "Descargar MD", () => descargar(new Blob(["| censo | población |\n"], { type: "text/markdown" }), "tabla.md"));
+        // PART-053 (AC1, AC5): un ZIP y un SVG con código se capturan pero no pasan a las etapas.
+        boton("bajar", "Descargar ZIP", () => descargar(new Blob(["PK\x03\x04\x14\x00zip de prueba"], { type: "application/zip" }), "paquete.zip"));
+        boton("bajar", "Descargar SVG", () => descargar(new Blob(['<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)<\/script></svg>'], { type: "image/svg+xml" }), "grafico.svg"));
+        boton("bajar", "Descargar lento 1", () => {});
+        boton("bajar", "Descargar lento 2", () => {});
+      }
+      return "ok";
+    }
     // Lo que el input recibió, para que la prueba lo compare con el archivo que adjuntó la app.
     document.getElementById("adjunto").addEventListener("change", (e) => {
       const f = e.target.files[0];
@@ -53,6 +119,8 @@
       e.preventDefault();
       const f = e.dataTransfer.files[0];
       document.getElementById("archivo").textContent = f ? f.name + "|" + f.size : "";
+      // PART-053: todos los del arrastre, en orden, para contar los archivos de las respuestas.
+      document.getElementById("archivos").textContent = Array.from(e.dataTransfer.files, (x) => x.name + "|" + x.size).join(",");
     });
   </script>
 </body>

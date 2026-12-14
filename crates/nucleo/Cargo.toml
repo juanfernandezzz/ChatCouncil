@@ -7,6 +7,8 @@ publish.workspace = true
 # PART-032: el sha256 del archivo que se pega, para el hecho «pegado».
 [dependencies]
 sha2 = "0.11.1"
+# PART-053: leer los XML comprimidos de docx/xlsx/pptx y los streams de un PDF al anonimizar.
+flate2 = "1.1.11"
 
 [dev-dependencies]
 serde = "1.0.229"

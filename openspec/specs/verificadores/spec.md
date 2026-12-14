@@ -69,7 +69,21 @@ Propósito: que dos verificadores, por separado, busquen fuentes para lo que el 
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:278 (CadaUrlSeComprueba) ; motor/Tests/PuertaPruebas.cs:291 (LasUrlsLocalesOConOtroEsquemaNoSePiden)
 - Plataforma: ambas
 
+### VER-010 · Archivos de las respuestas en la verificación
+- Qué hace: cada verificador recibe las copias anónimas de los archivos de las respuestas cuyo código P# aparece en las etiquetas de los hallazgos que verifica; también al repetir la verificación. Nombres, tope, motivos, aviso y registro como en OPE-017; el párrafo «ARCHIVOS DE LAS RESPUESTAS» va sin la frase del archivo con marcas. Una cita [P#-k.ext] no es una referencia H## ni cuenta en los controles (PART-053).
+- Condición y resultado observable: el resumen del pegado suma el aviso de lo que no pasó a cada página.
+- Fuente: crates/nucleo/src/puerta.rs (adjuntos_para) ; crates/app/src/interfaz.rs (pegar_rol_armado, repetir_verificacion) ; crates/nucleo/src/informe.rs (marcar_referencias)
+- Prueba: vector — crates/nucleo/src/informe.rs (las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor) ; crates/app/src/pruebaronda.rs («archivos de las respuestas en la verificación»)
+- Plataforma: Windows (el arrastre usa WebView2)
+
 ## Invariantes
+
+### VER-011 · Dos o tres verificadores
+- Qué hace: el mismo prompt se pega en cada verificador de la ronda, dos o tres (RON-019), y se capturan juntos; la lista de nombres del mensaje va con comas y «y» («GLM, Qwen y Perplexity»). Cada verificación comprueba hasta 20 URLs: con tres, hasta 60 por ronda. Reemplaza en esto a VER-002 y VER-003 (PART-056).
+- Condición y resultado observable: «Enviado en los 3 paneles», «Falta que termine Qwen y Perplexity: las verificaciones se capturan juntas.» y el informe con una sección por verificador.
+- Fuente: crates/nucleo/src/ronda.rs (de_la_etapa) ; crates/app/src/interfaz.rs (enumerar)
+- Prueba: pruebaronda «capturar las tres verificaciones» y «las tres verificaciones en el informe, con su nombre» ; `enumerar` (crates/app)
+- Plataforma: ambas
 
 ### INV-VER-001 · Los verificadores nunca se ven entre sí
 - Qué nunca pasa: el prompt de un verificador incluye la salida del otro; ambos reciben el mismo prompt armado desde el integrador.

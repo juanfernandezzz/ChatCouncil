@@ -128,6 +128,20 @@ Propósito: decidir qué proveedores investigan y cuáles cumplen los roles, y g
 
 ## Invariantes
 
+### RON-018 · Clases investigador y operador
+- Qué hace: cada proveedor trae en specs.json su «clase», «investigador» u «operador». Los siete Elegir de investigadores ofrecen solo los de clase investigador y los de integrador, verificadores y redactor solo los de clase operador; uno sin clase puede ir en cualquier lugar. Los investigadores por defecto son chatgpt, claude, gemini, grok, mistral, muse y minimax (MiniMax reemplaza a Perplexity, que pasa a operador) (PART-055).
+- Condición y resultado observable: con el teclado, el Elegir del investigador 1 no ofrece a DeepSeek y el del integrador no ofrece a ChatGPT; en la primera apertura MiniMax es el investigador 7.
+- Fuente: crates/nucleo/src/datos.rs (ids_de_clase) ; crates/nucleo/src/ronda.rs (INVESTIGADORES_POR_DEFECTO) ; crates/app/src/interfaz.rs (ids_inv, ids_op)
+- Prueba: `ronda` y `datos` de crates/nucleo ; pruebainterfaz «con el teclado, cada Elegir recorre solo los de su clase» y «los siete Elegir…»
+- Plataforma: ambas
+
+### RON-019 · Verificador 3 opcional
+- Qué hace: el consejo tiene un tercer verificador opcional: «Ninguno» o un operador, Perplexity por defecto. Se guarda como `verificador3` después de `verificador2`; `""` es «Ninguno». Si falta en el archivo o no es conocido, toma el defecto si no choca con otro rol, y si no, «Ninguno»; un verificador 3 guardado que choca devuelve todos los defectos; un redactor igual a cualquiera de los tres pasa a ser el integrador. Al guardar, los verificadores tienen que ser distintos entre sí («Los verificadores tienen que ser proveedores distintos.»), del integrador y del redactor. En verificación trabajan los dos o los tres; reemplaza en esto a RON-005, RON-006, RON-007 y RON-008 (PART-056).
+- Condición y resultado observable: con «Ninguno», «Prompt pegado en GLM y Qwen. Revísalo y envíalo.» y tres paneles en el recorrido; con Perplexity, «Prompt pegado en GLM, Qwen y Perplexity. Revísalo y envíalo.» y cuatro.
+- Fuente: crates/nucleo/src/ronda.rs (RolesElegidos, verificadores, leer_roles_con, validar_consejo, guardar_con)
+- Prueba: `ronda_el_verificador_3_es_opcional_y_va_en_su_lugar` (crates/nucleo) ; pruebaronda «pegar en los tres verificadores» y el grupo «ronda con «Ninguno» de verificador 3»
+- Plataforma: ambas
+
 ### INV-RON-001 · Un rol nunca investiga
 - Qué nunca pasa: el integrador, un verificador o el redactor aparecen en el pool de investigadores.
 - Fuente: motor/Runtime/Roles.cs:146-147

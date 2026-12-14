@@ -69,6 +69,13 @@ Propósito: armar para el integrador la tabla anonimizada de hallazgos de los in
 - Prueba: vector — motor/Tests/ParseosPruebas.cs:10 (ElTextoDesdeHtmlEsElMismoQueEnTypeScript) ; motor/Tests/ParseosPruebas.cs:18 (LaListaOrdenadaRespetaSuStart) ; motor/Tests/Referencias.g.cs:242 (TextosHtml)
 - Plataforma: ambas
 
+### INT-010 · Archivos de las respuestas en la integración
+- Qué hace: el integrador recibe las copias anónimas de los archivos de todas las respuestas del pool, junto a su archivo. Nombres, tope, motivos, aviso y registro como en OPE-017; el párrafo «ARCHIVOS DE LAS RESPUESTAS» va sin la frase del archivo con marcas. Una cita [P#-k.ext] no es una referencia H## ni cuenta en los controles (PART-053).
+- Condición y resultado observable: el resumen del pegado suma el aviso de lo que no pasó a cada página.
+- Fuente: crates/nucleo/src/puerta.rs (adjuntos_para) ; crates/app/src/interfaz.rs (pegar_rol_armado) ; crates/nucleo/src/informe.rs (marcar_referencias)
+- Prueba: vector — crates/nucleo/src/informe.rs (las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor) ; crates/app/src/pruebaronda.rs («archivos de las respuestas en la integración»)
+- Plataforma: Windows (el arrastre usa WebView2)
+
 ## Invariantes
 
 ### INV-INT-001 · El integrador nunca sabe qué investigador registró qué

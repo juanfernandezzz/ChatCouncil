@@ -517,12 +517,15 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         property <int> foco-formulario;
         in property <[string]> nombres-investigador;
         in property <[string]> nombres;
-        // Integrador y redactor: los mismos y, al final, los que son solo panel (Muse).
+        // Integrador y redactor: los mismos que verifican, los de clase operador (PART-055).
         in property <[string]> nombres-rol;
         in-out property <int> idx-integrador;
         in-out property <int> idx-verificador1;
         in-out property <int> idx-verificador2;
         in-out property <int> idx-redactor;
+        // PART-056 (AC2): «Ninguno» y los operadores.
+        in property <[string]> nombres-verificador3;
+        in-out property <int> idx-verificador3;
         in property <[string]> etiquetas-rol;
         in property <string> aviso-reabrir;
         in property <string> mensaje;
@@ -886,11 +889,12 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                         changed pedido => { if (self.pedido > 0) { self.focus(); } }
                                     }
                                     Text { text: "Operadores"; font-weight: 600; color: Palette.foreground; }
-                                    Secundario { text: "Integran, verifican y redactan. Los cuatro son obligatorios, y un proveedor que investiga no puede ser operador."; }
+                                    Secundario { text: "Integran, verifican y redactan. El verificador 3 es opcional; los demás son obligatorios. Cada proveedor investiga u opera según su clase, y va en un solo lugar."; }
                                     Elegir { etiqueta: root.etiquetas-rol[0]; opciones: root.nombres-rol; indice <=> root.idx-integrador; }
                                     Elegir { etiqueta: root.etiquetas-rol[1]; opciones: root.nombres; indice <=> root.idx-verificador1; }
                                     Elegir { etiqueta: root.etiquetas-rol[2]; opciones: root.nombres; indice <=> root.idx-verificador2; }
-                                    Elegir { etiqueta: root.etiquetas-rol[3]; opciones: root.nombres-rol; indice <=> root.idx-redactor; }
+                                    Elegir { etiqueta: root.etiquetas-rol[3]; opciones: root.nombres-verificador3; indice <=> root.idx-verificador3; }
+                                    Elegir { etiqueta: root.etiquetas-rol[4]; opciones: root.nombres-rol; indice <=> root.idx-redactor; }
                                     if !root.primer-arranque : Secundario { text: root.aviso-reabrir; }
                                     HorizontalLayout { alignment: start; Boton { text: "Guardar"; primario: true; clicked => { root.guardar(); } } }
                                     Parrafo {
@@ -1006,13 +1010,13 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                 Parrafo { text: "2. Investigación: en cada página activas la búsqueda web o la investigación profunda; después envías con «Enviar a todos» o a mano. Cuando terminan, la app captura las respuestas."; }
                                 Parrafo { text: "3. Revisión de pares: la app abre una conversación nueva en cada página y le pega las respuestas de los demás, sin decir de quién son. En cada página activas la búsqueda web: cada investigador revisa las respuestas como un par revisor, comprueba lo que afirman y registra sus hallazgos según lo que pudo comprobar. Envías con «Enviar a todos» o a mano, y la app captura lo que cada uno encontró."; }
                                 Parrafo { text: "4. Integración: el integrador recibe la tabla de hallazgos que arma la app y escribe la integración: en qué convergen las respuestas, en qué divergen y qué queda sin resolver."; }
-                                Parrafo { text: "5. Verificación: dos verificadores hacen, por separado, una última revisión de las fuentes de lo que conviene rescatar, para encontrar errores en los argumentos antes de la respuesta final; el informe muestra las dos verificaciones para compararlas."; }
+                                Parrafo { text: "5. Verificación: dos o tres verificadores hacen, por separado, una última revisión de las fuentes de lo que conviene rescatar, para encontrar errores en los argumentos antes de la respuesta final; el informe muestra las verificaciones para compararlas."; }
                                 Parrafo { text: "6. Redacción: el redactor recibe todo el material en un archivo adjunto y escribe la respuesta final."; }
                                 Parrafo { text: "7. Informe: la app comprueba las direcciones web que citaron los verificadores y arma una carpeta con el informe en Markdown y PDF y las respuestas de cada investigador."; }
                                 TituloBloque { text: "Palabras de la app"; }
-                                Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini, Muse y los demás). En una ronda, cada proveedor es investigador u operador."; }
+                                Parrafo { text: "Proveedores: los servicios de IA de tu consejo (ChatGPT, Gemini, Muse y los demás). Cada uno tiene su clase: investiga u opera, nunca las dos cosas."; }
                                 Parrafo { text: "Investigadores: los proveedores que eliges en Ajustes, de dos a siete. Responden la pregunta y después, en la Revisión de pares, revisan a ciegas las respuestas de los otros."; }
-                                Parrafo { text: "Operadores: los proveedores con un rol: el integrador, los dos verificadores y el redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
+                                Parrafo { text: "Operadores: los proveedores con un rol: el integrador, dos o tres verificadores y el redactor. Cada uno trabaja en su etapa; el redactor puede ser el mismo integrador."; }
                                 TituloBloque { text: "Atajos de teclado"; }
                                 Parrafo { text: "F1 y F2: el panel anterior y el siguiente. Ctrl+Mayús+Tab y Ctrl+Tab hacen lo mismo."; }
                                 Parrafo { text: "F3: el paso siguiente (el botón principal)."; }

@@ -110,7 +110,7 @@ pub struct Ronda {
     pub nucleo: HiloNucleo,
     pub investigadores: Vec<String>,
     pub funciones: Vec<(String, &'static str)>,
-    roles: RolesElegidos,
+    pub roles: RolesElegidos,
     paneles: RefCell<HashMap<String, Rc<Panel>>>,
     pub visible: RefCell<Option<String>>,
     /// CAP-014: lo último que dijo cada página; el sondeo lo renueva y lo que no responde se quita.
@@ -129,6 +129,8 @@ pub struct Ronda {
     /// En la revisión de pares y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz, que los intentó.
     falla_revision_pares: RefCell<HashMap<String, String>>,
     falla_rol: RefCell<HashMap<String, String>>,
+    /// PART-053 (AC5): el aviso de los archivos de las respuestas que no pasaron a cada panel en su último pegado.
+    aviso_adjuntos: RefCell<HashMap<String, String>>,
     pub(crate) falla_al_abrir: RefCell<HashMap<String, String>>,
     /// ESC-008: la ronda que ya vio el aviso de la revisión de pares y la vía que se eligió en él.
     aviso_revision_pares: RefCell<Option<String>>,
@@ -282,7 +284,7 @@ impl Ronda {
 pub struct Interfaz {
     pub ui: Ventana,
     pub datos: PathBuf,
-    specs: String,
+    pub(crate) specs: String,
     pub conocidos: Vec<String>,
     /// PART-030: los proveedores que son solo panel (Muse): sin rol ni lugar en la ronda.
     pub solo_panel: Vec<String>,
@@ -296,6 +298,8 @@ pub struct Interfaz {
     /// PART-044 (C1): los siete Elegir de investigadores; 0 es «Ninguno» y n es `ids_inv[n - 1]`.
     pub plazas: Rc<VecModel<Plaza>>,
     pub ids_inv: Vec<String>,
+    /// PART-055 (AC5): los que pueden tener un rol (los de clase operador o sin clase), en el orden del pool.
+    pub ids_op: Vec<String>,
     pub cuentas: Rc<VecModel<Cuenta>>,
     pub filas: Rc<VecModel<Fila>>,
     paginas_cuenta: RefCell<HashMap<String, Rc<Panel>>>,
@@ -379,6 +383,40 @@ fn sistema_oscuro() -> bool {
         )
     };
     ajustes::windows_en_oscuro(r.is_ok().then_some(valor))
+}
+
+/// Muse abre en «Chat principal»: su conversación nueva es un chat paralelo, que abre el botón
+/// `nuevaConversacion.boton` de su spec con la página ya cargada (hasta 10 s). Sin ese campo, nada.
+async fn abrir_con_boton(spec: &str, p: &Panel) {
+    use nucleo::json::{self, Valor};
+    let campo = |v: &Valor, k: &str| match v {
+        Valor::Objeto(o) => o
+            .iter()
+            .find(|(n, _)| n.para_mostrar() == k)
+            .map(|(_, v)| v.clone()),
+        _ => None,
+    };
+    let Some(boton @ Valor::Texto(_)) = json::leer(spec)
+        .and_then(|v| campo(&v, "nuevaConversacion"))
+        .and_then(|v| campo(&v, "boton"))
+    else {
+        return;
+    };
+    // El selector va como literal JSON (escapado), no la spec entera.
+    let mut selector = Vec::new();
+    json::escribir(&boton, &mut selector);
+    let selector = String::from_utf8_lossy(&selector);
+    let js = format!(
+        "(()=>{{const b=document.querySelector({selector}); if(!b) return false; b.click(); return true;}})()"
+    );
+    for _ in 0..50 {
+        if p.ejecutar(&js).await.is_ok_and(|r| r == "true") {
+            return;
+        }
+        if paneles::dormir(Duration::from_millis(200)).await.is_err() {
+            return;
+        }
+    }
 }
 
 /// Abre una carpeta o una dirección con el programa del sistema (Application.OpenURL).
@@ -601,11 +639,24 @@ impl Interfaz {
         let contenido = leer(&o.datos.join(ronda::ARCHIVO_SELECCION));
         let primer_arranque = !o.datos.join(ronda::ARCHIVO_SELECCION).exists();
         let c = refs(&conocidos);
-        let s: Vec<&str> = refs(&solo_panel);
-        let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &s);
-        let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+        // PART-055 (AC5): cada lista ofrece los de su clase; al leer, uno fuera de su clase es un id desconocido.
+        let (investigan, operan) = (
+            datos::ids_de_clase(&specs, "investigador"),
+            datos::ids_de_clase(&specs, "operador"),
+        );
+        let ids_inv: Vec<String> = datos::ids_en_orden_del_archivo(&specs)
+            .into_iter()
+            .filter(|id| !operan.contains(id))
+            .collect();
+        let ids_op: Vec<String> = conocidos
+            .iter()
+            .filter(|id| !investigan.contains(id))
+            .cloned()
+            .collect();
+        let roles = ronda::leer_roles(contenido.as_deref(), &refs(&ids_op));
+        let investigadores =
+            ronda::leer_investigadores(contenido.as_deref(), &refs(&ids_inv), &roles);
         let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
-        let ids_inv = datos::ids_en_orden_del_archivo(&specs);
         let plazas = Rc::new(VecModel::from(plazas_de(&ids_inv, &refs(&investigadores))));
         let i = Interfaz {
             ui,
@@ -621,6 +672,7 @@ impl Interfaz {
             primer_arranque: Cell::new(primer_arranque),
             plazas,
             ids_inv,
+            ids_op,
             cuentas: Rc::new(VecModel::default()),
             filas: Rc::new(VecModel::default()),
             paginas_cuenta: RefCell::default(),
@@ -656,12 +708,11 @@ impl Interfaz {
                 .collect::<Vec<SharedString>>(),
         )));
         let nombres: Vec<SharedString> = i
-            .conocidos
+            .ids_op
             .iter()
             .map(|id| texto(&nombre_proveedor(id)))
             .collect();
         ui.set_nombres(ModelRc::new(VecModel::from(nombres)));
-        // Los conocidos van primero: el índice de cada uno es el mismo en las dos listas.
         ui.set_nombres_rol(ModelRc::new(VecModel::from(
             i.ids_de_rol()
                 .iter()
@@ -677,6 +728,16 @@ impl Interfaz {
         ui.set_idx_integrador(indice(&roles.integrador));
         ui.set_idx_verificador1(indice(&roles.verificador1));
         ui.set_idx_verificador2(indice(&roles.verificador2));
+        ui.set_nombres_verificador3(ModelRc::new(VecModel::from(
+            std::iter::once(texto("Ninguno"))
+                .chain(i.ids_op.iter().map(|id| texto(&nombre_proveedor(id))))
+                .collect::<Vec<SharedString>>(),
+        )));
+        ui.set_idx_verificador3(if roles.verificador3.is_empty() {
+            0
+        } else {
+            indice(&roles.verificador3) + 1
+        });
         ui.set_idx_redactor(indice(&roles.redactor));
         ui.set_etiquetas_rol(ModelRc::new(VecModel::from(
             ajustes::ETIQUETAS_DE_ROL.map(texto).to_vec(),
@@ -825,18 +886,14 @@ impl Interfaz {
     fn id_de(&self, indice: i32) -> String {
         usize::try_from(indice)
             .ok()
-            .and_then(|i| self.conocidos.get(i))
+            .and_then(|i| self.ids_op.get(i))
             .cloned()
             .unwrap_or_default()
     }
 
-    /// Quién puede ser integrador o redactor: los de la ronda y los que son solo panel (E1 B).
+    /// Quién puede ser integrador o redactor: los mismos que verifican (PART-055 AC5).
     fn ids_de_rol(&self) -> Vec<String> {
-        self.conocidos
-            .iter()
-            .chain(&self.solo_panel)
-            .cloned()
-            .collect()
+        self.ids_op.clone()
     }
 
     fn id_de_rol(&self, indice: i32) -> String {
@@ -871,7 +928,8 @@ impl Interfaz {
             &self.id_de(ui.get_idx_verificador1()),
             &self.id_de(ui.get_idx_verificador2()),
             &self.id_de_rol(ui.get_idx_redactor()),
-        );
+        )
+        .con_verificador3(&self.id_de(ui.get_idx_verificador3() - 1));
         let ahora = puerta::formatear_utc(SystemTime::now());
         match ajustes::guardar_seleccion_con(
             &self.datos,
@@ -879,7 +937,8 @@ impl Interfaz {
             &refs(&investigadores),
             &roles,
             &ahora,
-            &refs(&self.solo_panel),
+            &refs(&datos::ids_de_clase(&self.specs, "investigador")),
+            &refs(&datos::ids_de_clase(&self.specs, "operador")),
         ) {
             Err(e) => {
                 ui.set_mensaje(texto(&e));
@@ -1271,9 +1330,10 @@ impl Interfaz {
         self.cerrar_capa();
         let contenido = leer(&self.datos.join(ronda::ARCHIVO_SELECCION));
         let c = refs(&self.conocidos);
-        let roles = ronda::leer_roles_con(contenido.as_deref(), &c, &refs(&self.solo_panel));
+        let roles = ronda::leer_roles(contenido.as_deref(), &refs(&self.ids_op));
         // La pregunta va solo a los investigadores, nunca a los roles (historia 26); su orden es el de los P#.
-        let investigadores = ronda::leer_investigadores(contenido.as_deref(), &c, &roles);
+        let investigadores =
+            ronda::leer_investigadores(contenido.as_deref(), &refs(&self.ids_inv), &roles);
         let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
         let pool = investigadores.clone();
         let funciones = ronda::funciones_de_roles(&roles);
@@ -1294,6 +1354,7 @@ impl Interfaz {
             investigadores_cerrados: Cell::new(false),
             falla_revision_pares: RefCell::default(),
             falla_rol: RefCell::default(),
+            aviso_adjuntos: RefCell::default(),
             falla_al_abrir: RefCell::default(),
             pegados: RefCell::default(),
             pulsados: RefCell::default(),
@@ -1691,20 +1752,21 @@ impl Interfaz {
             }
         };
         let todos = r.ids();
-        let urls: Vec<(String, String)> = r
+        let urls: Vec<(String, String, String)> = r
             .en_la_vista()
             .into_iter()
             .map(|id| {
                 let i = todos.iter().position(|x| *x == id).unwrap_or(0);
                 let url = self.url_de(&id, i);
-                (id, url)
+                let spec = self.spec_de(&id);
+                (id, url, spec)
             })
             .collect();
         let w = self.ui.as_weak();
         let yo = self.yo();
         let _ = slint::spawn_local(async move {
             let mut cargas = Vec::new();
-            for (id, url) in &urls {
+            for (id, url, spec) in &urls {
                 let Some(ui) = w.upgrade() else { return };
                 let area = (
                     f64::from(ui.get_area_x()),
@@ -1714,8 +1776,9 @@ impl Interfaz {
                 );
                 match crate::crear_panel(&nav, ui.window(), "proveedores", area).await {
                     Ok(p) => {
-                        cargas.push((url.clone(), p.navegar(url)));
-                        r.paneles.borrow_mut().insert(id.clone(), Rc::new(p));
+                        let p = Rc::new(p);
+                        cargas.push((url.clone(), spec.clone(), p.clone(), p.navegar(url)));
+                        r.paneles.borrow_mut().insert(id.clone(), p);
                         ui.invoke_area_cambio();
                     }
                     Err(e) => {
@@ -1729,9 +1792,10 @@ impl Interfaz {
                 }
             }
             // Como Paneles.EsperarCarga: una página que tarda no descarta su panel.
-            for (url, carga) in cargas {
-                if let Err(e) = carga.await {
-                    eprintln!("{url}: {e}");
+            for (url, spec, p, carga) in cargas {
+                match carga.await {
+                    Ok(()) => abrir_con_boton(&spec, &p).await,
+                    Err(e) => eprintln!("{url}: {e}"),
                 }
             }
             if let Some(x) = yo.upgrade() {
@@ -1761,17 +1825,29 @@ impl Interfaz {
         self.yo.borrow().clone()
     }
 
-    fn spec_de(&self, id: &str) -> String {
+    pub(crate) fn spec_de(&self, id: &str) -> String {
         if self.prueba_ronda {
-            // ESC-016: el envío de cada proveedor como en su spec real: Kimi con Enter, DeepSeek con un div.
+            // ESC-016: el envío con Enter (en la prueba, Muse) y con un div (DeepSeek).
             let submit = match id {
-                "kimi" => "{\"kind\":\"key\",\"key\":\"Enter\"}",
+                "muse" => "{\"kind\":\"key\",\"key\":\"Enter\"}",
                 "deepseek" => "{\"kind\":\"click\",\"selector\":\"#enviar-div\"}",
                 _ => "{\"kind\":\"click\",\"selector\":\"#enviar\"}",
             };
+            // PART-051: Grok y MiniMax con «binarios» (y Grok con «fuentes») sobre ronda.html.
+            let binarios = match id {
+                "grok" => {
+                    ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]},\"fuentes\":{\"abrir\":\"button.fuentes\",\"enlaces\":\"#lista-fuentes a\"}"
+                }
+                "minimax" => {
+                    ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]}"
+                }
+                _ => "",
+            };
             return SPEC_DE_LA_PRUEBA.replacen(
                 "\"version\"",
-                &format!("\"submit\":{submit},\"timeouts\":{{\"submitReadyMs\":1500}},\"version\""),
+                &format!(
+                    "\"submit\":{submit},\"timeouts\":{{\"submitReadyMs\":1500}}{binarios},\"version\""
+                ),
                 1,
             );
         }
@@ -1934,7 +2010,7 @@ impl Interfaz {
                     x.resultado(
                         &format!(
                             "Falta que termine {}: las verificaciones se capturan juntas.",
-                            faltan.join(" y ")
+                            enumerar(&faltan)
                         ),
                         true,
                     );
@@ -2082,6 +2158,8 @@ impl Interfaz {
         };
         self.resultado("Pegando la pregunta…", false);
         self.refrescar();
+        // PART-053 (AC2): lo que se pega, se compara y se registra es la pregunta con la línea de formatos.
+        let pregunta = nucleo::archivos::con_linea_de_formatos(&pregunta);
         let t = Texto::from(pregunta.as_str());
         let tareas: Vec<_> = r
             .investigadores
@@ -2162,7 +2240,7 @@ impl Interfaz {
         } else {
             match self.escribir_en(&r, &id, &pregunta).await {
                 Ok(()) => self
-                    .anotar_pegado_en_el_registro(&r, &id, &pregunta, None, false)
+                    .anotar_pegado_en_el_registro(&r, &id, &pregunta, None, false, Vec::new())
                     .await
                     .map_or(Ok(()), Err),
                 e => e,
@@ -2416,6 +2494,15 @@ impl Interfaz {
                 })
                 .collect()
         };
+        // PART-052 (E1 B): antes de armar la revisión de pares, capturar recaptura la investigación (gana la última),
+        // así que también vuelve a buscar los archivos. Se pregunta antes de registrar: después la etapa avanza.
+        let etapa = r.etapa.get();
+        let de_la_investigacion = etapa == "investigacion"
+            || (etapa == "revision-pares"
+                && matches!(
+                    r.nucleo.pedir(|p| p.revision_pares_armada()).await,
+                    Ok(Ok(false))
+                ));
         let enviadas = lecturas.clone();
         let registro = r
             .nucleo
@@ -2431,11 +2518,66 @@ impl Interfaz {
             .await
             .and_then(|x| x.map_err(|e| e.to_string()));
         let mut avisos_dichos: Vec<String> = Vec::new();
+        // PART-051 (CAP-017): los avisos de los archivos; el de éxito no pinta el resultado como problema.
+        let (mut avisos_archivos, mut archivos_problema) = (Vec::<String>::new(), false);
         if registro.is_ok() {
             for (id, p) in r.paneles.borrow().iter() {
                 r.navegaciones
                     .borrow_mut()
                     .insert(id.clone(), p.navegaciones());
+            }
+            // PART-051 (CAP-017): las imágenes y archivos de cada investigador cuya spec trae «binarios», de a uno:
+            // las descargas de todos los paneles pasan por el mismo manejador.
+            let mut con_archivos: Vec<String> = Vec::new();
+            if de_la_investigacion {
+                for l in lecturas
+                    .iter()
+                    .filter(|l| !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0))
+                {
+                    let spec = self.spec_de(&l.id);
+                    let con_binarios = matches!(
+                        nucleo::json::leer(&spec),
+                        Some(nucleo::json::Valor::Objeto(o))
+                            if o.iter().any(|(k, _)| k.como_str() == Some("binarios"))
+                    );
+                    if !con_binarios {
+                        continue;
+                    }
+                    let Some(panel) = r.paneles.borrow().get(&l.id).cloned() else {
+                        continue;
+                    };
+                    let Ok(Some(parcial)) = r.nucleo.pedir(|p| p.carpeta_parcial()).await else {
+                        continue;
+                    };
+                    let quien = nombre_proveedor(&l.id);
+                    let entregas = match panel.capturar_binarios(&spec, &parcial).await {
+                        Ok(e) if e.is_empty() => continue,
+                        Ok(e) => e,
+                        Err(e) => {
+                            avisos_dichos.push(format!(
+                                "No se pudieron revisar los archivos de {quien}: {e}"
+                            ));
+                            continue;
+                        }
+                    };
+                    let id = l.id.clone();
+                    match r
+                        .nucleo
+                        .pedir(move |p| p.registrar_archivos(&id, &entregas))
+                        .await
+                        .and_then(|x| x.map_err(|e| e.to_string()))
+                    {
+                        Ok(Some(aviso)) => {
+                            archivos_problema |= aviso.contains(" No se guardaron: ");
+                            avisos_archivos.push(aviso);
+                            con_archivos.push(l.id.clone());
+                        }
+                        Ok(None) => {}
+                        Err(e) => avisos_dichos.push(format!(
+                            "No se pudieron guardar los archivos de {quien}: {e}"
+                        )),
+                    }
+                }
             }
             for (id, mensajes, enlace) in &avisos {
                 let mut dichos: Vec<String> = Vec::new();
@@ -2445,7 +2587,8 @@ impl Interfaz {
                         nombre_proveedor(id)
                     ));
                 }
-                if *enlace {
+                // PART-051: si la app ya guardó sus archivos, el aviso de los archivos reemplaza a este.
+                if *enlace && !con_archivos.contains(id) {
                     dichos.push(format!(
                         "La respuesta de {} trae un archivo o un enlace de descarga. La app solo recoge el texto del mensaje: si lo que pediste está en el archivo, pídele que lo escriba en el chat y vuelve a capturar.",
                         nombre_proveedor(id)
@@ -2484,11 +2627,14 @@ impl Interfaz {
                     })
                     .collect();
                 let (mut t, problema) = texto_de_captura(&filas, &aviso);
-                for dicho in &avisos_dichos {
+                for dicho in avisos_archivos.iter().chain(&avisos_dichos) {
                     t.push(' ');
                     t.push_str(dicho);
                 }
-                self.resultado(&t, problema || !avisos_dichos.is_empty());
+                self.resultado(
+                    &t,
+                    problema || !avisos_dichos.is_empty() || archivos_problema,
+                );
             }
         }
         // PART-037 (C2): la primera vez que todos los investigadores quedan capturados sin error, y la ronda
@@ -2689,6 +2835,10 @@ impl Interfaz {
                 " Comprueba que el archivo quedó adjunto, revísala y envíala."
             });
         }
+        if let Some(a) = self.avisos_de_adjuntos(r, &ids) {
+            t.push(' ');
+            t.push_str(&a);
+        }
         self.resultado(&t, !fallaron.is_empty());
     }
 
@@ -2735,6 +2885,7 @@ impl Interfaz {
                 ruta.as_deref(),
                 " o pega la revisión de pares como texto",
                 repetir,
+                Some("revision-pares"),
             )
             .await
         {
@@ -2770,6 +2921,7 @@ impl Interfaz {
         if let Err(e) = p.navegar(&self.url_de(id, i)).await {
             return Some(format!("no se pudo abrir una conversación nueva: {e}"));
         }
+        abrir_con_boton(&spec, &p).await;
         let limite = Instant::now() + ESPERA_CHAT_NUEVO;
         let mut vacias = 0;
         loop {
@@ -2805,11 +2957,38 @@ impl Interfaz {
         ruta: Option<&Path>,
         otra_via: &str,
         repetir: bool,
+        etapa_archivos: Option<&'static str>,
     ) -> Option<String> {
         let Some(p) = r.paneles.borrow().get(id).cloned() else {
             return Some("el panel no está abierto".into());
         };
         let spec = self.spec_de(id);
+        // PART-054 (AC4): el aviso de adjuntos del pegado anterior se borra al empezar uno nuevo en este panel.
+        r.aviso_adjuntos.borrow_mut().remove(id);
+        // PART-053 (AC5, AC6): los archivos de las respuestas que pasan a esta página y el párrafo que los nombra.
+        let mut adjuntos = match etapa_archivos {
+            None => puerta::Adjuntos::default(),
+            Some(etapa_) => {
+                let (id_, propio) = (id.to_string(), ruta.is_some());
+                match r
+                    .nucleo
+                    .pedir(move |p| p.adjuntos_para(etapa_, &id_, propio))
+                    .await
+                    .and_then(|x| x.map_err(|e| e.to_string()))
+                {
+                    Ok(a) => a,
+                    Err(e) => {
+                        return Some(format!("no se armaron los archivos de las respuestas: {e}"));
+                    }
+                }
+            }
+        };
+        let con_parrafo = nucleo::revision_pares::con_parrafo_de_archivos(
+            texto_,
+            &adjuntos.nombres(),
+            cuerpo.is_some(),
+        );
+        let texto_ = &con_parrafo;
         let etapa = if es_revision_pares {
             "La revisión de pares"
         } else {
@@ -2820,6 +2999,16 @@ impl Interfaz {
             .await
         {
             Ok((escritos, presentes)) => diagnosticar_pegado_ok(id, etapa, escritos, presentes),
+            // PART-054 (AC2): la misma regla que verificar_igualdad; lo que la tolera no es un fallo.
+            Err(f)
+                if f.error.starts_with("el texto no quedó")
+                    && nucleo::revision_pares::solo_espacios_junto_a_puntuacion(
+                        texto_,
+                        &f.texto_final.as_str().into(),
+                    ) =>
+            {
+                diagnosticar_pegado_ok(id, etapa, f.escritos, f.presentes)
+            }
             Err(f) => {
                 return Some(
                     self.explicar_fallo(&p, &spec, id, etapa, texto_, f, cuerpo.is_some())
@@ -2840,31 +3029,75 @@ impl Interfaz {
             return error;
         }
         r.anotar_pegado(id, texto_);
-        let (Some(cuerpo), Some(ruta)) = (cuerpo, ruta) else {
-            return self
-                .anotar_pegado_en_el_registro(r, id, texto_, None, repetir)
-                .await;
-        };
-        let escrito = ruta
-            .parent()
-            .map_or(Ok(()), std::fs::create_dir_all)
-            .and_then(|()| std::fs::write(ruta, cuerpo.para_mostrar().as_bytes()))
-            .map_err(|e| e.to_string());
-        if escrito.is_ok() && crate::diagnostico::activo() {
-            self.diagnosticar_adjunto(id, ruta, cuerpo);
+        let propio = cuerpo.zip(ruta);
+        let mut rutas = Vec::new();
+        if let Some((cuerpo, ruta)) = propio {
+            let escrito = ruta
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::write(ruta, cuerpo.para_mostrar().as_bytes()))
+                .map_err(|e| e.to_string());
+            if escrito.is_ok() && crate::diagnostico::activo() {
+                self.diagnosticar_adjunto(id, ruta, cuerpo);
+            }
+            if let Err(e) = escrito {
+                return Some(format!(
+                    "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
+                    ruta.display()
+                ));
+            }
+            rutas.push(ruta.to_path_buf());
         }
-        let adjunto = match escrito {
-            Ok(()) => p.adjuntar(&spec, ruta).await,
-            Err(e) => Err(e),
+        // Un solo arrastre con el archivo propio y los de las respuestas, ya cortados al tope de la página.
+        rutas.extend(adjuntos.rutas());
+        let arrastre = if rutas.is_empty() {
+            Ok(())
+        } else {
+            p.adjuntar(&spec, &rutas).await
         };
-        if let Some(e) = adjunto.err() {
-            return Some(format!(
-                "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
-                ruta.display()
-            ));
+        if arrastre.is_err() {
+            adjuntos.no_recibidos();
         }
-        self.anotar_pegado_en_el_registro(r, id, texto_, Some(cuerpo), repetir)
-            .await
+        // PART-054 (AC7): los binarios desconocidos, en un arrastre aparte y después: si la página los rechaza, el
+        // resto ya llegó.
+        let aparte = adjuntos.rutas_aparte();
+        if !aparte.is_empty() && p.adjuntar(&spec, &aparte).await.is_err() {
+            adjuntos.no_recibidos_aparte();
+        }
+        match adjuntos.aviso(id) {
+            Some(a) => r.aviso_adjuntos.borrow_mut().insert(id.to_string(), a),
+            None => r.aviso_adjuntos.borrow_mut().remove(id),
+        };
+        if let Err(e) = arrastre {
+            return Some(match propio {
+                Some((_, ruta)) => format!(
+                    "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
+                    ruta.display()
+                ),
+                None => format!(
+                    "el texto quedó pegado pero los archivos de las respuestas no se adjuntaron ({e})"
+                ),
+            });
+        }
+        self.anotar_pegado_en_el_registro(
+            r,
+            id,
+            texto_,
+            propio.map(|(c, _)| c),
+            repetir,
+            adjuntos.para_registro(),
+        )
+        .await
+    }
+
+    /// PART-053 (AC5): los avisos de los archivos que no pasaron a los paneles de `ids`, unidos con un espacio.
+    fn avisos_de_adjuntos(&self, r: &Ronda, ids: &[String]) -> Option<String> {
+        let avisos = r.aviso_adjuntos.borrow();
+        let v: Vec<&str> = ids
+            .iter()
+            .filter_map(|id| avisos.get(id).map(String::as_str))
+            .collect();
+        (!v.is_empty()).then(|| v.join(" "))
     }
 
     /// PART-040: con el diagnóstico activo, el archivo adjunto de cada pegado con archivo se escribe también en
@@ -2976,6 +3209,7 @@ impl Interfaz {
         texto_: &Texto,
         archivo: Option<&Texto>,
         repetir: bool,
+        adjuntos: Vec<(String, String)>,
     ) -> Option<String> {
         let (etapa, id, t, a) = (
             r.etapa.get(),
@@ -2984,7 +3218,9 @@ impl Interfaz {
             archivo.cloned(),
         );
         r.nucleo
-            .pedir(move |p| p.registrar_pegado(etapa, &id, &t, a.as_ref(), repetir))
+            .pedir(move |p| {
+                p.registrar_pegado_con_adjuntos(etapa, &id, &t, a.as_ref(), repetir, &adjuntos)
+            })
             .await
             .and_then(|x| x.map_err(|e| e.to_string()))
             .err()
@@ -3249,6 +3485,7 @@ impl Interfaz {
                         ruta.as_deref(),
                         "",
                         repetir,
+                        Some(etapa),
                     )
                     .await;
             }
@@ -3295,10 +3532,16 @@ impl Interfaz {
             .filter(|id| !r.falla_rol.borrow().contains_key(*id))
             .map(|id| nombre_proveedor(id))
             .collect();
-        let mut t = format!("Prompt pegado en {}.", nombres.join(" y "));
+        let mut t = format!("Prompt pegado en {}.", enumerar(&nombres));
         let fallaron = ids.len() - nombres.len();
         if fallaron > 0 {
-            t.push_str(" En el otro panel no se pegó: dice por qué en su cabecera.");
+            t.push_str(if ids.len() == 2 {
+                " En el otro panel no se pegó: dice por qué en su cabecera."
+            } else if fallaron == 1 {
+                " En uno no se pegó: dice por qué en su cabecera."
+            } else {
+                " En los demás no se pegó: cada uno dice por qué en su cabecera."
+            });
         }
         t.push_str(if con_archivo {
             " Comprueba que el archivo quedó adjunto, revísalo y envíalo."
@@ -3306,6 +3549,10 @@ impl Interfaz {
             " Revísalo y envíalo."
         });
         if let Some(a) = aviso {
+            t.push(' ');
+            t.push_str(&a);
+        }
+        if let Some(a) = self.avisos_de_adjuntos(r, &ids) {
             t.push(' ');
             t.push_str(&a);
         }
@@ -3366,7 +3613,17 @@ impl Interfaz {
         };
         if error.is_none() {
             error = self
-                .escribir_y_adjuntar(r, &id, &prompt, false, None, None, "", false)
+                .escribir_y_adjuntar(
+                    r,
+                    &id,
+                    &prompt,
+                    false,
+                    None,
+                    None,
+                    "",
+                    false,
+                    Some("verificacion"),
+                )
                 .await;
         }
         match error {
@@ -3915,7 +4172,7 @@ impl Interfaz {
                         Some(t) => match self.escribir_en(r, id, t).await {
                             Err(e) => Some(e),
                             Ok(()) => {
-                                self.anotar_pegado_en_el_registro(r, id, t, None, true)
+                                self.anotar_pegado_en_el_registro(r, id, t, None, true, Vec::new())
                                     .await
                             }
                         },
@@ -4626,6 +4883,15 @@ fn mostrar_ronda(
     }
 }
 
+/// PART-056: «A», «A y B», «A, B y C».
+fn enumerar(nombres: &[String]) -> String {
+    match nombres {
+        [] => String::new(),
+        [uno] => uno.clone(),
+        [antes @ .., ultimo] => format!("{} y {ultimo}", antes.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -4722,5 +4988,17 @@ Fuentes del informe en PDF: Libertinus Serif (SIL Open Font License 1.1) y DejaV
         ));
         assert!(t.lines().any(|l| l.starts_with("slint v")));
         assert!(t.lines().any(|l| l.starts_with("wry v")));
+    }
+
+    #[test]
+    fn enumerar_une_con_comas_y_la_y_final() {
+        let n = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(enumerar(&n(&[])), "");
+        assert_eq!(enumerar(&n(&["GLM"])), "GLM");
+        assert_eq!(enumerar(&n(&["GLM", "Qwen"])), "GLM y Qwen");
+        assert_eq!(
+            enumerar(&n(&["GLM", "Qwen", "Perplexity"])),
+            "GLM, Qwen y Perplexity"
+        );
     }
 }

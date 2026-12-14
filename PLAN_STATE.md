@@ -249,6 +249,41 @@ Next: COMPLETE
   - Outcome: Rojo provocado de E-2 y prueba de regresión «E-2 provocado»; esperas de condición previa (techo 5 s, tiempo anotado) en las pruebas de esa clase; 10 mediciones del retraso en uso normal; 60 secuencias locales y 3×20 corridas del runner sin fallas con el binario final.
   - Evidence: recorded
 
+- [x] Part 50: plans/PART50_PLAN.ai.md
+  - Scenario: SCN-050
+  - Outcome: Medición, por proveedor, de cómo entrega cada página sus imágenes, archivos y fuentes en una respuesta capturada, y de si la captura del redactor GLM pierde los bloques SVG; resultado en bench/resultados/archivos-3b.json, sin cambios en el código de la app.
+  - Evidence: recorded
+
+- [x] Part 51: plans/PART51_PLAN.ai.md
+  - Scenario: SCN-051
+  - Outcome: Medición en vivo de los siete investigadores de la ronda de muestra (ChatGPT incluido), grupo «binarios» en specs.json, captura de imágenes y archivos en la investigación con guardado por sha256, hecho «archivo» en el registro, subcarpeta y sección en el informe, avisos literales, fuentes de Gemini si se miden, y los dos arrastres de PART-049.
+  - Evidence: recorded
+
+- [x] Part 52: plans/PART52_PLAN.ai.md
+  - Scenario: SCN-052
+  - Outcome: Causa medida de las descargas fallidas de ChatGPT y de la imagen de Grok, con su arreglo; cada descarga seguida por su DownloadOperation y cancelada al vencer; techos de 10 s, 30 s y 90 s; SVG con código activo como texto en el informe; archivos de Muse y Perplexity; prueba de punta a punta con una ronda real en el perfil de prueba.
+  - Evidence: recorded
+
+- [x] Part 53: plans/PART53_PLAN.ai.md
+  - Scenario: SCN-053
+  - Outcome: Los archivos de cada investigador pasan anónimos a la revisión de pares, la integración, la verificación y la redacción, todos los formatos menos ZIP; la pregunta lleva la línea de formatos; tope y formatos medidos por página; párrafo literal en los cuatro prompts; pegado con sus adjuntos en el registro; comprobación en vivo con el binario final; merge, publicación y actualización de la app real.
+  - Evidence: recorded
+
+- [x] Part 54: plans/PART54_PLAN.ai.md
+  - Scenario: SCN-054
+  - Outcome: Las correcciones de D82: la comprobación del pegado tolera solo los espacios que la página agrega junto a la puntuación; los JPEG conservan su perfil de color y el de Adobe; E-7; los defectos chicos de la revisión de PART-053; la línea de Juan al final de la pregunta; los archivos pasan sin lista de formatos, todos menos el ZIP y siempre anónimos; y el costo de anonimizar y copiar, medido.
+  - Evidence: recorded
+
+- [x] Part 55: plans/PART55_PLAN.ai.md
+  - Scenario: SCN-055
+  - Outcome: Siete proveedores solo investigan y cinco solo operan; MiniMax, en su web, investiga en lugar de Perplexity, medido en el perfil de prueba con la cuenta de Juan; lo que se tapa y la guarda de fugas salen de los investigadores de cada ronda; comprobación en vivo con el binario final en una ronda nueva con los siete investigadores.
+  - Evidence: recorded
+
+- [x] Part 56: plans/PART56_PLAN.ai.md
+  - Scenario: SCN-056
+  - Outcome: Un tercer verificador opcional, con Perplexity por defecto, las verificaciones A, B y C y la regla del redactor para dos o tres; los textos de la interfaz y de la documentación al día; merge de PR 34, publicación y actualización de la app real.
+  - Evidence: recorded
+
 ## Notes
 
 - This file is generated from MASTER_PLAN.md and PLAN_EVIDENCE.md.

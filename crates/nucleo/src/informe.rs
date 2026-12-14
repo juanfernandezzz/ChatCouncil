@@ -159,6 +159,8 @@ const SIN_TABLA: &str = "La tabla de hallazgos de esta ronda está vacía: ning�
 /// Nombre literal de la subcarpeta, dentro de la carpeta del informe.
 pub const SUBCARPETA_RESPUESTAS: &str = "Respuestas de los investigadores";
 pub const SUBCARPETA_REVISIONES: &str = "Revisiones de pares";
+/// PART-051 (CAP-017): las imágenes y archivos que entregaron los investigadores.
+pub const SUBCARPETA_ARCHIVOS: &str = "Archivos de los investigadores";
 
 /// PART-037 (C): las partes del informe que la persona eligió conservar. El informe final siempre va.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -787,6 +789,18 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
             partes.push(format!("**Integridad de entrega:** {}", input.integridad_entrega).into())
         }
     }
+    if input
+        .pregunta
+        .para_mostrar()
+        .trim_end()
+        .ends_with(crate::archivos::LINEA_FORMATOS)
+    {
+        let l = format!(
+            "Al pegar la pregunta, la app agregó al final esta línea: «{}»",
+            crate::archivos::LINEA_FORMATOS
+        );
+        partes.extend([l.into(), "".into()]);
+    }
     for l in &input.avisos_captura {
         partes.extend([Texto::from(l.as_str()), "".into()]);
     }
@@ -1391,6 +1405,41 @@ pub(crate) mod pruebas {
         ];
         let t = armar(&e).para_mostrar().into_owned();
         assert!(t.contains("Claude (Investigación): la respuesta traía un archivo o un enlace de descarga.\n\n**Semilla de la ronda:**"));
+    }
+
+    // PART-053 (AC2): si la pregunta lleva la línea de formatos, «Condiciones de la ronda» lo dice.
+    #[test]
+    fn las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor() {
+        // PART-053 (AC6): [P3-2.pdf] no es un H##: ni se marca ni cuenta como hallazgo inexistente.
+        let existentes: HashSet<&str> = ["H01"].into_iter().collect();
+        let t = Texto::from("Ver [P3-2.pdf] y [H01, P1-1.png]; [H99].");
+        assert_eq!(
+            marcar_referencias(&t, &existentes).para_mostrar(),
+            "Ver [P3-2.pdf] y [H01 ✓, P1-1.png]; [H99 ✗ referencia inexistente]."
+        );
+        let c = crate::prompts::controles_redaccion(
+            &Texto::from("ARCHIVO: leído\nSegún [P3-2.pdf] y [H01]; [H99]."),
+            None,
+            None,
+            None,
+            &["H01"],
+            &[],
+        )
+        .unwrap();
+        assert_eq!(c.hallazgos_inexistentes, ["H99"]);
+    }
+
+    #[test]
+    fn informe_dice_que_la_app_agrego_la_linea_de_formatos() {
+        let linea = "Al pegar la pregunta, la app agregó al final esta línea: «Si fueras a entregar archivos, nunca con archivos ZIP.»";
+        assert!(!armar_caso(0).contains(linea));
+        let mut e = de_entrada(&casos()[0].0);
+        e.pregunta = crate::archivos::con_linea_de_formatos(&e.pregunta.para_mostrar())
+            .as_str()
+            .into();
+        let t = armar(&e).para_mostrar().into_owned();
+        let condiciones = t.find("## Condiciones de la ronda").unwrap();
+        assert!(t[condiciones..].contains(linea), "{t}");
     }
 
     // INF-004: las marcas de integridad se quitan y se declaran.

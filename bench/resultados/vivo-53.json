@@ -1,0 +1,208 @@
+{
+  "lote": "PART-053",
+  "fecha": "2026-12-12",
+  "binario": "release final de la rama part-050 (C:\\cc-target\\b53\\final\\ChatCouncil.exe), perfil de prueba C:\\cc-target\\perfil-prueba, puerto 9222",
+  "captura": "recaptura de Juan 2026-12-12 04:27-04:33 UTC con el binario inicial del lote (C:\\cc-target\\b53\\inicial); no se repitió con el binario final; hechos «archivo» y «aviso-captura» del registro de prueba",
+  "revisionPares": "Code pulsó «Pegar la revisión de pares en los paneles» y «Entendido, pegar» con el binario final; nada se envió",
+  "resultadoEnPantalla": "Revisión de pares pegada en 6 de 7. No se pegó en: ChatGPT; cada uno dice qué pasó. (siguen los avisos literales de Gemini, Mistral y Perplexity por el tope de cada página)",
+  "proveedores": {
+    "chatgpt": {
+      "archivosGuardados": 3,
+      "tipos": [
+        "png",
+        "pdf",
+        "md"
+      ],
+      "avisoCaptura": "De ChatGPT se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "revisionPares": {
+        "pegado": false,
+        "motivo": "la página cambió el texto (6936 caracteres pegados, 6938 en el compositor); no se arrastró nada"
+      }
+    },
+    "gemini": {
+      "archivosGuardados": 1,
+      "tipos": [
+        "jpg"
+      ],
+      "avisoCaptura": "De Gemini se guardaron 1 imagen de la respuesta. Quedan en el registro y van al informe.",
+      "revisionPares": {
+        "pegado": true,
+        "adjuntos": 9,
+        "nombres": [
+          "P2-1.webp",
+          "P2-2.pdf",
+          "P2-3.md",
+          "P3-1.png",
+          "P3-2.pdf",
+          "P3-3.md",
+          "P5-1.png",
+          "P5-2.pdf",
+          "P5-3.md"
+        ],
+        "sha256": "los 9 con sha256 de 64 hex",
+        "archivoPropio": true,
+        "noPasaron": "6 de 15",
+        "motivo": "pasó el tope de 10 adjuntos de esa página",
+        "sinSuPropioCodigo": true
+      }
+    },
+    "claude": {
+      "archivosGuardados": 3,
+      "tipos": [
+        "webp",
+        "pdf",
+        "md"
+      ],
+      "avisoCaptura": "De Claude se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "revisionPares": {
+        "pegado": true,
+        "adjuntos": 13,
+        "nombres": [
+          "P1-1.jpg",
+          "P3-1.png",
+          "P3-2.pdf",
+          "P3-3.md",
+          "P5-1.png",
+          "P5-2.pdf",
+          "P5-3.md",
+          "P6-1.md",
+          "P6-2.pdf",
+          "P6-3.pdf",
+          "P7-1.webp",
+          "P7-2.pdf",
+          "P7-3.md"
+        ],
+        "sha256": "los 13 con sha256 de 64 hex",
+        "archivoPropio": true,
+        "sinSuPropioCodigo": true
+      }
+    },
+    "grok": {
+      "archivosGuardados": 3,
+      "tipos": [
+        "png",
+        "pdf",
+        "md"
+      ],
+      "avisoCaptura": "De Grok se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "revisionPares": {
+        "pegado": true,
+        "adjuntos": 13,
+        "nombres": [
+          "P1-1.jpg",
+          "P2-1.webp",
+          "P2-2.pdf",
+          "P2-3.md",
+          "P5-1.png",
+          "P5-2.pdf",
+          "P5-3.md",
+          "P6-1.md",
+          "P6-2.pdf",
+          "P6-3.pdf",
+          "P7-1.webp",
+          "P7-2.pdf",
+          "P7-3.md"
+        ],
+        "sha256": "los 13 con sha256 de 64 hex",
+        "archivoPropio": true,
+        "sinSuPropioCodigo": true
+      },
+      "pngGuardada": true
+    },
+    "mistral": {
+      "archivosGuardados": 0,
+      "tipos": [],
+      "avisoCaptura": "sin archivos en la respuesta",
+      "revisionPares": {
+        "pegado": true,
+        "adjuntos": 7,
+        "nombres": [
+          "P1-1.jpg",
+          "P2-1.webp",
+          "P2-2.pdf",
+          "P2-3.md",
+          "P3-1.png",
+          "P3-2.pdf",
+          "P3-3.md"
+        ],
+        "sha256": "los 7 con sha256 de 64 hex",
+        "archivoPropio": true,
+        "noPasaron": "9 de 16",
+        "motivo": "pasó el tope de 8 adjuntos de esa página",
+        "sinSuPropioCodigo": true
+      }
+    },
+    "perplexity": {
+      "archivosGuardados": 3,
+      "tipos": [
+        "md",
+        "pdf",
+        "pdf"
+      ],
+      "avisoCaptura": "De Perplexity se guardaron 2 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "revisionPares": {
+        "pegado": true,
+        "adjuntos": 0,
+        "nombres": [],
+        "sha256": "los 0 con sha256 de 64 hex",
+        "archivoPropio": true,
+        "noPasaron": "13 de 13",
+        "motivo": "pasó el tope de 1 adjuntos de esa página",
+        "sinSuPropioCodigo": true
+      }
+    },
+    "muse": {
+      "archivosGuardados": 3,
+      "tipos": [
+        "webp",
+        "pdf",
+        "md"
+      ],
+      "avisoCaptura": "De Muse se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta. Quedan en el registro y van al informe.",
+      "revisionPares": {
+        "pegado": true,
+        "adjuntos": 13,
+        "nombres": [
+          "P1-1.jpg",
+          "P2-1.webp",
+          "P2-2.pdf",
+          "P2-3.md",
+          "P3-1.png",
+          "P3-2.pdf",
+          "P3-3.md",
+          "P5-1.png",
+          "P5-2.pdf",
+          "P5-3.md",
+          "P6-1.md",
+          "P6-2.pdf",
+          "P6-3.pdf"
+        ],
+        "sha256": "los 13 con sha256 de 64 hex",
+        "archivoPropio": true,
+        "sinSuPropioCodigo": true
+      },
+      "tercerArchivoGuardado": "md"
+    }
+  },
+  "noVerificado": [
+    "La recaptura no se repitió con el binario final: los archivos guardados son de la captura con el binario inicial del lote.",
+    "Los nombres P#-k no están en el texto de las páginas (miniaturas y chips); salen del hecho «pegado» y se vieron en la captura de Grok («P2-2.pdf»).",
+    "ChatGPT no recibió adjuntos: la página reescribió «(https://» como «( https://» en el carácter 4955, dentro de las respuestas, así que la app no arrastró. En esta ronda no hay otro pegado de revisión de pares en ChatGPT para saber si la falla es anterior a este lote.",
+    "Muse figura «Parece terminado» en la lista, pero su compositor sigue con el prompt y el botón de envío activo: no se envió; la etiqueta es incorrecta.",
+    "Los adjuntos por página son los que la app arrastró según el hecho «pegado», no un conteo en las páginas: la sonda del DOM vio 9 imágenes en Claude (13 registradas), 0 en Grok y 3 en Perplexity (0 arrastradas); solo la captura de Grok muestra los chips. Una página que descarta parte de un arrastre en silencio no aparece en el registro."
+  ],
+  "perplexityCuota": {
+    "medidoEn": "2026-12-12T16:02Z",
+    "resultado": "con 2 archivos sintéticos en un chat nuevo: «Mejora tu plan para analizar más documentos»; la cuota del plan sigue agotada",
+    "decision": "E1 = B: AC4 y AC8 de Perplexity no se cumplen"
+  },
+  "codigos": {
+    "gemini": "P1",
+    "claude": "P2",
+    "grok": "P3",
+    "mistral": "P4",
+    "chatgpt": "P5",
+    "perplexity": "P6",
+    "muse": "P7"
+  }
+}

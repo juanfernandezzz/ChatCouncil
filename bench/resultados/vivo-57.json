@@ -1,0 +1,125 @@
+{
+  "parte": "PART-057 paso 7 (AC7)",
+  "fecha": "2026-12-14",
+  "binario": "C:\\cc-target\\b57\\final\\ChatCouncil.exe (release, sha256 3D6AB5755843C866BAF5D21609C81D84B364C28065A4BE3B6389C931E11401F8)",
+  "perfil": "perfil de prueba",
+  "ronda": "25cae1b6, ronda nueva con las 7 respuestas copiadas de bdf286c4",
+  "nada_enviado": true,
+  "captura_minimax": {
+    "quien": "Juan",
+    "aviso": "Capturados 1 de 1 (MiniMax 1.485 caracteres). De MiniMax se guardaron 1 imagen, 1 PDF y 1 archivo de texto de la respuesta.",
+    "archivos_en_registro": 3,
+    "nota": "el panel no estaba en el hilo de prueba; Juan lo abrió antes de capturar. El botón dice «Capturar este panel (revisión de pares)» y recaptura la respuesta de la investigación"
+  },
+  "borradores_previos": {
+    "gemini": 7073,
+    "claude": 7083,
+    "mistral": 7110,
+    "chatgpt": 7066,
+    "vaciados_con": "ctrl+a y Retroceso por CDP con el foco comprobado"
+  },
+  "confirmacion": "«Entendido, pegar» (sin «Pegarla como texto, sin archivo»)",
+  "fuente_de_los_ms": "eventos «clic-fila» a «pegado» del diagnóstico de la app (diagnostico\\2026-12-14.jsonl)",
+  "total_ms_siete": 64700,
+  "por_proveedor": {
+    "gemini": {
+      "pegado_ok": true,
+      "ms_pegado": 2330,
+      "caracteres_escritos": 6891,
+      "caracteres_presentes": 6891,
+      "adjunto_texto_bytes": 7879,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    },
+    "claude": {
+      "pegado_ok": true,
+      "ms_pegado": 1479,
+      "caracteres_escritos": 6891,
+      "caracteres_presentes": 6891,
+      "adjunto_texto_bytes": 8056,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    },
+    "grok": {
+      "pegado_ok": true,
+      "ms_pegado": 12378,
+      "caracteres_escritos": 6891,
+      "caracteres_presentes": 6891,
+      "adjunto_texto_bytes": 7589,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    },
+    "mistral": {
+      "pegado_ok": true,
+      "ms_pegado": 4881,
+      "caracteres_escritos": 6891,
+      "caracteres_presentes": 6891,
+      "adjunto_texto_bytes": 7455,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    },
+    "chatgpt": {
+      "pegado_ok": true,
+      "ms_pegado": 12174,
+      "caracteres_escritos": 6891,
+      "caracteres_presentes": 6893,
+      "adjunto_texto_bytes": 7180,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    },
+    "minimax": {
+      "pegado_ok": true,
+      "ms_pegado": 16091,
+      "caracteres_escritos": 6345,
+      "caracteres_presentes": 6349,
+      "adjunto_texto_bytes": 6478,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    },
+    "muse": {
+      "pegado_ok": true,
+      "ms_pegado": 9473,
+      "caracteres_escritos": 6891,
+      "caracteres_presentes": 6891,
+      "adjunto_texto_bytes": 7236,
+      "adjuntos_en_compositor": [
+        "respuestas-….txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "estado_en_la_app": "Pegado, falta que envíes"
+    }
+  },
+  "aviso_de_la_cabecera": "Revisión de pares pegada en 7 de 7. Comprueba que el archivo quedó adjunto, revísala y envíala.",
+  "minimax_no_recibe_sus_propios_archivos": true,
+  "p5_2_pdf": "no está en esta ronda: la ronda copiada trae solo los 3 archivos de MiniMax (registro: 3 eventos «archivo»); AC2 lo cubre en las pruebas",
+  "sin_texto_de_respuestas": true
+}

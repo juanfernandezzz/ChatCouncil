@@ -648,9 +648,20 @@
     },
     "minimax": {
       "clase": "investigador",
-      "terminos": ["MiniMax"],
+      "terminos": ["MiniMax", "Mavis", "M3.1"],
+      "dominios": ["matrix-internal.oss-us-east-1.aliyuncs.com"],
       "newConversationUrl": "https://agent.minimax.io/",
       "escritura": "lineaParrafo",
+      "binarios": {
+        "turno": "[data-testid=\"message-item\"]",
+        "imagenes": "[data-testid=\"image-gallery-card\"] img",
+        "descargas": [
+          {
+            "abrirAntes": "[data-testid=\"deliver-assets-cloud-action-menu-trigger\"]",
+            "boton": ".ant-dropdown:not(.ant-dropdown-hidden) [data-mavis-menu-item-key=\"download\"] > span > div"
+          }
+        ]
+      },
       "composer": {
         "selector": "div[data-testid=\"message-textarea\"][contenteditable=\"true\"]",
         "kind": "contenteditable"

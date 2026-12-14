@@ -8,7 +8,7 @@ use crate::texto::Texto;
 use std::collections::HashMap;
 
 /// PART-055 (AC6, AC7): lo que delata a los investigadores de la ronda: sus «terminos» (los largos primero), sus ids
-/// en la query de una URL y el host de su newConversationUrl (sin «www.»). Los de un operador no cuentan mientras no
+/// en la query de una URL, el host de su newConversationUrl (sin «www.») y sus «dominios» (PART-057). Los de un operador no cuentan mientras no
 /// investigue.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Delatores {
@@ -22,11 +22,17 @@ impl Delatores {
         let mut terminos = Vec::new();
         let mut dominios = Vec::new();
         for id in investigadores {
-            terminos.extend(datos::terminos_de(specs, id));
+            let propios = datos::terminos_de(specs, id);
+            // PART-057 (AC4): sin «terminos» se tapa al menos su nombre visible.
+            if propios.is_empty() {
+                terminos.push(crate::dominio::nombre_proveedor(id));
+            }
+            terminos.extend(propios);
             dominios.extend(datos::url_de(specs, id).map(|url| {
                 let h = host_de(&u(&url));
                 String::from_utf16_lossy(&h)
             }));
+            dominios.extend(datos::dominios_de(specs, id));
         }
         let terminos: Vec<&str> = terminos.iter().map(String::as_str).collect();
         let dominios: Vec<&str> = dominios.iter().map(String::as_str).collect();
@@ -1183,6 +1189,43 @@ mod pruebas {
     use crate::json::{self, Valor, vector};
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
 
+    /// PART-057 (AC6): los «dominios» de specs.json (donde su agente publica) delatan como su interfaz.
+    #[test]
+    fn los_dominios_de_specs_delatan_como_su_interfaz() {
+        let specs = r#"{"specs":{"nuevo":{"clase":"investigador","newConversationUrl":"https://nuevo.example/","dominios":["archivos.nuevo-cdn.example"]}}}"#;
+        let d = Delatores::de_la_ronda(specs, &["nuevo"]);
+        let f = |s: &str, d: &Delatores| fugas(&u(s), d).len();
+        assert_eq!(
+            f(
+                "https://archivos.nuevo-cdn.example/a.png https://otro.example/x",
+                &d
+            ),
+            1
+        );
+        // MiniMax: el host de las imágenes que publica su agente (bench/resultados/minimax-57.json).
+        let d = Delatores::de_la_ronda(datos::SPECS_JSON, &["minimax"]);
+        assert_eq!(
+            f(
+                "https://matrix-internal.oss-us-east-1.aliyuncs.com/a/b.png",
+                &d
+            ),
+            1
+        );
+    }
+
+    // PART-057 (AC4): un investigador sin «terminos» en specs.json tapa al menos su nombre visible.
+    #[test]
+    fn un_investigador_sin_terminos_tapa_su_nombre_visible() {
+        let specs = r#"{"specs":{"nuevo":{"clase":"investigador","newConversationUrl":"https://nuevo.example/"}}}"#;
+        let d = Delatores::de_la_ronda(specs, &["nuevo"]);
+        assert_eq!(d.terminos(), ["Nuevo"]);
+        let t: Vec<u16> = "Según Nuevo, sí".encode_utf16().collect();
+        assert_eq!(
+            String::from_utf16(&tapar(&t, &d).0).unwrap(),
+            "Según ▮▮▮, sí"
+        );
+    }
+
     // PART-026 (4.3): tras reiniciar, el control sale de lo guardado junto al archivo.
     #[test]
     fn marcas_guardadas_sobreviven_al_reinicio_y_dan_la_lectura_real() {
@@ -1501,12 +1544,18 @@ mod pruebas {
     }
 
     /// PART-055 (AC6): los términos de las specs son los de la Unity sin Groq ni OpenRouter (no son del consejo), más
-    /// los de Muse y MiniMax; el token y el orden del pool siguen siendo los de la Unity.
+    /// los de Muse y MiniMax (con su agente y su modelo, PART-057); el token y el orden del pool siguen siendo los de la Unity.
     #[test]
     fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
         let mut unity = strs(&vector("TerminosBloqueados"));
         unity.retain(|t| t != "Groq" && t != "OpenRouter");
-        unity.extend(["Muse".into(), "Meta AI".into(), "MiniMax".into()]);
+        unity.extend([
+            "Muse".into(),
+            "Meta AI".into(),
+            "MiniMax".into(),
+            "Mavis".into(),
+            "M3.1".into(),
+        ]);
         let mut de_specs = todos().terminos().to_vec();
         unity.sort();
         de_specs.sort();

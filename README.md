@@ -30,6 +30,7 @@ La ronda compara respuestas, y eso solo tiene sentido si los investigadores trab
 1. Instala la misma skill de investigación en la cuenta de cada investigador. ChatCouncil se usa con una skill llamada research-protocol. Cada proveedor la instala a su manera, y en algunos hace falta un plan de pago.
 2. Pon las mismas instrucciones de sistema en el campo de instrucciones personalizadas de cada cuenta, en menos de 1.500 caracteres: es el límite de ChatGPT y de Perplexity.
 3. En cada ronda, empieza el mensaje de cada investigador con la invocación de la skill: `@research-protocol` en ChatGPT y en Gemini, y `/research-protocol` en los demás. Puedes escribirla antes de que la app pegue: la app la deja al comienzo y no la cuenta como un cambio en la pregunta.
+4. En Muse y en MiniMax la memoria cruza los chats. Antes de cada ronda, apágala en su configuración o, si no se puede, borra sus memorias. Si no, un investigador puede reconocer su propia respuesta en la revisión de pares o mezclar una ronda con otra.
 
 ## Instalación
 

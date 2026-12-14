@@ -1,0 +1,129 @@
+{
+  "parte": "PART-057 AC6",
+  "fecha": "2026-12-14",
+  "perfil": "C:\\cc-target\\perfil-prueba",
+  "binario": "C:\\cc-target\\b57\\inicial",
+  "como": "CDP en el panel de MiniMax de la app de prueba (--remote-debugging-port=9222 solo mientras se midió). Solo lectura del DOM y clics en la conversación de la barra lateral, los menús «More» de los archivos y su «Download». Nada enviado. Estructura y conteos de la respuesta, del html capturado en la copia del registro de prueba (C:\\cc-target\\b57\\copia-p5, sha256 igual antes y después)",
+  "conversacion": "la de la ronda de prueba bdf286c4 (primera de la barra lateral): https://agent.minimax.io/mavis?id=<id>",
+  "binarios": {
+    "respuesta": {
+      "imagenes_en_galeria": 1,
+      "imagen": {
+        "naturalWidth": 1752,
+        "naturalHeight": 1045,
+        "esquema": "https",
+        "host": "matrix-internal.oss-us-east-1.aliyuncs.com",
+        "fetch_sin_cookies_bytes": 138403,
+        "fetch_con_cookies": "TypeError (CORS)"
+      },
+      "favicons_de_fuentes": 4,
+      "archivos": [
+        {
+          "ext": "pdf",
+          "bytes": 47111
+        },
+        {
+          "ext": "md",
+          "bytes": 2524
+        }
+      ]
+    },
+    "descarga": "Browser.setDownloadBehavior allowAndName en C:\\cc-target\\b57\\descargas57*; downloadWillBegin con url blob y downloadProgress completed en cada archivo",
+    "pruebas": [
+      {
+        "clic": "pointerdown + click() sobre [role=menuitem] «Download» (el li)",
+        "descargas": 0
+      },
+      {
+        "clic": "Input.dispatchMouseEvent (confiable) sobre el li",
+        "descargas": "1 de 2"
+      },
+      {
+        "clic": "pulsar() de binarios.js sobre el div interior del ítem",
+        "descargas": "2 de 2, 1,4 a 2,3 s cada una"
+      },
+      {
+        "clic": "el flujo de binarios.js tras recargar, boton [data-mavis-menu-item-key=download] > span > div",
+        "descargas": "2 pero el segundo bajó otra vez el pdf: el menú del primero queda en el DOM"
+      },
+      {
+        "clic": "el flujo de binarios.js tras recargar, boton .ant-dropdown:not(.ant-dropdown-hidden) [data-mavis-menu-item-key=download] > span > div",
+        "descargas": "pdf 47111 y md 2524: correcto"
+      }
+    ],
+    "grupo_en_specs": {
+      "turno": "[data-testid=\"message-item\"]",
+      "imagenes": "[data-testid=\"image-gallery-card\"] img",
+      "descargas": [
+        {
+          "abrirAntes": "[data-testid=\"deliver-assets-cloud-action-menu-trigger\"]",
+          "boton": ".ant-dropdown:not(.ant-dropdown-hidden) [data-mavis-menu-item-key=\"download\"] > span > div"
+        }
+      ]
+    },
+    "depende_del_idioma": "no: atributos data-, sin textos"
+  },
+  "reinicio": {
+    "como": "se cerraron las dos instancias de la app de prueba que lancé (el puerto 9222 dejó de responder) y se abrió una nueva",
+    "al_abrir": "el panel abre https://agent.minimax.io/ con el chat vacío; la conversación sigue primera en la barra lateral",
+    "al_ir_a_su_url": {
+      "mensajes": 2,
+      "imagenes": 1,
+      "archivos": 2
+    },
+    "vuelve_a_abrirse": true,
+    "s2": false
+  },
+  "conversacion_nueva": {
+    "url": "https://agent.minimax.io/",
+    "chat_vacio": true,
+    "mensajes": 0,
+    "message_list": false,
+    "compositor_vacio": true
+  },
+  "creditos": {
+    "donde": "menú de la cuenta (sidebar-user-menu-trigger)",
+    "lo_que_muestra": "Fewer than 1,000 Credits remain.",
+    "numero_exacto": "la página no lo muestra"
+  },
+  "nombres": {
+    "agente": {
+      "nombre": "Mavis",
+      "en_el_html_de_la_respuesta": 11,
+      "en_el_texto": 0,
+      "donde": "rutas de las imágenes (/Mavis/…), testids y la URL de la conversación (/mavis?id=)"
+    },
+    "modelo": {
+      "nombre": "M3.1-Flash",
+      "en_el_html": "M3.1: 2",
+      "en_el_texto": 0,
+      "donde": "model-selector-trigger"
+    },
+    "MiniMax": {
+      "en_el_html": 0,
+      "en_el_texto": 0
+    },
+    "a_terminos": [
+      "Mavis",
+      "M3.1"
+    ],
+    "nota": "«M3.1» tapa también «M3.1-Flash» (el guion es borde de palabra)"
+  },
+  "enlaces": {
+    "total": 4,
+    "por_host": {
+      "censo2024.ine.gob.cl": 2,
+      "www.ine.gob.cl": 2
+    },
+    "en_el_texto": 0
+  },
+  "dominios": {
+    "pagina_publicada_por_su_agente": "ninguna en esta respuesta",
+    "host_de_lo_que_publica_su_agente": "matrix-internal.oss-us-east-1.aliyuncs.com (la imagen de la galería, ruta /Mavis/…)",
+    "a_dominios": [
+      "matrix-internal.oss-us-east-1.aliyuncs.com"
+    ],
+    "lo_lee": "Delatores::de_la_ronda vía datos::dominios_de; prueba los_dominios_de_specs_delatan_como_su_interfaz"
+  },
+  "sin_texto_de_respuestas": true
+}

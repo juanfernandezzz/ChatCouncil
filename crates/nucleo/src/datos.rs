@@ -175,11 +175,20 @@ pub fn motivo_adjuntos_de(specs: &str, id: &str) -> Option<String> {
 
 /// PART-055 (AC6): los «terminos» de su spec, los que lo delatan en un texto.
 pub fn terminos_de(specs: &str, id: &str) -> Vec<String> {
+    lista_de(specs, id, "terminos")
+}
+
+/// PART-057 (AC6): los «dominios» de su spec, los hosts donde publica su agente.
+pub fn dominios_de(specs: &str, id: &str) -> Vec<String> {
+    lista_de(specs, id, "dominios")
+}
+
+fn lista_de(specs: &str, id: &str, clave: &str) -> Vec<String> {
     use crate::json::Valor;
     match spec(specs, id) {
         Some(Valor::Objeto(o)) => o
             .into_iter()
-            .find(|(k, _)| k.como_str() == Some("terminos"))
+            .find(|(k, _)| k.como_str() == Some(clave))
             .and_then(|(_, v)| match v {
                 Valor::Lista(l) => Some(
                     l.iter()
@@ -433,7 +442,7 @@ mod pruebas {
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "bbb9ab86fe7a29d9cdd9afaf5b93f50cce5cda5254babd3982164f7f2b2a40ac"
+            "cf56f1d03e84ad2a53c6cfa2d0fb5776d54d2b1d946967de55592344c43745ee"
         );
     }
 

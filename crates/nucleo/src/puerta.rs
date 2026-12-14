@@ -214,7 +214,15 @@ pub struct Puerta {
     sello_verificaciones: Option<Vec<(String, String)>>,
     // El informe armado en este proceso: el paso pasa a abrir su carpeta en vez de armar otro.
     informe_armado: Option<(String, PathBuf)>,
+    // PART-057 (AC3): por (carpeta de la etapa, ruta original, P#-k, términos), el nombre, la copia anónima y si va aparte: cada
+    // archivo se revisa y se copia una vez por etapa y sirve a cada destino.
+    copias_de_etapa: CopiasDeEtapa,
 }
+
+type CopiasDeEtapa = HashMap<
+    (PathBuf, String, String, String),
+    (String, Result<(PathBuf, String), &'static str>, bool),
+>;
 
 /// Un archivo leído para el historial: el texto de un informe o los hechos de un registro.
 #[derive(Clone)]
@@ -911,6 +919,7 @@ impl Puerta {
             marcas_integrador: None,
             sello_verificaciones: None,
             informe_armado: None,
+            copias_de_etapa: HashMap::new(),
         }
     }
 
@@ -1553,7 +1562,7 @@ impl Puerta {
     /// PART-053 (AC3): los archivos de la última respuesta de cada proveedor de {origenes}, en el orden del
     /// pool y de captura; k cuenta todos los de la respuesta, pasen o no, para que P3-2 sea el mismo archivo
     /// en todas las etapas. Los que pasan quedan copiados, anónimos, en
-    /// archivos/<ronda>/etapas/<etapa>/<destino>/P{n}-{k}.{ext}; el original no se toca.
+    /// archivos/<ronda>/etapas/<etapa>/P{n}-{k}.{ext}, una copia para todos los destinos; el original no se toca.
     pub fn archivos_para_etapa(
         &mut self,
         etapa: &str,
@@ -1585,13 +1594,13 @@ impl Puerta {
         }
         let codigos = revision_pares::codigos_estables(pool);
         let delatores = revision_pares::Delatores::de_la_ronda(&self.specs, pool);
+        // PART-057 (AC3): una carpeta por etapa, no por destino; la copia es la misma para todos.
         let carpeta = self
             .carpeta
             .join("archivos")
             .join(&ronda_id)
             .join("etapas")
-            .join(etapa)
-            .join(destino);
+            .join(etapa);
         let mut v = Vec::new();
         for p in pool.iter().filter(|p| origenes.contains(p)) {
             let Some(respuesta) = ultimas.get(p).map(|r| r.texto("id")) else {
@@ -1614,6 +1623,28 @@ impl Puerta {
                     .unwrap_or_default();
                 let valida =
                     ruta.starts_with("archivos/") && !ruta.split(['/', '\\']).any(|s| s == "..");
+                // PART-057 (AC3): lo ya revisado y copiado en esta etapa sirve tal cual, si la copia sigue ahí.
+                // La clave lleva los términos de la ronda; la copia guardada vale si su sha sigue siendo el suyo.
+                let clave = (
+                    carpeta.clone(),
+                    ruta.to_string(),
+                    format!("{}-{}", codigos[*p], k + 1),
+                    delatores.terminos().join("\n"),
+                );
+                if let Some((nombre, copia, aparte)) = self.copias_de_etapa.get(&clave)
+                    && copia.as_ref().map_or(true, |(r, sha)| {
+                        fs::read(r).is_ok_and(|b| archivos::sha256_hex(&b) == *sha)
+                    })
+                {
+                    v.push(ArchivoDeEtapa {
+                        nombre: nombre.clone(),
+                        proveedor_id: p.to_string(),
+                        tipo: tipo.to_string(),
+                        copia: copia.clone(),
+                        aparte: *aparte,
+                    });
+                    continue;
+                }
                 let original = valida
                     .then(|| fs::read(self.carpeta.join(ruta)).ok())
                     .flatten();
@@ -1646,6 +1677,14 @@ impl Puerta {
                                 .map_err(|_| archivos::MOTIVO_NO_SE_COPIO)
                         }),
                 };
+                // Un fallo de lectura o de escritura puede ser pasajero: no se guarda y el próximo destino reintenta.
+                if !matches!(
+                    copia,
+                    Err(archivos::MOTIVO_NO_SE_LEYO | archivos::MOTIVO_NO_SE_COPIO)
+                ) {
+                    self.copias_de_etapa
+                        .insert(clave, (nombre.clone(), copia.clone(), aparte));
+                }
                 v.push(ArchivoDeEtapa {
                     nombre,
                     proveedor_id: p.to_string(),
@@ -6756,14 +6795,25 @@ mod pruebas {
         );
         let (ruta, sha) = a[0].copia.clone().unwrap();
         let ronda = p.ronda_actual.clone().unwrap();
+        // PART-057 (AC3): una copia por archivo y etapa, la misma para cada destino.
         assert_eq!(
             ruta,
             c.0.join("archivos")
                 .join(&ronda)
                 .join("etapas")
                 .join("revision-pares")
-                .join(destino)
                 .join(format!("{n}-1.png"))
+        );
+        let otro_destino = *pool
+            .iter()
+            .find(|x| **x != "grok" && **x != destino)
+            .unwrap();
+        let b = p
+            .archivos_para_etapa("revision-pares", otro_destino, &pool)
+            .unwrap();
+        assert_eq!(
+            b.iter().map(|x| &x.copia).collect::<Vec<_>>(),
+            a.iter().map(|x| &x.copia).collect::<Vec<_>>()
         );
         let copia = fs::read(&ruta).unwrap();
         assert_eq!(archivos::sha256_hex(&copia), sha);
@@ -6789,6 +6839,66 @@ mod pruebas {
         assert!(
             p.archivos_para_etapa("revision-pares", "a/b", &pool)
                 .is_err()
+        );
+    }
+
+    // PART-057 (AC3, revisión): la copia guardada no sobrevive a un cambio de términos ni guarda un fallo pasajero.
+    #[test]
+    fn la_copia_de_etapa_se_rehace_si_cambian_los_terminos_o_si_fallo_la_lectura() {
+        let c = Carpeta::nueva("archivos-etapa-cache");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let bin = b"\0\x01\xFE Zorblatix\0\x02".to_vec();
+        let t = temporales(&p, &[("g1.parcial", bin.clone())]);
+        p.registrar_archivos(
+            "grok",
+            &[entrega("descarga", "tabla.dat", Ok(t[0].clone()))],
+        )
+        .unwrap();
+        let pool = p.pool.clone();
+        let pool = strs(&pool);
+        let destinos: Vec<&str> = pool.iter().copied().filter(|x| *x != "grok").collect();
+        let ronda = p.ronda_actual.clone().unwrap();
+        let sha_bin = archivos::sha256_hex(&bin);
+        let original = fs::read_dir(c.0.join("archivos").join(&ronda))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|r| {
+                r.file_name()
+                    .unwrap()
+                    .to_string_lossy()
+                    .starts_with(&sha_bin)
+            })
+            .unwrap();
+        let apartado = original.with_extension("apartado");
+        fs::rename(&original, &apartado).unwrap();
+        let a = p
+            .archivos_para_etapa("revision-pares", destinos[0], &pool)
+            .unwrap();
+        assert_eq!(a[0].copia, Err(archivos::MOTIVO_NO_SE_LEYO));
+        fs::rename(&apartado, &original).unwrap();
+        let b = p
+            .archivos_para_etapa("revision-pares", destinos[1], &pool)
+            .unwrap();
+        assert!(b[0].copia.is_ok(), "un fallo de lectura no queda guardado");
+        let (ruta, sha) = b[0].copia.clone().unwrap();
+        fs::write(&ruta, b"otra cosa").unwrap();
+        let e = p
+            .archivos_para_etapa("revision-pares", destinos[2], &pool)
+            .unwrap();
+        assert_eq!(e[0].copia, Ok((ruta.clone(), sha.clone())));
+        assert_eq!(
+            archivos::sha256_hex(&fs::read(&ruta).unwrap()),
+            sha,
+            "una copia cambiada en disco se rehace"
+        );
+        p.specs = p.specs.replacen("\"Grok\"", "\"Grok\", \"Zorblatix\"", 1);
+        let d = p
+            .archivos_para_etapa("revision-pares", destinos[3], &pool)
+            .unwrap();
+        assert_eq!(
+            d[0].copia,
+            Err(archivos::MOTIVO_NOMBRA),
+            "con los términos nuevos se revisa otra vez"
         );
     }
 

@@ -1,0 +1,165 @@
+{
+  "parte": "PART-057 AC5",
+  "fecha": "2026-12-14",
+  "perfil": "C:\\cc-target\\perfil-prueba",
+  "binario": "C:\\cc-target\\b57\\inicial (debug, con AC1 a AC4)",
+  "pagina": "https://www.perplexity.ai/ abierta por CDP en el panel de Mistral de la app de prueba (Perplexity no está en el consejo de prueba); al terminar el panel volvió a https://chat.mistral.ai/",
+  "sin_enviar": true,
+  "texto_sintetico": "líneas de unos 77 caracteres con salto, generadas en la página",
+  "umbral_de_pegado": {
+    "metodo": "un solo evento paste con DataTransfer text/plain sobre el compositor, como perplexity-56.json; se lee el largo cada 100 ms hasta 10 lecturas iguales; se quita el adjunto con button[aria-label^=\"Quitar \"]",
+    "pegados_usados": 8,
+    "pegados": [
+      {
+        "orden": 1,
+        "caracteres": 50000,
+        "compositor_vacio_antes": true,
+        "quedaron_en_el_compositor": 1,
+        "adjunto_paste_txt": true,
+        "ms": 1440
+      },
+      {
+        "orden": 2,
+        "caracteres": 25000,
+        "compositor_vacio_antes": true,
+        "quedaron_en_el_compositor": 25000,
+        "adjunto_paste_txt": false,
+        "ms": 1675
+      },
+      {
+        "orden": 3,
+        "caracteres": 37500,
+        "compositor_vacio_antes": false,
+        "quedaron_en_el_compositor": 62500,
+        "adjunto_paste_txt": false,
+        "ms": 1493
+      },
+      {
+        "orden": 4,
+        "caracteres": 43750,
+        "compositor_vacio_antes": false,
+        "quedaron_en_el_compositor": 62500,
+        "adjunto_paste_txt": false,
+        "ms": 2289
+      },
+      {
+        "orden": 5,
+        "caracteres": 46875,
+        "compositor_vacio_antes": false,
+        "quedaron_en_el_compositor": 62500,
+        "adjunto_paste_txt": false,
+        "ms": 1531
+      },
+      {
+        "orden": 6,
+        "caracteres": 48438,
+        "compositor_vacio_antes": false,
+        "quedaron_en_el_compositor": 62500,
+        "adjunto_paste_txt": false,
+        "ms": 1587
+      },
+      {
+        "orden": 7,
+        "caracteres": 49219,
+        "compositor_vacio_antes": false,
+        "quedaron_en_el_compositor": 62500,
+        "adjunto_paste_txt": false,
+        "ms": 1727
+      },
+      {
+        "orden": 8,
+        "caracteres": 49610,
+        "compositor_vacio_antes": false,
+        "quedaron_en_el_compositor": 62500,
+        "adjunto_paste_txt": false,
+        "ms": 1667
+      }
+    ],
+    "validos": "solo los pegados 1 y 2 partieron de un compositor vacío: 50.000 caracteres se volvieron paste.txt y 25.000 quedaron como texto",
+    "falla_del_metodo": "la limpieza por execCommand(\"delete\") no vacía el editor Lexical: desde el pegado 3 el compositor ya tenía texto. El 3 (37.500 sobre 25.000) quedó como texto (62.500 en total) y del 4 al 8 la página no agregó nada ni creó adjunto, con 62.500 caracteres ya puestos. Un recargo conserva el borrador; se vació con ctrl+a y retroceso por CDP, con el foco confirmado en el compositor",
+    "umbral": "entre 25.000 y 50.000 caracteres en un solo evento; no se llegó a la precisión de 500 dentro del tope de 8 pegados",
+    "precision_500_alcanzada": false
+  },
+  "prompt_de_verificador_mas_largo": {
+    "fuente": "copia del registro real en C:\\cc-target\\b57\\copia-registro, solo largos",
+    "sha256_original_antes": [
+      "B3603C859C22233A893AC5E101D1768D80CA213B02B5D10BFC1663FB91D645B1",
+      "F9F3C2F9BABB2BE4C54B7148F0B4520799A710E58E65C1BFD66259AAE6BE5E67"
+    ],
+    "sha256_original_despues": [
+      "B3603C859C22233A893AC5E101D1768D80CA213B02B5D10BFC1663FB91D645B1",
+      "F9F3C2F9BABB2BE4C54B7148F0B4520799A710E58E65C1BFD66259AAE6BE5E67"
+    ],
+    "sha256_copias": [
+      "B3603C859C22233A893AC5E101D1768D80CA213B02B5D10BFC1663FB91D645B1",
+      "F9F3C2F9BABB2BE4C54B7148F0B4520799A710E58E65C1BFD66259AAE6BE5E67"
+    ],
+    "registro_v2": "aacbf12c-93be-4ae4-bb21-d70881225c57.v2.jsonl: 2 pegados de verificación (deepseek y qwen, ronda 3bd1441a), 14.723 bytes cada uno (bytesTexto)",
+    "registro_v1": "d4fc7e58-7def-419a-9ab5-f500a5415376.jsonl no registra pegados: sus prompts de verificador no se pueden medir sin rearmarlos",
+    "largo_bytes": 14723,
+    "doble": 29446,
+    "nota": "bytesTexto es UTF-8: el largo en caracteres es igual o menor, así que el doble en bytes es una cota alta"
+  },
+  "formas": {
+    "metodo": "pagina.js real (datos/pagina/pagina.js) inyectado en la página y op «escribir» con la spec de Perplexity cambiando solo «escritura»; después se quita todo adjunto y se vacía el compositor",
+    "filas": [
+      {
+        "escritura": "pegado",
+        "caracteres": 29446,
+        "ok": true,
+        "ms": 2056,
+        "presentes": 29446,
+        "adjunto": false,
+        "compositor_vacio_despues": true
+      },
+      {
+        "escritura": "insertText",
+        "caracteres": 29446,
+        "ok": false,
+        "ms": 4648,
+        "presentes": 29095,
+        "adjunto": false,
+        "compositor_vacio_despues": true
+      },
+      {
+        "escritura": "lineaParrafo",
+        "caracteres": 29446,
+        "ok": false,
+        "ms": 4513,
+        "presentes": 29095,
+        "adjunto": false,
+        "compositor_vacio_despues": true
+      },
+      {
+        "escritura": "insertText",
+        "caracteres": 100000,
+        "ok": false,
+        "ms": 7417,
+        "presentes": 98811,
+        "adjunto": false,
+        "compositor_vacio_despues": true
+      },
+      {
+        "escritura": "lineaParrafo",
+        "caracteres": 100000,
+        "ok": false,
+        "ms": 7219,
+        "presentes": 98811,
+        "adjunto": false,
+        "compositor_vacio_despues": true
+      },
+      {
+        "escritura": "pegado",
+        "caracteres": 100000,
+        "ok": true,
+        "ms": 32828,
+        "presentes": 100000,
+        "adjunto": false,
+        "compositor_vacio_despues": true
+      }
+    ]
+  },
+  "decision": "«pegado», en tramos de 1000 caracteres como lo hace pagina.js, deja 29.446 caracteres como texto sin adjunto en 2.056 ms, y también 100.000 en 32.828 ms. «insertText» y «lineaParrafo» pierden caracteres (29.095 de 29.446 y 98.811 de 100.000) y la app los da por fallidos. La forma más rápida que funciona es «pegado»: specs.json no cambia y T6 no se aplica",
+  "hallazgo": "perplexity-56.json concluyó que un texto largo se vuelve paste.txt; eso vale para un solo evento paste grande, no para el pegado en tramos de la app. Con la app real la verificación queda como texto",
+  "sin_texto_de_respuestas": true
+}

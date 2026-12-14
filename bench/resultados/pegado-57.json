@@ -1,0 +1,260 @@
+{
+  "parte": "PART-057 AC3",
+  "fecha": "2026-12-14",
+  "que_se_midio": "Puerta::adjuntos_para(\"revision-pares\") para los siete destinos de la ronda de pegado-54.json (copia de C:\\cc-target\\b56\\costo en C:\\cc-target\\b57\\costo-antes y costo-despues) y copia_anonima(\"otro\") del mismo binario sintético de 25 MB, con los Delatores de los siete investigadores de la ronda de PART-055",
+  "arnes": "C:\\cc-target\\b57\\arnes (después, nucleo de C:\\cc-repo en part-057) y C:\\cc-target\\b57\\arnes-antes (antes, nucleo del worktree C:\\cc-target\\b57\\antes-src en a309a83); cargo build --release; un proceso nuevo por corrida",
+  "orden": "intercalado D16: antes, después, antes, después, antes, después",
+  "como_se_carga_el_binario": "antes: cada destino copia todo de nuevo, así que el binario suma a cada destino; después: una copia por archivo y etapa, el binario se carga al primer destino y los demás usan la copia",
+  "cpu_sobre_10_porcentaje": "corridas 2 y 3 con CPU de 16 y 21 %: orientativas por D16",
+  "filas": [
+    {
+      "lado": "antes",
+      "corrida": 1,
+      "cpu_porcentaje": 7,
+      "revision_pares_ms_por_destino_sin_binario": [
+        47.3,
+        33.8,
+        44.4,
+        46.6,
+        45.5,
+        49,
+        41.1
+      ],
+      "binario_25mb_ms": 1228.6,
+      "binario_resultado": "Err(\"sus datos internos nombran a un proveedor y no se pueden tapar\")",
+      "ms_por_destino_con_binario": [
+        1275.9,
+        1262.4,
+        1273,
+        1275.2,
+        1274.1,
+        1277.6,
+        1269.7
+      ],
+      "mediana_por_destino_con_binario": 1274.1,
+      "promedio_por_destino_con_binario": 1272.6
+    },
+    {
+      "lado": "despues",
+      "corrida": 1,
+      "cpu_porcentaje": 6,
+      "revision_pares_ms_por_destino_sin_binario": [
+        56.2,
+        12.6,
+        8.6,
+        6.4,
+        6.9,
+        7.4,
+        6.7
+      ],
+      "binario_25mb_ms": 141.2,
+      "binario_resultado": "Ok(26214400)",
+      "ms_por_destino_con_binario": [
+        197.4,
+        12.6,
+        8.6,
+        6.4,
+        6.9,
+        7.4,
+        6.7
+      ],
+      "mediana_por_destino_con_binario": 7.4,
+      "promedio_por_destino_con_binario": 35.1
+    },
+    {
+      "lado": "antes",
+      "corrida": 2,
+      "cpu_porcentaje": 9,
+      "revision_pares_ms_por_destino_sin_binario": [
+        70,
+        41.6,
+        94,
+        70.9,
+        78.9,
+        58.2,
+        65.7
+      ],
+      "binario_25mb_ms": 1306,
+      "binario_resultado": "Err(\"sus datos internos nombran a un proveedor y no se pueden tapar\")",
+      "ms_por_destino_con_binario": [
+        1376,
+        1347.6,
+        1400,
+        1376.9,
+        1384.9,
+        1364.2,
+        1371.7
+      ],
+      "mediana_por_destino_con_binario": 1376,
+      "promedio_por_destino_con_binario": 1374.5
+    },
+    {
+      "lado": "despues",
+      "corrida": 2,
+      "cpu_porcentaje": 21,
+      "revision_pares_ms_por_destino_sin_binario": [
+        77.2,
+        21.2,
+        12.5,
+        13.2,
+        12.8,
+        12.4,
+        11
+      ],
+      "binario_25mb_ms": 193.3,
+      "binario_resultado": "Ok(26214400)",
+      "ms_por_destino_con_binario": [
+        270.5,
+        21.2,
+        12.5,
+        13.2,
+        12.8,
+        12.4,
+        11
+      ],
+      "mediana_por_destino_con_binario": 12.8,
+      "promedio_por_destino_con_binario": 50.5
+    },
+    {
+      "lado": "antes",
+      "corrida": 3,
+      "cpu_porcentaje": 16,
+      "revision_pares_ms_por_destino_sin_binario": [
+        61.7,
+        43,
+        67.2,
+        59.5,
+        67.3,
+        65.3,
+        47.7
+      ],
+      "binario_25mb_ms": 1344.4,
+      "binario_resultado": "Err(\"sus datos internos nombran a un proveedor y no se pueden tapar\")",
+      "ms_por_destino_con_binario": [
+        1406.1,
+        1387.4,
+        1411.6,
+        1403.9,
+        1411.7,
+        1409.7,
+        1392.1
+      ],
+      "mediana_por_destino_con_binario": 1406.1,
+      "promedio_por_destino_con_binario": 1403.2
+    },
+    {
+      "lado": "despues",
+      "corrida": 3,
+      "cpu_porcentaje": 11,
+      "revision_pares_ms_por_destino_sin_binario": [
+        77.4,
+        19.1,
+        15.2,
+        14.1,
+        13.9,
+        18.9,
+        32
+      ],
+      "binario_25mb_ms": 182.7,
+      "binario_resultado": "Ok(26214400)",
+      "ms_por_destino_con_binario": [
+        260.1,
+        19.1,
+        15.2,
+        14.1,
+        13.9,
+        18.9,
+        32
+      ],
+      "mediana_por_destino_con_binario": 18.9,
+      "promedio_por_destino_con_binario": 53.3
+    }
+  ],
+  "resumen": {
+    "antes": {
+      "medianas_por_corrida": [
+        1274.1,
+        1376,
+        1406.1
+      ],
+      "mediana": 1376,
+      "promedios_por_corrida": [
+        1272.6,
+        1374.5,
+        1403.2
+      ],
+      "binario_mediana_ms": 1306
+    },
+    "despues": {
+      "medianas_por_corrida": [
+        7.4,
+        12.8,
+        18.9
+      ],
+      "mediana": 12.8,
+      "promedios_por_corrida": [
+        35.1,
+        50.5,
+        53.3
+      ],
+      "binario_mediana_ms": 182.7
+    }
+  },
+  "umbral_ms_por_destino": 100,
+  "coincidencias_de_la_regla_nueva_en_el_binario_de_25_mb": 0,
+  "nota_coincidencias": "con la regla nueva copia_anonima devuelve Ok(26214400): ningún término de 5 o más ni término corto en un tramo de 8 imprimibles; antes, «nombran a un proveedor»",
+  "decision": "después, la mediana por destino con el binario incluido es 12.8 ms (promedio 35 a 53 ms), bajo 100; antes, 1376 ms. El primer destino de la etapa paga la copia del binario (197 a 271 ms en estas corridas) y los demás la reusan",
+  "tras_la_revision": {
+    "cambio": "revisión independiente de PART-057: la clave de la copia lleva los términos de la ronda, la copia guardada se reusa solo si su sha256 sigue siendo el suyo y los fallos de lectura o escritura no se guardan; el tramo cuenta tab, CR y LF como imprimibles",
+    "corridas_despues": [
+      {
+        "destinos_ms": [
+          192.7,
+          56.4,
+          19,
+          16.3,
+          16.9,
+          17.9,
+          17.8
+        ],
+        "binario_25mb_ms": 154.2,
+        "binario": "Ok(26214400)"
+      },
+      {
+        "destinos_ms": [
+          91.6,
+          23.8,
+          29.6,
+          26.5,
+          35,
+          29.8,
+          20.4
+        ],
+        "binario_25mb_ms": 178.2,
+        "binario": "Ok(26214400)"
+      },
+      {
+        "destinos_ms": [
+          71.5,
+          50.7,
+          40,
+          31.7,
+          34.2,
+          31.6,
+          43.1
+        ],
+        "binario_25mb_ms": 189.6,
+        "binario": "Ok(26214400)"
+      }
+    ],
+    "medianas_por_corrida": [
+      17.9,
+      29.6,
+      40
+    ],
+    "mediana": 29.6,
+    "cpu_porcentaje": 16,
+    "nota": "CPU sobre 10 %: orientativo por D16; solo el lado después, sin intercalar con el antes",
+    "binario_25mb": "Ok(26214400) en las tres: los saltos de línea como imprimibles no dan falsos positivos en este binario"
+  }
+}

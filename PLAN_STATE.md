@@ -5,7 +5,7 @@ Created: 2026-11-10T05:22:26.876Z
 
 ## Current Part
 
-Next: plans/PART57_PLAN.ai.md
+Next: COMPLETE
 
 ## Parts
 
@@ -284,10 +284,10 @@ Next: plans/PART57_PLAN.ai.md
   - Outcome: Un tercer verificador opcional, con Perplexity por defecto, las verificaciones A, B y C y la regla del redactor para dos o tres; los textos de la interfaz y de la documentación al día; merge de PR 34, publicación y actualización de la app real.
   - Evidence: recorded
 
-- [ ] Part 57: plans/PART57_PLAN.ai.md
+- [x] Part 57: plans/PART57_PLAN.ai.md
   - Scenario: SCN-057
   - Outcome: MiniMax captura sus archivos y está medido; Perplexity recibe la verificación como texto o la decisión va a Juan; P5-2.pdf y los binarios grandes pasan si nada legible nombra a un proveedor; una copia por archivo y etapa, bajo 100 ms por destino; un investigador sin términos tapa su nombre; el vivo de PART-055 completo; publicado como 0.2.52.
-  - Evidence: pending
+  - Evidence: recorded
 
 ## Notes
 

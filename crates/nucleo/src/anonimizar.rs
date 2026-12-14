@@ -512,7 +512,7 @@ fn ascii85(b: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn imprimible(c: u8) -> bool {
-    c == b' ' || c.is_ascii_graphic()
+    matches!(c, b' ' | b'\t' | b'\r' | b'\n') || c.is_ascii_graphic()
 }
 
 /// PART-057 (AC2): en bytes que no son texto (un binario desconocido, un stream de PDF) un término de 5 caracteres o
@@ -1127,6 +1127,12 @@ mod pruebas {
             otro(&utf16("hecho GPT")),
             Err(MOTIVO_NOMBRA),
             "tramo de 9 en UTF-16"
+        );
+        // Revisión de PART-057: un texto que no es UTF-8 corta sus líneas con \r\n; los saltos y el tab no cortan el tramo.
+        assert_eq!(
+            otro(b"Modelo\r\nGrok\r\n"),
+            Err(MOTIVO_NOMBRA),
+            "tramo con saltos de línea"
         );
         assert_eq!(otro(b"GPT"), Ok(entre_no_imprimibles(b"GPT")));
         assert_eq!(otro(&utf16("GPT")), Ok(entre_no_imprimibles(&utf16("GPT"))));

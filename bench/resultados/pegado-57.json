@@ -203,5 +203,58 @@
   "umbral_ms_por_destino": 100,
   "coincidencias_de_la_regla_nueva_en_el_binario_de_25_mb": 0,
   "nota_coincidencias": "con la regla nueva copia_anonima devuelve Ok(26214400): ningún término de 5 o más ni término corto en un tramo de 8 imprimibles; antes, «nombran a un proveedor»",
-  "decision": "después, la mediana por destino con el binario incluido es 12.8 ms (promedio 35 a 53 ms), bajo 100; antes, 1376 ms. El primer destino de la etapa paga la copia del binario (197 a 271 ms en estas corridas) y los demás la reusan"
+  "decision": "después, la mediana por destino con el binario incluido es 12.8 ms (promedio 35 a 53 ms), bajo 100; antes, 1376 ms. El primer destino de la etapa paga la copia del binario (197 a 271 ms en estas corridas) y los demás la reusan",
+  "tras_la_revision": {
+    "cambio": "revisión independiente de PART-057: la clave de la copia lleva los términos de la ronda, la copia guardada se reusa solo si su sha256 sigue siendo el suyo y los fallos de lectura o escritura no se guardan; el tramo cuenta tab, CR y LF como imprimibles",
+    "corridas_despues": [
+      {
+        "destinos_ms": [
+          192.7,
+          56.4,
+          19,
+          16.3,
+          16.9,
+          17.9,
+          17.8
+        ],
+        "binario_25mb_ms": 154.2,
+        "binario": "Ok(26214400)"
+      },
+      {
+        "destinos_ms": [
+          91.6,
+          23.8,
+          29.6,
+          26.5,
+          35,
+          29.8,
+          20.4
+        ],
+        "binario_25mb_ms": 178.2,
+        "binario": "Ok(26214400)"
+      },
+      {
+        "destinos_ms": [
+          71.5,
+          50.7,
+          40,
+          31.7,
+          34.2,
+          31.6,
+          43.1
+        ],
+        "binario_25mb_ms": 189.6,
+        "binario": "Ok(26214400)"
+      }
+    ],
+    "medianas_por_corrida": [
+      17.9,
+      29.6,
+      40
+    ],
+    "mediana": 29.6,
+    "cpu_porcentaje": 16,
+    "nota": "CPU sobre 10 %: orientativo por D16; solo el lado después, sin intercalar con el antes",
+    "binario_25mb": "Ok(26214400) en las tres: los saltos de línea como imprimibles no dan falsos positivos en este binario"
+  }
 }

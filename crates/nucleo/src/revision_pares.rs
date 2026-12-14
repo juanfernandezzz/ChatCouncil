@@ -1213,7 +1213,6 @@ mod pruebas {
         );
     }
 
-    // PART-026 (4.3): tras reiniciar, el control sale de lo guardado junto al archivo.
     // PART-057 (AC4): un investigador sin «terminos» en specs.json tapa al menos su nombre visible.
     #[test]
     fn un_investigador_sin_terminos_tapa_su_nombre_visible() {
@@ -1227,6 +1226,7 @@ mod pruebas {
         );
     }
 
+    // PART-026 (4.3): tras reiniciar, el control sale de lo guardado junto al archivo.
     #[test]
     fn marcas_guardadas_sobreviven_al_reinicio_y_dan_la_lectura_real() {
         let dir = std::env::temp_dir().join(format!("cc-marcas-{}", std::process::id()));

@@ -214,7 +214,13 @@ pub struct Puerta {
     sello_verificaciones: Option<Vec<(String, String)>>,
     // El informe armado en este proceso: el paso pasa a abrir su carpeta en vez de armar otro.
     informe_armado: Option<(String, PathBuf)>,
+    // PART-057 (AC3): por (carpeta de la etapa, ruta original, P#-k), el nombre, la copia anónima y si va aparte: cada
+    // archivo se revisa y se copia una vez por etapa y sirve a cada destino.
+    copias_de_etapa: CopiasDeEtapa,
 }
+
+type CopiasDeEtapa =
+    HashMap<(PathBuf, String, String), (String, Result<(PathBuf, String), &'static str>, bool)>;
 
 /// Un archivo leído para el historial: el texto de un informe o los hechos de un registro.
 #[derive(Clone)]
@@ -911,6 +917,7 @@ impl Puerta {
             marcas_integrador: None,
             sello_verificaciones: None,
             informe_armado: None,
+            copias_de_etapa: HashMap::new(),
         }
     }
 
@@ -1585,13 +1592,13 @@ impl Puerta {
         }
         let codigos = revision_pares::codigos_estables(pool);
         let delatores = revision_pares::Delatores::de_la_ronda(&self.specs, pool);
+        // PART-057 (AC3): una carpeta por etapa, no por destino; la copia es la misma para todos.
         let carpeta = self
             .carpeta
             .join("archivos")
             .join(&ronda_id)
             .join("etapas")
-            .join(etapa)
-            .join(destino);
+            .join(etapa);
         let mut v = Vec::new();
         for p in pool.iter().filter(|p| origenes.contains(p)) {
             let Some(respuesta) = ultimas.get(p).map(|r| r.texto("id")) else {
@@ -1614,6 +1621,24 @@ impl Puerta {
                     .unwrap_or_default();
                 let valida =
                     ruta.starts_with("archivos/") && !ruta.split(['/', '\\']).any(|s| s == "..");
+                // PART-057 (AC3): lo ya revisado y copiado en esta etapa sirve tal cual, si la copia sigue ahí.
+                let clave = (
+                    carpeta.clone(),
+                    ruta.to_string(),
+                    format!("{}-{}", codigos[*p], k + 1),
+                );
+                if let Some((nombre, copia, aparte)) = self.copias_de_etapa.get(&clave)
+                    && copia.as_ref().map_or(true, |(r, _)| r.is_file())
+                {
+                    v.push(ArchivoDeEtapa {
+                        nombre: nombre.clone(),
+                        proveedor_id: p.to_string(),
+                        tipo: tipo.to_string(),
+                        copia: copia.clone(),
+                        aparte: *aparte,
+                    });
+                    continue;
+                }
                 let original = valida
                     .then(|| fs::read(self.carpeta.join(ruta)).ok())
                     .flatten();
@@ -1646,6 +1671,8 @@ impl Puerta {
                                 .map_err(|_| archivos::MOTIVO_NO_SE_COPIO)
                         }),
                 };
+                self.copias_de_etapa
+                    .insert(clave, (nombre.clone(), copia.clone(), aparte));
                 v.push(ArchivoDeEtapa {
                     nombre,
                     proveedor_id: p.to_string(),
@@ -6756,14 +6783,25 @@ mod pruebas {
         );
         let (ruta, sha) = a[0].copia.clone().unwrap();
         let ronda = p.ronda_actual.clone().unwrap();
+        // PART-057 (AC3): una copia por archivo y etapa, la misma para cada destino.
         assert_eq!(
             ruta,
             c.0.join("archivos")
                 .join(&ronda)
                 .join("etapas")
                 .join("revision-pares")
-                .join(destino)
                 .join(format!("{n}-1.png"))
+        );
+        let otro_destino = *pool
+            .iter()
+            .find(|x| **x != "grok" && **x != destino)
+            .unwrap();
+        let b = p
+            .archivos_para_etapa("revision-pares", otro_destino, &pool)
+            .unwrap();
+        assert_eq!(
+            b.iter().map(|x| &x.copia).collect::<Vec<_>>(),
+            a.iter().map(|x| &x.copia).collect::<Vec<_>>()
         );
         let copia = fs::read(&ruta).unwrap();
         assert_eq!(archivos::sha256_hex(&copia), sha);

@@ -1,0 +1,42 @@
+{
+  "parte": "PART-057 AC1",
+  "fecha": "2026-12-14",
+  "archivo": "P5-2.pdf de ChatGPT, ronda de prueba de PART-055 (bdf286c4), sha256 a6a16c171670500920ad42d5a5c9197ba089596ebba7c83afdba544eebaa4f1c, 27184 B",
+  "copia": "C:\\cc-target\\b57\\copia-p5 (registro de prueba con sha256 ff37d88fa1d75d589ff849840da1cfd8462ad913971564e89cb7e9d55e10efdd antes y después, igual)",
+  "como": "diagnóstico en Python (C:\\cc-target\\b57\\diag_p5.py, misma búsqueda que anonimizar.rs) y confirmación con el código real: arnés C:\\cc-target\\b57\\arnes, copia_anonima(\"pdf\") con los Delatores de la ronda (gemini, claude, grok, mistral, chatgpt, minimax, muse)",
+  "estructura": {
+    "generador": "ReportLab",
+    "streams": 2,
+    "stream_9": "/Filter [ /ASCII85Decode /FlateDecode ], contenido de la página",
+    "stream_10": "/Type /EmbeddedFile /Subtype /application#2Fc2pa, sin /Filter, /Length 24296 (manifiesto C2PA en JUMBF)"
+  },
+  "que_lo_frena": {
+    "termino": "OpenAI",
+    "termino_largo": 6,
+    "coincidencias": 18,
+    "parte": "dentro de un stream: 10 0 obj, /Type /EmbeddedFile /Subtype /application#2Fc2pa, sin /Filter",
+    "donde_en_el_stream": "nombres de sujeto y emisor de los certificados X.509 de la firma C2PA (organización y autoridades de sello de tiempo)",
+    "inflado_o_crudo": "crudo (no es zlib, así que se revisa crudo)",
+    "solo_al_quitar_los_ceros": false,
+    "coincidencias_que_aparecen_solo_al_quitar_los_ceros": 0,
+    "tramo_imprimible_que_lo_rodea": {
+      "minimo": 16,
+      "maximo": 22
+    },
+    "fuera_de_los_streams": 0
+  },
+  "confirmacion_rust": {
+    "tal_cual": "Err(sus datos internos nombran a un proveedor y no se pueden tapar)",
+    "con_OpenAI_cambiado_por_X": "Ok(27184)"
+  },
+  "conclusion": "La causa inferida (términos cortos por azar en datos binarios, al quitar los ceros) no es la de P5-2.pdf: el nombre está legible, en ASCII, en las credenciales C2PA incrustadas. Con la regla de AC2 un término de 6 caracteres cuenta siempre, así que P5-2.pdf sigue sin pasar.",
+  "hallazgos": [
+    "png() ya quita caBX (C2PA) y jpg() quita APP11 (JUMBF); en el PDF las mismas credenciales van como EmbeddedFile y frenan el archivo entero. Tapar ese stream con relleno del mismo largo dejaría pasar P5-2.pdf; cambia lo que pasa y va a Juan (Serie E).",
+    "El stream de contenido de ChatGPT y de Grok (ReportLab) es /ASCII85Decode /FlateDecode: zlib no lo infla y hoy se revisa solo el texto ASCII85, así que un «(ChatGPT) Tj» en la página no se ve. En estos dos PDF, decodificado, no nombra a nadie."
+  ],
+  "otros_pdf_de_la_ronda": {
+    "grok d00d567d81a6": "0 coincidencias (ASCII85+Flate decodificado incluido)",
+    "muse 02d565ff927d": "0 coincidencias, 37 streams"
+  },
+  "sin_texto_de_respuestas": true
+}

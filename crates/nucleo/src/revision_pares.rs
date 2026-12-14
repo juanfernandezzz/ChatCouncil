@@ -22,7 +22,12 @@ impl Delatores {
         let mut terminos = Vec::new();
         let mut dominios = Vec::new();
         for id in investigadores {
-            terminos.extend(datos::terminos_de(specs, id));
+            let propios = datos::terminos_de(specs, id);
+            // PART-057 (AC4): sin «terminos» se tapa al menos su nombre visible.
+            if propios.is_empty() {
+                terminos.push(crate::dominio::nombre_proveedor(id));
+            }
+            terminos.extend(propios);
             dominios.extend(datos::url_de(specs, id).map(|url| {
                 let h = host_de(&u(&url));
                 String::from_utf16_lossy(&h)
@@ -1184,6 +1189,19 @@ mod pruebas {
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
 
     // PART-026 (4.3): tras reiniciar, el control sale de lo guardado junto al archivo.
+    // PART-057 (AC4): un investigador sin «terminos» en specs.json tapa al menos su nombre visible.
+    #[test]
+    fn un_investigador_sin_terminos_tapa_su_nombre_visible() {
+        let specs = r#"{"specs":{"nuevo":{"clase":"investigador","newConversationUrl":"https://nuevo.example/"}}}"#;
+        let d = Delatores::de_la_ronda(specs, &["nuevo"]);
+        assert_eq!(d.terminos(), ["Nuevo"]);
+        let t: Vec<u16> = "Según Nuevo, sí".encode_utf16().collect();
+        assert_eq!(
+            String::from_utf16(&tapar(&t, &d).0).unwrap(),
+            "Según ▮▮▮, sí"
+        );
+    }
+
     #[test]
     fn marcas_guardadas_sobreviven_al_reinicio_y_dan_la_lectura_real() {
         let dir = std::env::temp_dir().join(format!("cc-marcas-{}", std::process::id()));

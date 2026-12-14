@@ -39,7 +39,7 @@ pub fn es_texto(b: &[u8]) -> bool {
 }
 
 /// Un tipo «otro»: lo que por dentro es un ZIP, un comprimido reconocido por su firma y un ejecutable de Windows
-/// no pasan; el texto se tapa; un binario pasa tal cual si sus bytes no nombran a un proveedor (ASCII y UTF-16).
+/// no pasan; el texto se tapa; un binario pasa tal cual si nada legible en sus bytes nombra a un proveedor.
 /// shortcut: lo comprimido dentro de un formato desconocido no se revisa (queda escrito en openspec).
 fn otro(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
     let comprimido = [
@@ -59,7 +59,7 @@ fn otro(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
         texto(b, d).ok_or(MOTIVO_NO_SE_REVISO)
     } else if b.starts_with(b"MZ") {
         Err(MOTIVO_EJECUTABLE)
-    } else if nombra(b, d) {
+    } else if nombra_en_binario(b, d) {
         Err(MOTIVO_NOMBRA)
     } else {
         Ok(b.to_vec())
@@ -297,9 +297,15 @@ fn pdf(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
             return Ok(out);
         }
         let datos = &b[ini..fin];
-        let (v, entero) = inflar(ZlibDecoder::new(datos), &mut total).ok_or(MOTIVO_NO_SE_REVISO)?;
+        // PART-057: /ASCII85Decode (ReportLab, el de ChatGPT y Grok) se decodifica antes de inflar.
+        let a85 = ascii85(datos);
+        let fuente = a85.as_deref().unwrap_or(datos);
+        let (v, entero) =
+            inflar(ZlibDecoder::new(fuente), &mut total).ok_or(MOTIVO_NO_SE_REVISO)?;
         // Un stream que no es zlib entero (XMP plano, imágenes, otros filtros) se revisa también crudo.
-        if nombra(&v, d) || (!entero && (nombra(datos, d) || nombra_en_hex(datos, d))) {
+        if nombra_en_binario(&v, d)
+            || (!entero && (nombra_en_binario(fuente, d) || nombra_en_hex(datos, d)))
+        {
             return Err(MOTIVO_NOMBRA);
         }
         i = fin;
@@ -470,6 +476,113 @@ fn sin_etiquetas(b: &[u8]) -> Vec<u8> {
         })
         .copied()
         .collect()
+}
+
+/// PART-057 (AC1): los datos de un stream /ASCII85Decode (terminan en «~>»), decodificados; None si no lo son.
+fn ascii85(b: &[u8]) -> Option<Vec<u8>> {
+    let t = b.trim_ascii().strip_suffix(b"~>")?;
+    let t = t.strip_prefix(b"<~").unwrap_or(t);
+    let (mut out, mut grupo, mut n) = (Vec::with_capacity(t.len() / 5 * 4 + 4), 0u64, 0);
+    for &c in t {
+        match c {
+            b'z' if n == 0 => out.extend_from_slice(&[0; 4]),
+            b'!'..=b'u' => {
+                grupo = grupo * 85 + u64::from(c - b'!');
+                n += 1;
+                if n == 5 {
+                    out.extend_from_slice(&u32::try_from(grupo).ok()?.to_be_bytes());
+                    (grupo, n) = (0, 0);
+                }
+            }
+            c if c.is_ascii_whitespace() => {}
+            _ => return None,
+        }
+    }
+    match n {
+        0 => {}
+        1 => return None,
+        _ => {
+            for _ in n..5 {
+                grupo = grupo * 85 + 84;
+            }
+            out.extend_from_slice(&u32::try_from(grupo).ok()?.to_be_bytes()[..n - 1]);
+        }
+    }
+    Some(out)
+}
+
+fn imprimible(c: u8) -> bool {
+    c == b' ' || c.is_ascii_graphic()
+}
+
+/// PART-057 (AC2): en bytes que no son texto (un binario desconocido, un stream de PDF) un término de 5 caracteres o
+/// más cuenta siempre y uno más corto solo dentro de un tramo de al menos 8 imprimibles, en ASCII o en UTF-16 (el
+/// patrón con sus ceros, LE o BE). Una sola pasada: cada byte se mira contra los términos que empiezan con él.
+/// shortcut: un término con letras no ASCII se busca solo en UTF-8; si alguno llega a specs.json, sumar su UTF-16.
+fn nombra_en_binario(b: &[u8], d: &Delatores) -> bool {
+    let terminos: Vec<&[u8]> = d.terminos().iter().map(|t| t.as_bytes()).collect();
+    let mut por_inicial = vec![Vec::new(); 256];
+    for (k, t) in terminos.iter().enumerate() {
+        por_inicial[t[0].to_ascii_lowercase() as usize].push(k);
+        if t[0].is_ascii_alphabetic() {
+            por_inicial[t[0].to_ascii_uppercase() as usize].push(k);
+        }
+    }
+    let alnum = |i: usize| b.get(i).is_some_and(u8::is_ascii_alphanumeric);
+    for (i, &c) in b.iter().enumerate() {
+        let candidatos = &por_inicial[c as usize];
+        if candidatos.is_empty() || (i > 0 && alnum(i - 1)) {
+            continue;
+        }
+        for &k in candidatos {
+            let t = terminos[k];
+            let n = t.len();
+            if b.get(i..i + n).is_some_and(|w| w.eq_ignore_ascii_case(t)) && !alnum(i + n) {
+                if n >= 5 || tramo(b, i, i + n, 1) >= 8 {
+                    return true;
+                }
+                continue;
+            }
+            // UTF-16: t[0] 0 t[1] 0 … t[n-1]; el carácter de antes y el de después, sin letra ni número.
+            let fin = i + 2 * n - 1;
+            let es16 = t.is_ascii()
+                && b.get(i..fin).is_some_and(|w| {
+                    w.iter().enumerate().all(|(j, x)| {
+                        if j % 2 == 1 {
+                            *x == 0
+                        } else {
+                            x.eq_ignore_ascii_case(&t[j / 2])
+                        }
+                    })
+                })
+                && !(i >= 2 && b[i - 1] == 0 && alnum(i - 2))
+                && !alnum(fin)
+                && !(b.get(fin) == Some(&0) && alnum(fin + 1));
+            if es16 && (n >= 5 || tramo(b, i, fin, 2) >= 8) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Los caracteres imprimibles seguidos alrededor de b[ini..fin], hasta 8; {paso} 2 es UTF-16 (el carácter y su cero).
+fn tramo(b: &[u8], ini: usize, fin: usize, paso: usize) -> usize {
+    let n = (fin - ini).div_ceil(paso);
+    let (mut izq, mut der) = (ini, if paso == 2 { fin + 1 } else { fin });
+    let mut total = n;
+    while total < 8 && izq >= paso && imprimible(b[izq - paso]) && (paso == 1 || b[izq - 1] == 0) {
+        izq -= paso;
+        total += 1;
+    }
+    while total < 8
+        && b.get(der).is_some_and(|&c| imprimible(c))
+        && (paso == 1 || b.get(der + 1) == Some(&0))
+    {
+        der += paso;
+        total += 1;
+    }
+    total
 }
 
 /// Algún término bloqueado, en ASCII o en UTF-16 (se saltan los NUL).
@@ -984,6 +1097,100 @@ mod pruebas {
         assert_eq!(
             copia_anonima("pdf", &pdf_con("/Title (x)", &zlib(b"Segun Qwen"))),
             Err(MOTIVO_NOMBRA)
+        );
+    }
+
+    // PART-057 (AC2): en un binario y en los bytes de un stream de PDF, un término de 5 caracteres o más cuenta
+    // siempre; uno más corto, solo en un tramo de al menos 8 imprimibles; el UTF-16 se busca con sus ceros.
+    fn utf16(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    }
+
+    fn entre_no_imprimibles(medio: &[u8]) -> Vec<u8> {
+        [&b"\x00\x01\xFE\x80"[..], medio, b"\x81\xFF\x02\x00"].concat()
+    }
+
+    #[test]
+    fn binario_con_un_nombre_legible_no_pasa_y_tres_letras_sueltas_si() {
+        use crate::archivos::MOTIVO_NOMBRA;
+        let otro = |medio: &[u8]| copia_anonima("otro", &entre_no_imprimibles(medio));
+        assert_eq!(otro(b"Creado con ChatGPT"), Err(MOTIVO_NOMBRA));
+        assert_eq!(
+            otro(&utf16("Creado con ChatGPT")),
+            Err(MOTIVO_NOMBRA),
+            "UTF-16LE"
+        );
+        assert_eq!(otro(b"ChatGPT"), Err(MOTIVO_NOMBRA));
+        assert_eq!(otro(&utf16("ChatGPT")), Err(MOTIVO_NOMBRA), "UTF-16LE");
+        assert_eq!(otro(b"hecho GPT"), Err(MOTIVO_NOMBRA), "tramo de 9");
+        assert_eq!(
+            otro(&utf16("hecho GPT")),
+            Err(MOTIVO_NOMBRA),
+            "tramo de 9 en UTF-16"
+        );
+        assert_eq!(otro(b"GPT"), Ok(entre_no_imprimibles(b"GPT")));
+        assert_eq!(otro(&utf16("GPT")), Ok(entre_no_imprimibles(&utf16("GPT"))));
+        assert_eq!(
+            otro(b"\x00G\x00P\x00T"),
+            Ok(entre_no_imprimibles(b"\x00G\x00P\x00T"))
+        );
+    }
+
+    #[test]
+    fn pdf_con_tres_letras_en_un_stream_de_imagen_pasa_y_con_el_nombre_en_el_contenido_no() {
+        let imagen = pdf_con("/Title (x)", &entre_no_imprimibles(b"GPT"));
+        assert!(copia("pdf", &imagen).is_some(), "stream de imagen crudo");
+        let inflada = pdf_con("/Title (x)", &zlib(&entre_no_imprimibles(b"GPT")));
+        assert!(copia("pdf", &inflada).is_some(), "stream de imagen inflado");
+        assert_eq!(
+            copia("pdf", &pdf_con("/Title (x)", &zlib(b"BT (ChatGPT) Tj ET"))),
+            None
+        );
+        assert_eq!(
+            copia("pdf", &pdf_con("/Title (x)", &zlib(b"BT (GPT) Tj ET"))),
+            None,
+            "tramo de 14"
+        );
+    }
+
+    fn a85(b: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for c in b.chunks(4) {
+            let mut x = [0u8; 4];
+            x[..c.len()].copy_from_slice(c);
+            let mut n = u32::from_be_bytes(x);
+            let mut d = [0u8; 5];
+            for k in (0..5).rev() {
+                d[k] = (n % 85) as u8 + b'!';
+                n /= 85;
+            }
+            out.extend_from_slice(&d[..c.len() + 1]);
+        }
+        out.extend_from_slice(b"~>");
+        out
+    }
+
+    // PART-057 (AC1): ChatGPT y Grok (ReportLab) escriben la página como /ASCII85Decode /FlateDecode.
+    #[test]
+    fn pdf_con_el_nombre_en_un_stream_ascii85_y_flate_no_tiene_copia() {
+        assert_eq!(
+            copia(
+                "pdf",
+                &pdf_con("/Title (x)", &a85(&zlib(b"BT (ChatGPT) Tj ET")))
+            ),
+            None
+        );
+        assert!(
+            copia(
+                "pdf",
+                &pdf_con("/Title (x)", &a85(&zlib(b"BT (Hola) Tj ET")))
+            )
+            .is_some()
+        );
+        assert_eq!(
+            copia("pdf", &pdf_con("/Title (x)", &a85(b"BT (Claude) Tj ET"))),
+            None,
+            "solo ASCII85"
         );
     }
 }

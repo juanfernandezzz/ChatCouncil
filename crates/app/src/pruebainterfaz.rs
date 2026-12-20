@@ -14,7 +14,7 @@ use std::time::{Duration, Instant, SystemTime};
 use nucleo::ajustes;
 use nucleo::puerta::Puerta;
 use nucleo::ronda::{self, RolesElegidos};
-use slint::platform::{Key, WindowEvent};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, Model, SharedString};
 
 use crate::autoprueba::Anotador;
@@ -604,7 +604,99 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         i.datos.join(ajustes::ARCHIVO_APARIENCIA),
         "{\"tema\":\"oscuro\"}",
     )
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    arrastrar_una_fila(a, i).await;
+    Ok(())
+}
+
+/// PART-059 (AC5): arrastra la primera fila de los investigadores una fila hacia abajo con el puntero de Slint; un
+/// clic corto, aunque el puntero se corra 3 px, selecciona. El orden queda en apariencia.json sin tocar el tema; la
+/// fase 3 lo comprueba al reabrir.
+async fn arrastrar_una_fila(a: &mut Anotador, i: &Rc<Interfaz>) {
+    let ui = &i.ui;
+    let w = ui.window();
+    let x = ui.get_filas_x() + 40.0;
+    let y = ui.get_filas_y() + 24.0;
+    let en = |y: f32| slint::LogicalPosition::new(x, y);
+    let izquierdo = PointerEventButton::Left;
+    let investigadores = |i: &Interfaz| -> Vec<String> {
+        i.filas
+            .iter()
+            .filter(|f| !f.rol)
+            .map(|f| f.id.to_string())
+            .collect()
+    };
+    let actual = |i: &Interfaz| {
+        i.filas
+            .iter()
+            .find(|f| f.actual)
+            .map(|f| f.id.to_string())
+            .unwrap_or_default()
+    };
+    let antes = investigadores(i);
+    let actual_antes = actual(i);
+    w.dispatch_event(WindowEvent::PointerMoved { position: en(y) });
+    w.dispatch_event(WindowEvent::PointerPressed {
+        position: en(y),
+        button: izquierdo,
+    });
+    w.dispatch_event(WindowEvent::PointerMoved {
+        position: en(y + 10.0),
+    });
+    w.dispatch_event(WindowEvent::PointerMoved {
+        position: en(y + 50.0),
+    });
+    w.dispatch_event(WindowEvent::PointerReleased {
+        position: en(y + 50.0),
+        button: izquierdo,
+    });
+    esperar(200).await;
+    let despues = investigadores(i);
+    let actual_despues = actual(i);
+    let archivo =
+        std::fs::read_to_string(i.datos.join(ajustes::ARCHIVO_APARIENCIA)).unwrap_or_default();
+    let mut esperado = antes.clone();
+    esperado.swap(0, 1);
+    a.anotar(
+        despues == esperado
+            && actual_despues == actual_antes
+            && archivo.starts_with(&format!(
+                r#"{{"tema":"oscuro","orden":["{}","{}","#,
+                esperado[0], esperado[1]
+            )),
+        "arrastrar una fila la mueve y guarda el orden",
+        &format!(
+            "antes [{}], después [{}]; al frente «{actual_antes}» y después «{actual_despues}»; apariencia.json {archivo}",
+            antes.join(","),
+            despues.join(",")
+        ),
+    );
+    // Una fila que no está al frente: así el clic tiene algo que cambiar.
+    let k = usize::from(despues.first() == Some(&actual_despues));
+    let objetivo = despues.get(k).cloned().unwrap_or_default();
+    let yk = y + 50.0 * k as f32;
+    w.dispatch_event(WindowEvent::PointerMoved { position: en(yk) });
+    w.dispatch_event(WindowEvent::PointerPressed {
+        position: en(yk),
+        button: izquierdo,
+    });
+    w.dispatch_event(WindowEvent::PointerMoved {
+        position: en(yk + 3.0),
+    });
+    w.dispatch_event(WindowEvent::PointerReleased {
+        position: en(yk + 3.0),
+        button: izquierdo,
+    });
+    hasta(10, || actual(i) == objetivo).await;
+    a.anotar(
+        actual(i) == objetivo && investigadores(i) == esperado,
+        "un clic corto en una fila la selecciona",
+        &format!(
+            "al frente «{}», se esperaba «{objetivo}»; filas [{}]",
+            actual(i),
+            investigadores(i).join(",")
+        ),
+    );
 }
 
 // ---------------------------------------------------------------- fase 3
@@ -616,7 +708,21 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         .copied()
         .filter(|id| *id != "grok")
         .collect();
-    comprobar_ronda(a, i, "el cambio se aplica al reabrir", &sin_grok);
+    // PART-059 (AC5): la fase 2 arrastró Gemini debajo de ChatGPT; el orden vale al reabrir.
+    let mut en_su_orden = sin_grok.clone();
+    en_su_orden.swap(0, 1);
+    comprobar_ronda(a, i, "el cambio se aplica al reabrir", &en_su_orden);
+    let investigadores: Vec<String> = i
+        .filas
+        .iter()
+        .filter(|f| !f.rol)
+        .map(|f| f.id.to_string())
+        .collect();
+    a.anotar(
+        investigadores == en_su_orden,
+        "el orden arrastrado vale al reabrir",
+        &investigadores.join(","),
+    );
     let tema = opcion(ui.get_nombres_tema(), ui.get_idx_tema());
     let tamano = opcion(ui.get_nombres_tamano(), ui.get_idx_tamano());
     a.anotar(

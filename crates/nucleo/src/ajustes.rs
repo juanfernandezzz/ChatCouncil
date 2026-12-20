@@ -224,9 +224,83 @@ pub fn leer_apariencia(contenido: Option<&str>) -> Apariencia {
 /// AJU-006: `apariencia.json`, en una línea como la Unity. Se aplica al elegir, sin Guardar; si no
 /// se puede escribir, la interfaz la aplica igual y la próxima vez vuelve la anterior.
 pub fn guardar_apariencia(carpeta_datos: &Path, a: Apariencia) -> io::Result<()> {
-    reemplazar(&carpeta_datos.join(ARCHIVO_APARIENCIA), |f| {
-        write!(f, "{{\"tema\":\"{}\",\"texto\":{}}}", a.tema, a.texto)
+    let ruta = carpeta_datos.join(ARCHIVO_APARIENCIA);
+    // PART-059 (AC5): el orden de la lista se conserva.
+    let orden = leer_orden(std::fs::read_to_string(&ruta).ok().as_deref());
+    reemplazar(&ruta, |f| {
+        write!(f, "{{\"tema\":\"{}\",\"texto\":{}", a.tema, a.texto)?;
+        if !orden.is_empty() {
+            let mut b = b",\"orden\":".to_vec();
+            json::escribir(&lista_de(&orden), &mut b);
+            f.write_all(&b)?;
+        }
+        write!(f, "}}")
     })
+}
+
+/// PART-059 (AC5): el orden de la lista de paneles («orden» en apariencia.json), para todas las rondas. Sin el
+/// campo, o con otra cosa en su lugar, vacío: nunca un error.
+pub fn leer_orden(contenido: Option<&str>) -> Vec<String> {
+    let Some(Valor::Objeto(o)) = contenido.and_then(json::leer) else {
+        return Vec::new();
+    };
+    match o.iter().find(|(k, _)| k.como_str() == Some("orden")) {
+        Some((_, Valor::Lista(l))) => l
+            .iter()
+            .filter_map(|v| match v {
+                Valor::Texto(t) => t.como_str().map(str::to_string),
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// PART-059 (AC5): el orden con las filas de esta ronda en su lugar nuevo; los que no están en la ronda conservan
+/// el suyo y los que no estaban en el orden van al final.
+pub fn con_orden(anterior: &[String], filas: &[String]) -> Vec<String> {
+    let mut nuevos = filas.iter();
+    anterior
+        .iter()
+        .chain(filas.iter().filter(|id| !anterior.contains(id)))
+        .map(|id| {
+            if filas.contains(id) {
+                nuevos.next().unwrap_or(id)
+            } else {
+                id
+            }
+        })
+        .cloned()
+        .collect()
+}
+
+fn lista_de(orden: &[String]) -> Valor {
+    Valor::Lista(
+        orden
+            .iter()
+            .map(|id| Valor::Texto(id.as_str().into()))
+            .collect(),
+    )
+}
+
+/// PART-059 (AC5): agrega o cambia solo «orden» en apariencia.json; los demás campos quedan como estaban.
+pub fn guardar_orden(carpeta_datos: &Path, orden: &[String]) -> io::Result<()> {
+    let ruta = carpeta_datos.join(ARCHIVO_APARIENCIA);
+    let mut o = match std::fs::read_to_string(&ruta)
+        .ok()
+        .as_deref()
+        .and_then(json::leer)
+    {
+        Some(Valor::Objeto(o)) => o,
+        _ => Vec::new(),
+    };
+    match o.iter_mut().find(|(k, _)| k.como_str() == Some("orden")) {
+        Some((_, v)) => *v = lista_de(orden),
+        None => o.push(("orden".into(), lista_de(orden))),
+    }
+    let mut b = Vec::new();
+    json::escribir(&Valor::Objeto(o), &mut b);
+    reemplazar(&ruta, |f| f.write_all(&b))
 }
 
 /// AJU-006 y AJU-008: oscuro si se eligió, o si se sigue al sistema y el sistema lo está.
@@ -424,6 +498,45 @@ mod pruebas {
         assert_eq!(fs::read_to_string(&ruta).unwrap(), "nuevo");
         assert_eq!(fs::read_dir(&d).unwrap().count(), 1);
         let _ = fs::remove_dir_all(&d);
+    }
+
+    // PART-059 (AC5): el orden de la lista se agrega a apariencia.json sin tocar lo demás, y elegir otra apariencia
+    // lo conserva.
+    #[test]
+    fn el_orden_de_la_lista_se_agrega_a_la_apariencia_sin_tocar_lo_demas() {
+        let d = carpeta("orden");
+        let ruta = d.join(ARCHIVO_APARIENCIA);
+        fs::write(&ruta, r#"{"tema":"oscuro"}"#).unwrap();
+        let orden = vec!["gemini".to_string(), "chatgpt".to_string()];
+        guardar_orden(&d, &orden).unwrap();
+        let c = fs::read_to_string(&ruta).unwrap();
+        assert_eq!(c, r#"{"tema":"oscuro","orden":["gemini","chatgpt"]}"#);
+        assert_eq!(leer_orden(Some(&c)), orden);
+        let elegida = Apariencia {
+            tema: "claro",
+            texto: 125,
+        };
+        guardar_apariencia(&d, elegida).unwrap();
+        let c = fs::read_to_string(&ruta).unwrap();
+        assert_eq!(leer_apariencia(Some(&c)), elegida);
+        assert_eq!(leer_orden(Some(&c)), orden);
+        for c in [None, Some("{}"), Some(r#"{"orden":"x"}"#), Some("no json")] {
+            assert!(leer_orden(c).is_empty(), "{c:?}");
+        }
+    }
+
+    // PART-059 (AC5): grok no está en esta ronda y queda en su lugar; muse no estaba en el orden y va al final.
+    #[test]
+    fn el_orden_nuevo_conserva_el_lugar_de_los_que_no_estan_en_la_ronda() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            con_orden(
+                &s(&["chatgpt", "grok", "gemini"]),
+                &s(&["gemini", "chatgpt", "muse"])
+            ),
+            s(&["gemini", "grok", "chatgpt", "muse"])
+        );
+        assert_eq!(con_orden(&[], &s(&["b", "a"])), s(&["b", "a"]));
     }
 
     // D21: guardar la apariencia crea la carpeta de datos si falta, como guardar la selección.

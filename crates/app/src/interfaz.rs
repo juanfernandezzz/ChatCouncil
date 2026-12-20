@@ -302,6 +302,8 @@ pub struct Interfaz {
     vueltas: RefCell<HashMap<String, u64>>,
     navegador: RefCell<Option<Rc<Navegador>>>,
     apariencia: Cell<Apariencia>,
+    /// PART-059 (AC5): el orden de la lista de paneles, de apariencia.json.
+    orden: RefCell<Vec<String>>,
     pub ronda: RefCell<Option<Rc<Ronda>>>,
     pub(crate) region: Cell<Option<&'static str>>,
     tamano: Cell<(f64, f64)>,
@@ -617,8 +619,8 @@ pub fn texto_de_licencias() -> String {
 
 impl Interfaz {
     pub fn armar(o: Opciones) -> Result<Rc<Interfaz>, String> {
-        let apariencia =
-            ajustes::leer_apariencia(leer(&o.datos.join(ajustes::ARCHIVO_APARIENCIA)).as_deref());
+        let archivo_apariencia = leer(&o.datos.join(ajustes::ARCHIVO_APARIENCIA));
+        let apariencia = ajustes::leer_apariencia(archivo_apariencia.as_deref());
         fijar_escala(apariencia.texto);
         let ui = Ventana::new().map_err(|e| format!("No se pudo crear la ventana: {e}"))?;
 
@@ -680,6 +682,7 @@ impl Interfaz {
             carpeta_abierta: RefCell::default(),
             origen: Cell::new("otro"),
             apariencia: Cell::new(apariencia),
+            orden: RefCell::new(ajustes::leer_orden(archivo_apariencia.as_deref())),
             ronda: RefCell::default(),
             region: Cell::new(None),
             tamano: Cell::new((1000.0, 700.0)),
@@ -834,6 +837,8 @@ impl Interfaz {
             }
         ));
         al!(on_seleccionar, |x, id: SharedString| x.seleccionar(&id));
+        al!(on_mover_fila, |x, id: SharedString, pasos: i32| x
+            .mover_fila(&id, pasos));
         al!(on_area_cambio, |x| x.ubicar_ronda());
         al!(on_paso, |x| x.paso());
         al!(on_accion_panel, |x| x.accion_panel());
@@ -971,6 +976,38 @@ impl Interfaz {
             Err(e) => format!("No se pudo guardar en la carpeta de datos: {e}"),
         };
         self.ui.set_mensaje_apariencia(texto(&m));
+    }
+
+    /// PART-059 (AC5): arrastrar una fila la mueve {pasos} lugares entre las de su grupo a la vista y guarda el orden
+    /// en apariencia.json, para todas las rondas. El pool, la semilla y los códigos no cambian.
+    fn mover_fila(&self, id: &str, pasos: i32) {
+        let v: Vec<Fila> = self.filas.iter().collect();
+        let Some(desde) = v.iter().position(|f| f.id == id) else {
+            return;
+        };
+        let rol = v[desde].rol;
+        let lugares: Vec<usize> = (0..v.len())
+            .filter(|&k| v[k].rol == rol && v[k].visible)
+            .collect();
+        let Some(p) = lugares.iter().position(|&k| k == desde) else {
+            return;
+        };
+        let hasta = (p as i64 + i64::from(pasos)).clamp(0, lugares.len() as i64 - 1) as usize;
+        if hasta == p {
+            return;
+        }
+        // Hacia abajo queda después de la fila de destino; hacia arriba, antes.
+        let f = self.filas.remove(desde);
+        self.filas.insert(lugares[hasta], f);
+        let ids: Vec<String> = self.filas.iter().map(|f| f.id.to_string()).collect();
+        let orden = ajustes::con_orden(&self.orden.borrow(), &ids);
+        match ajustes::guardar_orden(&self.datos, &orden) {
+            Ok(()) => *self.orden.borrow_mut() = orden,
+            Err(e) => self.resultado(
+                &format!("No se pudo guardar el orden de la lista en la carpeta de datos: {e}"),
+                true,
+            ),
+        }
     }
 
     fn navegador(&self) -> Result<Rc<Navegador>, String> {
@@ -1381,6 +1418,12 @@ impl Interfaz {
             visible: false,
             actual: false,
         }));
+        // PART-059 (AC5): el orden que dejó la persona, en cada grupo; los que no están en él van al final.
+        {
+            let orden = self.orden.borrow();
+            let lugar = |id: &str| orden.iter().position(|x| x == id).unwrap_or(usize::MAX);
+            filas.sort_by_key(|f| (f.rol, lugar(&f.id)));
+        }
         self.filas.set_vec(filas);
         self.ui.set_titulo_investigadores(texto(&format!(
             "Investigación ({})",

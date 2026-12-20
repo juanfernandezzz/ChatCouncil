@@ -174,6 +174,13 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Prueba: vector — unity/Assets/Interfaz/PruebaRonda.cs:245-251 («diálogo cancelado»)
 - Plataforma: ambas
 
+### IFZ-025 · La lista de paneles se ordena arrastrando
+- Qué hace: mantener el clic izquierdo sobre una fila de la lista de paneles y moverla más de 6 px la arrastra; al soltarla queda en su nuevo lugar entre las filas de su grupo; un clic corto sigue seleccionando. El orden se guarda en apariencia.json (campo «orden», que solo se agrega; los demás campos no cambian) y vale para todas las rondas; un proveedor que no está en el orden va al final. No cambia el pool, la semilla ni los códigos.
+- Condición y resultado observable: arrastrar la primera fila de los investigadores una fila hacia abajo deja la segunda arriba; al reabrir la app, la lista sigue en ese orden.
+- Fuente: PART-059 (AC5)
+- Prueba: vector — crates/nucleo/src/ajustes.rs («el_orden_de_la_lista_se_agrega_a_la_apariencia_sin_tocar_lo_demas», «el_orden_nuevo_conserva_el_lugar_de_los_que_no_estan_en_la_ronda») ; crates/app/src/pruebainterfaz.rs («arrastrar una fila la mueve y guarda el orden», «un clic corto en una fila la selecciona», «el orden arrastrado vale al reabrir»)
+- Plataforma: ambas
+
 ## Invariantes
 
 ### INV-IFZ-001 · Una acción deshabilitada nunca queda sin motivo visible

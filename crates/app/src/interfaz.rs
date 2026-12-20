@@ -1834,10 +1834,16 @@ impl Interfaz {
                 }
                 _ => "",
             };
+            // PART-059 (AC6): Muse pulsa su avatar antes de enviar.
+            let antes = if id == "muse" {
+                ",\"antesDeEnviar\":{\"selector\":\"#avatar\",\"esperaMs\":300}"
+            } else {
+                ""
+            };
             return SPEC_DE_LA_PRUEBA.replacen(
                 "\"version\"",
                 &format!(
-                    "\"submit\":{submit},\"timeouts\":{{\"submitReadyMs\":1500}}{binarios},\"version\""
+                    "\"submit\":{submit},\"timeouts\":{{\"submitReadyMs\":1500}}{binarios}{antes},\"version\""
                 ),
                 1,
             );
@@ -4741,13 +4747,13 @@ fn mostrar_ronda(
         .count();
     let del_paso = r.roles.de_la_etapa(paso.etapa);
     let paneles = r.paneles.borrow();
+    // PART-059 (AC2): con un verificador ya capturado, el paso captura a los demás pegados.
     let rol_listo = !del_paso.is_empty()
         && del_paso.iter().all(|id| {
-            paneles.contains_key(*id) && {
-                let e = estado_de(id);
-                e == "pegado" || e == "con-problema"
-            }
-        });
+            paneles.contains_key(*id)
+                && matches!(estado_de(id), "pegado" | "con-problema" | "capturado")
+        })
+        && del_paso.iter().any(|id| estado_de(id) != "capturado");
     let (texto_paso, habilitado) = puerta::texto_del_paso(paso, pegados, rol_listo);
     ui.set_paso_texto(texto(&texto_paso));
     ui.set_paso_habilitado(habilitado);

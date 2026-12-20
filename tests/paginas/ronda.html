@@ -14,11 +14,13 @@
        como una página que ignora el clic. -->
   <button id="enviar" type="button">Enviar</button>
   <div id="enviar-div" role="button" tabindex="0">Enviar</div>
+  <!-- PART-059 (AC6): el avatar de Muse, que hay que pulsar antes de enviar (antesDeEnviar de su spec). -->
+  <div id="avatar" role="button" tabindex="0">Avatar</div>
   <script>
     function enviarPagina(via) {
       const b = document.body;
       b.dataset.clics = String(Number(b.dataset.clics || 0) + 1);
-      b.dataset.via = via;
+      b.dataset.via = b.dataset.despierto === "1" ? "avatar+" + via : via;
       if (b.dataset.tragar === "1") return;
       const c = document.getElementById("compositor");
       const u = document.createElement("div");
@@ -34,6 +36,7 @@
     }
     document.getElementById("enviar").addEventListener("click", () => enviarPagina("boton"));
     document.getElementById("enviar-div").addEventListener("click", () => enviarPagina("div"));
+    document.getElementById("avatar").addEventListener("click", () => { document.body.dataset.despierto = "1"; });
     document.getElementById("compositor").addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarPagina("enter"); }
     });

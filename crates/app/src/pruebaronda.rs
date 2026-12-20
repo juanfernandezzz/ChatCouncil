@@ -866,9 +866,9 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         dialogo_si
             && llego
             && clics
-                == "chatgpt 1 boton, gemini 0 , claude 0 , grok 0 , mistral 0 , muse 1 enter, minimax 1 boton"
+                == "chatgpt 1 boton, gemini 0 , claude 0 , grok 0 , mistral 0 , muse 1 avatar+enter, minimax 1 boton"
             && !visto_si.contains("Grok"),
-        "enviar a todos: «Sí», un clic por panel elegible y Muse con Enter",
+        "enviar a todos: «Sí», un clic por panel elegible y Muse con Enter tras su avatar",
         &format!("{visto_si}; «{}»; {clics}", resultado()),
     );
     let chatgpt = envios(i, "chatgpt").await;
@@ -2362,10 +2362,16 @@ async fn roles(
         "a Perplexity no pasan archivos, con su motivo",
         &resultado(),
     );
-    for id in ["glm", "qwen"] {
-        // Los hallazgos citados llevan los P de ChatGPT, Gemini y Grok: solo Grok, de esos tres, entregó archivos.
-        archivos_en_la_etapa(a, i, "la verificación", id, &nombres_de(&cods, &["grok"])).await;
-    }
+    // Los hallazgos citados llevan los P de ChatGPT, Gemini y Grok: solo Grok, de esos tres, entregó archivos.
+    let de_grok = nombres_de(&cods, &["grok"]);
+    archivos_en_la_etapa(a, i, "la verificación", "glm", &de_grok).await;
+    // PART-058 (AC1): con la búsqueda activa, Qwen no recibe imágenes («rechazaConBusqueda» de su spec).
+    let sin_imagenes: Vec<String> = de_grok
+        .iter()
+        .filter(|n| !n.ends_with(".png"))
+        .cloned()
+        .collect();
+    archivos_en_la_etapa(a, i, "la verificación", "qwen", &sin_imagenes).await;
     archivos_en_la_etapa(a, i, "la verificación", "perplexity", &[]).await;
     // VER-008 (PART-018 D1): «Repetir la verificación de este panel» abre una conversación nueva en Perplexity (el
     // panel a la vista) y vuelve a pegar el mismo prompt; GLM y Qwen no se tocan.

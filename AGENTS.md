@@ -40,11 +40,12 @@ Mandan `superpowers:verification-before-completion` y `superpowers:systematic-de
 
 ## Comprobaciones
 
-La lista viva de gates vive en el CI (`.github/workflows/`). Un gate se mantiene tal cual; todo gate nuevo se prueba primero en rojo.
+La lista viva de gates vive en el CI (`.github/workflows/`) y `scripts/gates.ps1` corre los mismos comandos en local. Un gate no pierde comprobaciones; cambiar cuándo corre es una decisión registrada (D95). Todo gate nuevo se muestra primero en rojo en local, con su salida en el informe, y se sube en verde.
 
 ## Git
 
 - `git add` por ruta; commits que explican por qué; push cuando está verificado.
+- Antes de cada push: `scripts/gates.ps1 -Nivel rapido` en verde y, si el commit toca crates/app, crates/paneles, datos/pagina o tests/paginas, también `-Nivel interfaz`. El CI confirma lo que ya pasó en local; no es el primer lugar de prueba (D95). Mientras corre el CI de tu último push no subes otro, salvo para arreglar una falla de esa corrida.
 - Cambios grandes: rama y PR. El merge lo haces tú con gh, con el CI en verde (D50.2). handoff.md va dentro del PR; lo que pase después del merge (Release, versión instalada, sha del registro) va solo en el informe, sin commit a main (D60).
 - Hooks: si GateGuard pide datos, los das y sigues. Si un hook bloquea (git-guardrails u otro), paras y reportas.
 - Relevo con el chat: al cerrar un lote escribes handoff.md, lo pones al final del informe y dejas el informe en el portapapeles (D19).

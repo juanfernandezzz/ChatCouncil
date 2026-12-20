@@ -1,7 +1,7 @@
 //! PRU-017: lo que ve un lector de pantalla (IFZ-020 a 022) y las teclas reales (D49), para -pruebaronda.
 //! La jerarquía se lee por UIA desde otro hilo, como Narrador: el hilo de la interfaz sigue atendiendo.
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
@@ -18,8 +18,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VIRTUAL_KEY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowTextW,
-    GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow,
+    GA_ROOT, GUITHREADINFO, GetAncestor, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo,
+    GetWindowTextW, GetWindowThreadProcessId, SetCursorPos, SetForegroundWindow, WindowFromPoint,
 };
 use windows::core::PWSTR;
 
@@ -374,7 +374,8 @@ pub fn cerrar_menu_emergente(ventana: isize, ms: u64) -> bool {
     false
 }
 
-/// Un clic izquierdo de verdad en ese punto de la pantalla, solo con la app al frente.
+/// Un clic izquierdo de verdad en ese punto de la pantalla, solo con la app al frente y el punto dentro de ella.
+/// PART-061: un punto fuera (la barra de tareas, el escritorio) le quitaría el frente y todo lo que sigue fallaría.
 pub fn clic(ventana: isize, x: i32, y: i32) -> bool {
     let una = |f: MOUSE_EVENT_FLAGS| INPUT {
         r#type: INPUT_MOUSE,
@@ -386,9 +387,11 @@ pub fn clic(ventana: isize, x: i32, y: i32) -> bool {
         },
     };
     let v = [una(MOUSEEVENTF_LEFTDOWN), una(MOUSEEVENTF_LEFTUP)];
-    // SAFETY: sin punteros en SetCursorPos; las entradas son locales y del tamaño que se informa.
+    // SAFETY: sin punteros en WindowFromPoint, GetAncestor ni SetCursorPos; las entradas son locales y del tamaño
+    // que se informa.
     unsafe {
         GetForegroundWindow().0 as isize == ventana
+            && GetAncestor(WindowFromPoint(POINT { x, y }), GA_ROOT).0 as isize == ventana
             && SetCursorPos(x, y).is_ok()
             && SendInput(&v, size_of::<INPUT>() as i32) == 2
     }

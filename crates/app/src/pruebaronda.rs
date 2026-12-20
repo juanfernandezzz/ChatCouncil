@@ -440,17 +440,25 @@ pub async fn correr(i: Rc<Interfaz>, salida: &Path) -> i32 {
     });
     esperar(300).await;
     marca("recorrido");
-    let r = recorrido(&mut a, &i, salida).await;
-    a.grupo("prueba", r);
+    if listo_para(&mut a, &i, "prueba").await {
+        let r = recorrido(&mut a, &i, salida).await;
+        a.grupo("prueba", r);
+    }
     marca("teclado y lector");
-    let r = teclado_y_lector(&mut a, &i).await;
-    a.grupo("secciones, accesibilidad y teclado", r);
+    if listo_para(&mut a, &i, "secciones, accesibilidad y teclado").await {
+        let r = teclado_y_lector(&mut a, &i).await;
+        a.grupo("secciones, accesibilidad y teclado", r);
+    }
     marca("caídas");
-    let r = caidas(&mut a, &i).await;
-    a.grupo("caídas", r);
+    if listo_para(&mut a, &i, "caídas").await {
+        let r = caidas(&mut a, &i).await;
+        a.grupo("caídas", r);
+    }
     marca("ronda sin tercero");
-    let r = ronda_sin_tercero(&mut a, &i).await;
-    a.grupo("ronda con «Ninguno» de verificador 3", r);
+    if listo_para(&mut a, &i, "ronda con «Ninguno» de verificador 3").await {
+        let r = ronda_sin_tercero(&mut a, &i).await;
+        a.grupo("ronda con «Ninguno» de verificador 3", r);
+    }
     let (texto, mut codigo) = a.cerrar();
     if let Err(e) = std::fs::write(salida, texto) {
         eprintln!("No se pudo escribir {}: {e}", salida.display());
@@ -2641,13 +2649,22 @@ async fn roles(
         "capturar el redactor",
         &format!("marca última {marca}; «{}»", paso()),
     );
-    // PART-060 (AC2): los archivos del redactor, ligados a su respuesta, con los selectores de GLM.
+    // PART-060 (AC2): los archivos del redactor, ligados a su respuesta, con los selectores de GLM. Se registran
+    // al terminar sus descargas, después de la respuesta: hasta 30 s para verlos en el registro.
     let id_redaccion = redaccion.and_then(|r| texto_de(r, "id"));
-    let del_redactor: Vec<String> = de_tipo(&h, "archivo")
-        .iter()
-        .filter(|x| id_redaccion.is_some() && texto_de(x, "respuestaId") == id_redaccion)
-        .filter_map(|x| texto_de(x, "tipoArchivo"))
-        .collect();
+    let mut del_redactor: Vec<String> = Vec::new();
+    for _ in 0..60 {
+        let h = hechos(i).await;
+        del_redactor = de_tipo(&h, "archivo")
+            .iter()
+            .filter(|x| id_redaccion.is_some() && texto_de(x, "respuestaId") == id_redaccion)
+            .filter_map(|x| texto_de(x, "tipoArchivo"))
+            .collect();
+        if !del_redactor.is_empty() || id_redaccion.is_none() {
+            break;
+        }
+        esperar(500).await;
+    }
     a.anotar(
         del_redactor == ["png", "zip"],
         "capturar los archivos del redactor",
@@ -3773,6 +3790,93 @@ fn en_pantalla(w: isize, x: i32, y: i32) -> (i32, i32) {
     (p.x, p.y)
 }
 
+/// El borde de abajo del área de trabajo del monitor de la ventana (sin la barra de tareas), en la pantalla.
+fn abajo_del_area_de_trabajo(w: isize) -> i32 {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::Graphics::Gdi::{
+        GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+    };
+    let mut m = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: m es local y cbSize dice su tamaño; el HWND es el de nuestra ventana.
+    let ok = unsafe {
+        GetMonitorInfoW(
+            MonitorFromWindow(HWND(w as *mut _), MONITOR_DEFAULTTONEAREST),
+            &mut m,
+        )
+    }
+    .as_bool();
+    if ok { m.rcWork.bottom } else { i32::MAX }
+}
+
+/// El rectángulo de la ventana en la pantalla (GetWindowRect), para el detalle de un clic.
+fn rect_de_la_ventana(w: isize) -> String {
+    use windows::Win32::Foundation::{HWND, RECT};
+    let mut r = RECT::default();
+    // SAFETY: r es local; el HWND es el de nuestra ventana.
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetWindowRect(HWND(w as *mut _), &mut r)
+    };
+    format!("({}, {})–({}, {})", r.left, r.top, r.right, r.bottom)
+}
+
+/// PART-061 (AC6): antes de cada grupo, sin menú, cajón ni diálogo abiertos y con la app al frente (hasta tres
+/// intentos). Si no vuelve, una sola FALLA y el grupo no corre: una pérdida del frente no encadena fallas.
+async fn listo_para(a: &mut Anotador, i: &Interfaz, grupo: &str) -> bool {
+    let ui = &i.ui;
+    ui.set_menu_abierto(false);
+    ui.set_cajon_abierto(false);
+    if ui.get_capa_abierta() {
+        ui.invoke_dialogo_cancelar();
+    }
+    let w = lector::hwnd_de(ui.window()).unwrap_or(0);
+    for intento in 0..3 {
+        if intento > 0 {
+            esperar(200).await;
+        }
+        if w != 0 && lector::al_frente(w) {
+            return true;
+        }
+    }
+    a.anotar(
+        false,
+        &format!("el grupo «{grupo}» no corrió"),
+        &format!(
+            "la app no recuperó el frente; al frente: {}",
+            lector::quien_al_frente()
+        ),
+    );
+    false
+}
+
+/// PART-061 (AC4): lector::clic con un punto 50 px a la derecha del borde de la ventana, con la app al frente.
+fn clic_fuera_de_la_ventana(w: isize) -> (bool, String) {
+    use windows::Win32::Foundation::{HWND, POINT, RECT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+    let (mut r, mut antes, mut despues) = (RECT::default(), POINT::default(), POINT::default());
+    // SAFETY: r es local; el HWND es el de nuestra ventana.
+    let rect = unsafe { GetWindowRect(HWND(w as *mut _), &mut r) }.is_ok();
+    let (x, y) = (r.right + 50, (r.top + r.bottom) / 2);
+    let frente = lector::al_frente(w);
+    // SAFETY: los puntos son locales.
+    let _ = unsafe { GetCursorPos(&mut antes) };
+    let clic = lector::clic(w, x, y);
+    // SAFETY: el punto es local.
+    let _ = unsafe { GetCursorPos(&mut despues) };
+    let quieto = (antes.x, antes.y) == (despues.x, despues.y);
+    // Si el clic se hizo, la app vuelve adelante para lo que sigue.
+    lector::al_frente(w);
+    (
+        rect && frente && !clic && quieto,
+        format!(
+            "ventana ({}, {})–({}, {}); punto ({x}, {y}); al frente {frente}; clic {clic}; cursor ({}, {}) → ({}, {})",
+            r.left, r.top, r.right, r.bottom, antes.x, antes.y, despues.x, despues.y
+        ),
+    )
+}
+
 /// PART-059 (AC4): con un panel a la vista, cada menú, cada diálogo (también el de «Enviar a todos») y el cajón
 /// quedan sobre el velo con la captura de la página, ningún panel está al frente y un clic de verdad en el velo
 /// cierra la capa; al cerrar, la página vuelve y la captura se suelta. Mide del pedido al primer cuadro dibujado
@@ -3794,9 +3898,11 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
         i.panel_visible()
             .is_some_and(|p| p.es_frente() && p.rect_real().0 >= 0)
     };
+    // PART-061: es_frente es solo el orden z; una página apartada fuera de la ventana sigue primera en z. Al frente
+    // es lo mismo que a_la_vista: primera y dentro de la ventana.
     let ninguno_al_frente = || {
         POOL.iter()
-            .all(|id| i.nativo_de(id).is_none_or(|(f, _)| !f))
+            .all(|id| i.nativo_de(id).is_none_or(|(f, (x, ..))| !f || x < 0))
     };
     let capas = [
         "«Más…»",
@@ -3806,6 +3912,7 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
         "el cajón",
     ];
     let (mut a_la_capa, mut a_la_captura, mut memoria) = (Vec::new(), Vec::new(), (0, 0, 0, 0));
+    let mut frente_perdido = false;
     for nombre in capas {
         let mut fallas = Vec::new();
         for _ in 0..4 {
@@ -3814,7 +3921,11 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
                 fallas.push("sin panel a la vista".to_string());
                 break;
             };
-            let (cx, cy) = en_pantalla(w, x + ancho - 24, y + alto - 24);
+            // PART-061 (AC5): al centro del área del panel a lo ancho. La esquina de abajo a la derecha caía fuera de
+            // la pantalla cuando la ventana es más grande que ella (la barra de tareas tomaba el clic y el frente); a lo
+            // alto, el centro es el del diálogo, que no cierra: el clic va 24 px sobre el borde de abajo que se ve.
+            let (cx, abajo) = en_pantalla(w, x + ancho / 2, y + alto);
+            let cy = abajo.min(abajo_del_area_de_trabajo(w)) - 24;
             let antes = cuadros.borrow().len();
             let t0 = Instant::now();
             match nombre {
@@ -3841,12 +3952,32 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
             let tamano = ui.get_velo_imagen().size();
             let (velo, frente) = (ui.get_velo_visible(), ninguno_al_frente());
             let clic = lector::al_frente(w) && lector::clic(w, cx, cy);
+            // PART-061 (AC6): si el clic dejó a la app sin el frente, se anota una vez y vuelve antes del caso siguiente.
+            // SAFETY: GetForegroundWindow no toma argumentos.
+            let sin_frente =
+                unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() }.0
+                    as isize
+                    != w;
+            let perdio = if sin_frente && !frente_perdido {
+                frente_perdido = true;
+                format!(
+                    "; la app perdió el frente tras el clic (al frente: {})",
+                    lector::quien_al_frente()
+                )
+            } else {
+                String::new()
+            };
+            if sin_frente {
+                lector::al_frente(w);
+            }
             let cerro = hasta(10, || !abierta()).await;
             let vuelve = hasta(10, || a_la_vista() && !ui.get_velo_visible()).await;
             let suelta = ui.get_velo_imagen().size().width == 0;
             let detalle = format!(
-                "captura {llego} ({}×{}); velo {velo}; ninguno al frente {frente}; clic {clic}; cerró {cerro}; la página vuelve {vuelve}; captura suelta {suelta}",
-                tamano.width, tamano.height
+                "punto ({cx}, {cy}) con la ventana en {}; captura {llego} ({}×{}); velo {velo}; ninguno al frente {frente}; clic {clic}; cerró {cerro}; la página vuelve {vuelve}; captura suelta {suelta}{perdio}",
+                rect_de_la_ventana(w),
+                tamano.width,
+                tamano.height
             );
             marca(format!("velo {nombre}: {detalle}"));
             if !(llego && velo && tamano.width > 0 && frente && clic && cerro && vuelve && suelta) {
@@ -3989,6 +4120,14 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     let visible = || r.visible.borrow().clone().unwrap_or_default();
     let resultado = || ui.get_resultado().to_string();
     let nombre = |id: &str| nucleo::dominio::nombre_proveedor(id);
+
+    // PART-061 (AC4): un clic fuera de la ventana no se hace; si se hiciera, el frente pasaría a otra ventana.
+    let (fuera, detalle) = clic_fuera_de_la_ventana(w);
+    a.anotar(
+        fuera,
+        "un clic 50 px a la derecha de la ventana no se hace y el cursor queda donde estaba",
+        &detalle,
+    );
 
     // Historial (IFZ-014): las tres rondas de la prueba, la actual (la más nueva) primero, y el informe de la
     // primera, que se abre.

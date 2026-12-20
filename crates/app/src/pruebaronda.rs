@@ -20,6 +20,19 @@ use crate::autoprueba::Anotador;
 use crate::interfaz::Interfaz;
 use crate::lector;
 
+/// Lo que la prueba lleva hecho, para el vigía de `correr`.
+static MARCAS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+static INICIO: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+/// El paso del CI corta a los 600 s y la prueba en debug tarda unos 290: a los 540 el vigía escribe hasta dónde llegó.
+const VIGIA_S: u64 = 540;
+
+fn marca(texto: impl Into<String>) {
+    let t = INICIO.get_or_init(Instant::now).elapsed().as_secs_f64();
+    if let Ok(mut m) = MARCAS.lock() {
+        m.push(format!("{t:>7.1} s · {}", texto.into()));
+    }
+}
+
 const LA_PREGUNTA: &str =
     "Primera línea de la pregunta\nSegunda línea, con ñ y acentos: áéíóú\n\nCuarta, tras una vacía";
 // D62 y PART-055: qwen verifica; Muse y MiniMax investigan (clase investigador).
@@ -411,13 +424,31 @@ pub async fn correr(i: Rc<Interfaz>, salida: &Path) -> i32 {
         std::env::consts::OS,
         env!("CARGO_PKG_VERSION")
     ));
+    INICIO.get_or_init(Instant::now);
+    // Si la prueba se cuelga, el CI la corta sin salida: el vigía escribe lo último que hizo y termina en falla.
+    let destino = salida.to_path_buf();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(VIGIA_S));
+        let marcas = MARCAS.lock().map(|m| m.join("\n")).unwrap_or_default();
+        let _ = std::fs::write(
+            &destino,
+            format!(
+                "FALLA vigía: la prueba no terminó en {VIGIA_S} s. Lo último que hizo:\n{marcas}\n"
+            ),
+        );
+        std::process::exit(1);
+    });
     esperar(300).await;
+    marca("recorrido");
     let r = recorrido(&mut a, &i, salida).await;
     a.grupo("prueba", r);
+    marca("teclado y lector");
     let r = teclado_y_lector(&mut a, &i).await;
     a.grupo("secciones, accesibilidad y teclado", r);
+    marca("caídas");
     let r = caidas(&mut a, &i).await;
     a.grupo("caídas", r);
+    marca("ronda sin tercero");
     let r = ronda_sin_tercero(&mut a, &i).await;
     a.grupo("ronda con «Ninguno» de verificador 3", r);
     let (texto, mut codigo) = a.cerrar();
@@ -775,7 +806,9 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     // ESC-015 y accesibilidad: el lector lee título, cuerpo y botones; el foco empieza en «No, todavía no»; Esc es
     // «No» y el foco vuelve a «Enviar a todos».
     let w = lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
+    marca("velo");
     velo_sobre_la_pagina(a, i, w).await;
+    marca("velo terminado");
     ui.invoke_enviar_a_todos();
     hasta(10, || ui.get_capa_abierta()).await;
     let t_capa = Instant::now();
@@ -1546,6 +1579,7 @@ async fn abrir_conversacion_nueva(a: &mut Anotador, i: &Interfaz, id: &str) -> R
 }
 
 async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<(), String> {
+    marca("revisión de pares");
     let ui = &i.ui;
     let paso = || ui.get_paso_texto().to_string();
     let resultado = || ui.get_resultado().to_string();
@@ -2586,6 +2620,8 @@ async fn roles(
         ],
     )
     .await?;
+    // PART-060 (AC2): la respuesta del redactor trae una imagen y un ZIP en las tarjetas de GLM.
+    en(i, "deepseek", "binariosDePrueba('glm')").await?;
     hasta(30, || {
         paso() == "Capturar la respuesta del redactor" && habilitado()
     })
@@ -2604,6 +2640,18 @@ async fn roles(
         marca.starts_with("[[CC-MARCA-FIN-") && paso() == "Armar el informe" && habilitado(),
         "capturar el redactor",
         &format!("marca última {marca}; «{}»", paso()),
+    );
+    // PART-060 (AC2): los archivos del redactor, ligados a su respuesta, con los selectores de GLM.
+    let id_redaccion = redaccion.and_then(|r| texto_de(r, "id"));
+    let del_redactor: Vec<String> = de_tipo(&h, "archivo")
+        .iter()
+        .filter(|x| id_redaccion.is_some() && texto_de(x, "respuestaId") == id_redaccion)
+        .filter_map(|x| texto_de(x, "tipoArchivo"))
+        .collect();
+    a.anotar(
+        del_redactor == ["png", "zip"],
+        "capturar los archivos del redactor",
+        &format!("{del_redactor:?}"),
     );
 
     // PART-037 (C3): «Partes del informe…» abre la misma ventana, con la última elección; vale la nueva.
@@ -2775,6 +2823,29 @@ async fn roles(
             ],
         "archivos de los investigadores en su subcarpeta",
         &en_subcarpeta.join(", "),
+    );
+    // PART-060 (AC3): los del redactor, en «redactor», en el .md con T8 y la imagen dentro del PDF.
+    let mut en_redactor: Vec<String> = std::fs::read_dir(
+        carpeta.join(nucleo::informe::SUBCARPETA_REDACTOR),
+    )
+    .map_or(Vec::new(), |d| {
+        d.flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
+    en_redactor.sort();
+    let t8 = md.contains("\n#### Archivos del redactor\n\n- DeepSeek — 1.png: imagen PNG, ")
+        && md.contains(
+            "\n![DeepSeek — 1.png](<redactor/DeepSeek — 1.png>)\n- DeepSeek — 2.zip: ZIP, ",
+        );
+    let imagenes_pdf = String::from_utf8_lossy(&pdf).matches("/Image").count();
+    a.anotar(
+        en_redactor == ["DeepSeek — 1.png", "DeepSeek — 2.zip"] && t8 && imagenes_pdf > 0,
+        "archivos del redactor en «redactor», en el .md y en el PDF",
+        &format!(
+            "{}; T8 {t8}; imágenes en el PDF {imagenes_pdf}",
+            en_redactor.join(", ")
+        ),
     );
     a.anotar(
         mds == 7 && pdfs == 7,
@@ -3773,11 +3844,13 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
             let cerro = hasta(10, || !abierta()).await;
             let vuelve = hasta(10, || a_la_vista() && !ui.get_velo_visible()).await;
             let suelta = ui.get_velo_imagen().size().width == 0;
+            let detalle = format!(
+                "captura {llego} ({}×{}); velo {velo}; ninguno al frente {frente}; clic {clic}; cerró {cerro}; la página vuelve {vuelve}; captura suelta {suelta}",
+                tamano.width, tamano.height
+            );
+            marca(format!("velo {nombre}: {detalle}"));
             if !(llego && velo && tamano.width > 0 && frente && clic && cerro && vuelve && suelta) {
-                fallas.push(format!(
-                    "captura {llego} ({}×{}); velo {velo}; ninguno al frente {frente}; clic {clic}; cerró {cerro}; la página vuelve {vuelve}; captura suelta {suelta}",
-                    tamano.width, tamano.height
-                ));
+                fallas.push(detalle);
             }
             // Por si el clic no la cerró: que no quede abierta para la siguiente.
             ui.set_menu_abierto(false);
@@ -3786,6 +3859,10 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
                 ui.invoke_dialogo_cancelar();
             }
             esperar(200).await;
+            // Una falla basta para la capa: repetirla solo suma esperas (cada vuelta fallida espera hasta 60 s).
+            if !fallas.is_empty() {
+                break;
+            }
         }
         a.anotar(
             fallas.is_empty(),

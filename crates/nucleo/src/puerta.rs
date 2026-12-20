@@ -695,6 +695,8 @@ fn entregar_carpeta(
     respuestas: &[(String, String, Texto)],
     // PART-051 (CAP-017): cada archivo de los investigadores (su ruta en los datos) y su nombre en la subcarpeta.
     archivos: &[(Option<PathBuf>, String)],
+    // PART-060 (INF-020): los del redactor, a la subcarpeta «redactor».
+    redactor: &[(Option<PathBuf>, String)],
     // PART-037 (C4): la parte «investigación» fuera del informe no deja subcarpeta ni dice que faltan respuestas.
     con_respuestas: bool,
     revisiones: &[(String, String, Texto)],
@@ -712,6 +714,11 @@ fn entregar_carpeta(
     })?;
     let ruta_md = carpeta_informe.join(format!("{nombre_base}.md"));
     escribir_nuevo(&ruta_md, texto_informe)?;
+    // PART-060 (INF-020): antes del PDF, que muestra las imágenes desde ahí. La carpeta es nueva: nada se pisa.
+    let faltan_redactor = copiar_a(
+        &carpeta_informe.join(informe::SUBCARPETA_REDACTOR),
+        redactor,
+    );
     let fallo_informe = pdf
         .generar(
             texto_informe,
@@ -786,18 +793,10 @@ fn entregar_carpeta(
     let mut detalle = detalle;
     let mut archivos_completos = true;
     if con_respuestas && !archivos.is_empty() {
-        let dir = carpeta_informe.join(informe::SUBCARPETA_ARCHIVOS);
-        let creada = fs::create_dir_all(&dir).is_ok();
-        let faltan: Vec<&str> = archivos
-            .iter()
-            .filter(|(desde, nombre)| {
-                !(creada
-                    && desde
-                        .as_ref()
-                        .is_some_and(|d| fs::copy(d, dir.join(nombre)).is_ok()))
-            })
-            .map(|(_, nombre)| nombre.as_str())
-            .collect();
+        let faltan = copiar_a(
+            &carpeta_informe.join(informe::SUBCARPETA_ARCHIVOS),
+            archivos,
+        );
         let n = archivos.len();
         archivos_completos = faltan.is_empty();
         let dicho = if archivos_completos {
@@ -812,6 +811,19 @@ fn entregar_carpeta(
                 faltan.join(", ")
             )
         };
+        detalle = if detalle.is_empty() {
+            dicho
+        } else {
+            format!("{detalle} {dicho}")
+        };
+    }
+    if !faltan_redactor.is_empty() {
+        let dicho = format!(
+            "{} de {} archivos del redactor se copiaron a su subcarpeta; faltan: {}.",
+            redactor.len() - faltan_redactor.len(),
+            redactor.len(),
+            faltan_redactor.join(", ")
+        );
         detalle = if detalle.is_empty() {
             dicho
         } else {
@@ -880,10 +892,65 @@ fn entregar_carpeta(
             completo: faltantes.is_empty()
                 && fallo_subcarpeta.is_none()
                 && revisiones_completas
-                && archivos_completos,
+                && archivos_completos
+                && faltan_redactor.is_empty(),
             ruta: Some(carpeta_informe),
         },
     })
+}
+
+/// Copia cada archivo a `dir` con su nombre; devuelve los que no se pudieron copiar.
+fn copiar_a<'a>(dir: &Path, archivos: &'a [(Option<PathBuf>, String)]) -> Vec<&'a str> {
+    if archivos.is_empty() {
+        return Vec::new();
+    }
+    let creada = fs::create_dir_all(dir).is_ok();
+    archivos
+        .iter()
+        .filter(|(desde, nombre)| {
+            !(creada
+                && desde
+                    .as_ref()
+                    .is_some_and(|d| fs::copy(d, dir.join(nombre)).is_ok()))
+        })
+        .map(|(_, nombre)| nombre.as_str())
+        .collect()
+}
+
+/// PART-051 (CAP-017) y PART-060: los archivos de una respuesta en el orden en que se capturaron: su nombre en
+/// la carpeta del informe («{Proveedor} — {k}.{ext}»), su tipo, sus bytes y de dónde copiarlos.
+fn archivos_de_respuesta(
+    hechos: &[Hecho],
+    respuesta_id: Option<&Texto>,
+    proveedor: &str,
+    carpeta: &Path,
+) -> Vec<(String, String, u64, Option<PathBuf>)> {
+    hechos
+        .iter()
+        .filter(|h| h.tipo() == "archivo" && h.texto("respuestaId") == respuesta_id)
+        .enumerate()
+        .map(|(n, a)| {
+            let cad = |k: &str| a.texto(k).and_then(Texto::como_str).unwrap_or_default();
+            let tipo = cad("tipoArchivo");
+            // La ruta viene del registro: solo se sigue si es relativa y sin «..».
+            let ruta = cad("ruta");
+            let segura = ruta.starts_with("archivos/")
+                && ruta
+                    .split('/')
+                    .all(|c| !matches!(c, "" | "." | "..") && !c.contains(['\\', ':']));
+            (
+                format!(
+                    "{} — {}.{}",
+                    dominio::nombre_proveedor(proveedor),
+                    n + 1,
+                    archivos::extension(tipo)
+                ),
+                tipo.to_string(),
+                a.entero("bytes").unwrap_or(0).max(0) as u64,
+                segura.then(|| carpeta.join(ruta)),
+            )
+        })
+        .collect()
 }
 
 /// InformeIntegradorVigente: el texto del último informe del integrador de la ronda.
@@ -967,6 +1034,29 @@ impl Puerta {
         proveedor: &str,
         entregas: &[archivos::Entrega],
     ) -> io::Result<Option<String>> {
+        self.registrar_archivos_de(proveedor, entregas, false)
+    }
+
+    /// PART-060 (INF-020): lo mismo con la respuesta del redactor; sus archivos solo van al informe.
+    pub fn registrar_archivos_redactor(
+        &mut self,
+        redactor: &str,
+        entregas: &[archivos::Entrega],
+    ) -> io::Result<Option<String>> {
+        self.registrar_archivos_de(redactor, entregas, true)
+    }
+
+    fn registrar_archivos_de(
+        &mut self,
+        proveedor: &str,
+        entregas: &[archivos::Entrega],
+        del_redactor: bool,
+    ) -> io::Result<Option<String>> {
+        let (tipo, campo, etapa) = if del_redactor {
+            ("respuesta-redactor", "redactorId", "redaccion")
+        } else {
+            ("respuesta", "proveedorId", "investigacion")
+        };
         self.profundidad += 1;
         let r = (|| -> io::Result<Option<String>> {
             let parcial = self.carpeta_parcial();
@@ -992,8 +1082,8 @@ impl Puerta {
                 .iter()
                 .rev()
                 .find(|h| {
-                    es_de(h, "respuesta", &id)
-                        && h.texto("proveedorId").and_then(Texto::como_str) == Some(proveedor)
+                    es_de(h, tipo, &id)
+                        && h.texto(campo).and_then(Texto::como_str) == Some(proveedor)
                 })
                 .and_then(|h| h.texto("id").cloned())
             else {
@@ -1066,7 +1156,7 @@ impl Puerta {
                 &[
                     ("id", Valor::Texto((self.nuevo_id)().into())),
                     ("rondaId", Valor::Texto(id)),
-                    ("etapa", Valor::Texto("investigacion".into())),
+                    ("etapa", Valor::Texto(etapa.into())),
                     ("proveedorId", Valor::Texto(proveedor.into())),
                     ("enlaceDescarga", Valor::Bool(false)),
                     ("archivos", Valor::Texto(aviso.as_str().into())),
@@ -2461,6 +2551,8 @@ impl Puerta {
                     )
                 })
                 .transpose()?;
+            // PART-060 (INF-020): los archivos del redactor y su nombre en la subcarpeta «redactor».
+            let mut archivos_redactor: Vec<(Option<PathBuf>, String)> = Vec::new();
             let redaccion = match hechos.iter().rfind(|h| es_de(h, "respuesta-redactor", &id)) {
                 None => None,
                 Some(r) => {
@@ -2476,8 +2568,26 @@ impl Puerta {
                         &ids_validos,
                         &urls_del_material,
                     )?;
+                    let redactor_id = cadena_de(r.texto("redactorId"));
+                    let del_redactor =
+                        archivos_de_respuesta(hechos, r.texto("id"), &redactor_id, &self.carpeta)
+                            .into_iter()
+                            .map(|(nombre, tipo, bytes, origen)| {
+                                archivos_redactor.push((origen, nombre.clone()));
+                                informe::ArchivoDelRedactor {
+                                    detalle: format!(
+                                        "{}, {}",
+                                        archivos::etiqueta(&tipo),
+                                        archivos::tamano(bytes)
+                                    ),
+                                    imagen: archivos::es_imagen(&tipo),
+                                    nombre,
+                                }
+                            })
+                            .collect();
                     Some(informe::RedaccionParaInforme {
-                        redactor_id: cadena_de(r.texto("redactorId")),
+                        redactor_id,
+                        archivos: del_redactor,
                         controles: prompts::lineas_de_control(&c),
                         cuerpo: c.cuerpo,
                         sello_verificaciones: match r.valor("selloVerificaciones") {
@@ -2622,32 +2732,16 @@ impl Puerta {
                     continue;
                 };
                 let procedencia = r.valor("procedencia");
-                let suyos: Vec<&Hecho> = hechos
-                    .iter()
-                    .filter(|h| h.tipo() == "archivo" && h.texto("respuestaId") == r.texto("id"))
-                    .collect();
                 let mut seccion = String::new();
-                for (n, a) in suyos.iter().enumerate() {
-                    let cad = |k: &str| a.texto(k).and_then(Texto::como_str).unwrap_or_default();
-                    let tipo = cad("tipoArchivo");
-                    let nombre = format!(
-                        "{} — {}.{}",
-                        dominio::nombre_proveedor(op),
-                        n + 1,
-                        archivos::extension(tipo)
-                    );
+                for (nombre, tipo, bytes, origen) in
+                    archivos_de_respuesta(hechos, r.texto("id"), op, &self.carpeta)
+                {
                     seccion.push_str(&format!(
                         "\n- {nombre}: {}, {}",
-                        archivos::etiqueta(tipo),
-                        archivos::tamano(a.entero("bytes").unwrap_or(0).max(0) as u64)
+                        archivos::etiqueta(&tipo),
+                        archivos::tamano(bytes)
                     ));
-                    // La ruta viene del registro: solo se sigue si es relativa y sin «..».
-                    let ruta = cad("ruta");
-                    let segura = ruta.starts_with("archivos/")
-                        && ruta
-                            .split('/')
-                            .all(|c| !matches!(c, "" | "." | "..") && !c.contains(['\\', ':']));
-                    archivos_informe.push((segura.then(|| self.carpeta.join(ruta)), nombre));
+                    archivos_informe.push((origen, nombre));
                 }
                 respuestas.push((
                     informe::nombre_archivo_respuesta(i, op),
@@ -2709,6 +2803,7 @@ impl Puerta {
                 &texto,
                 &respuestas,
                 &archivos_informe,
+                &archivos_redactor,
                 partes.investigacion,
                 &revisiones,
                 pdf,
@@ -5538,6 +5633,7 @@ mod pruebas {
             &Texto::from("nuevo"),
             &[],
             &[],
+            &[],
             true,
             &[],
             &pdf,
@@ -7451,6 +7547,90 @@ mod pruebas {
             "{}",
             r.mensaje
         );
+    }
+
+    // PART-060 (AC2, AC3, INF-020): los archivos del redactor quedan ligados a su respuesta, van a «redactor»
+    // antes del PDF y el .md los lista con T8; la imagen, debajo de su línea.
+    #[test]
+    fn el_informe_trae_los_archivos_del_redactor() {
+        /// Lo que hay en «redactor» cada vez que se pide un PDF junto a esa subcarpeta.
+        struct VeLaSubcarpeta(RefCell<Vec<String>>);
+        impl Pdf for VeLaSubcarpeta {
+            fn generar(&self, _: &Texto, ruta: &Path, _: &str) -> Result<(), String> {
+                if let Ok(d) = fs::read_dir(ruta.with_file_name(informe::SUBCARPETA_REDACTOR)) {
+                    self.0.borrow_mut().extend(
+                        d.flatten()
+                            .map(|e| e.file_name().to_string_lossy().into_owned()),
+                    );
+                }
+                fs::write(ruta, "%PDF falso").map_err(|e| e.to_string())
+            }
+        }
+        let c = Carpeta::nueva("archivos-redactor");
+        let mut p = ronda_hasta_la_redaccion(&c.0);
+        let archivo = p.armar_redactor().unwrap();
+        p.redactor_pegado(&archivo);
+        let l = lectura(&json_de("LecturaRedactorRevisionPares"));
+        let redactor = l.id.clone();
+        p.registrar_capturas(&[l], &confirmada).unwrap();
+        let mut zip = b"PK\x03\x04\x14\x00".to_vec();
+        zip.resize(1024, 0);
+        let t = temporales(
+            &p,
+            &[
+                ("r-1.parcial", png_de(2048, 9)),
+                ("r-2.parcial", zip.clone()),
+            ],
+        );
+        let aviso = p
+            .registrar_archivos_redactor(
+                &redactor,
+                &[
+                    entrega("descarga", "grafico.png", Ok(t[0].clone())),
+                    entrega("descarga", "paquete.zip", Ok(t[1].clone())),
+                ],
+            )
+            .unwrap();
+        assert!(aviso.is_some());
+        let hechos = hechos_de(&c.0, &p);
+        let respuesta = de_tipo(&hechos, "respuesta-redactor")
+            .last()
+            .and_then(|r| s(r, "id"));
+        let suyos: Vec<&Hecho> = de_tipo(&hechos, "archivo").collect();
+        assert_eq!(suyos.len(), 2);
+        assert!(suyos.iter().all(|a| s(a, "respuestaId") == respuesta));
+        assert_eq!(
+            de_tipo(&hechos, "aviso-captura")
+                .last()
+                .and_then(|a| s(a, "etapa")),
+            Some("redaccion")
+        );
+        todas_las_partes(&mut p);
+        let pdf = VeLaSubcarpeta(RefCell::new(Vec::new()));
+        let r = p.armar_informe(&HttpFalso::default(), &pdf);
+        assert!(r.ok && r.completo, "{}", r.mensaje);
+        let quien = dominio::nombre_proveedor(&redactor);
+        let (imagen, paquete) = (format!("{quien} — 1.png"), format!("{quien} — 2.zip"));
+        assert!(
+            pdf.0.borrow().contains(&imagen),
+            "la imagen ya está en «redactor» al pedir el PDF: {:?}",
+            pdf.0.borrow()
+        );
+        let carpeta = r.ruta.unwrap();
+        let sub = carpeta.join(informe::SUBCARPETA_REDACTOR);
+        let mut nombres: Vec<String> = fs::read_dir(&sub)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        nombres.sort();
+        assert_eq!(nombres, [imagen.clone(), paquete.clone()]);
+        assert_eq!(fs::read(sub.join(&paquete)).unwrap(), zip);
+        let nombre = carpeta.file_name().unwrap().to_string_lossy().into_owned();
+        let md = fs::read_to_string(carpeta.join(format!("{nombre}.md"))).unwrap();
+        let t8 = format!(
+            "\n#### Archivos del redactor\n\n- {imagen}: imagen PNG, 2,0 KB\n![{imagen}](<redactor/{imagen}>)\n- {paquete}: ZIP, 1,0 KB\n"
+        );
+        assert!(md.contains(&t8), "{md}");
     }
 
     // INF-009 e INF-010: una respuesta que no llega a PDF queda nombrada en la carpeta; si no, se

@@ -97,6 +97,46 @@
         lista.innerHTML = '<a href="https://ejemplo.org/a">Fuente A</a><a href="https://ejemplo.org/b">Fuente B</a>';
         document.body.append(lista);
         boton("fuentes", "Fuentes", () => { lista.hidden = !lista.hidden; });
+      } else if (modo === "glm") {
+        // PART-060 (AC2): la respuesta de GLM medida en J1 (bench/resultados/glm-60.json): las tarjetas de archivo
+        // fuera del mensaje y dentro de .chat-assistant, cada una con su menú «More» (aria-haspopup) que abre con
+        // pointerdown, como el de radix, en un portal al final del body, y su «Download» con el ícono.
+        const turno = document.createElement("div");
+        turno.className = "chat-assistant";
+        resp.before(turno);
+        turno.append(resp);
+        const ul = document.createElement("ul");
+        ul.className = "not-prose";
+        turno.append(ul);
+        const tarjeta = (nombre, blob) => {
+          const li = document.createElement("li");
+          li.append(nombre);
+          const mas = document.createElement("button");
+          mas.type = "button";
+          mas.setAttribute("aria-haspopup", "menu");
+          mas.setAttribute("aria-label", "More " + nombre);
+          mas.addEventListener("pointerdown", () => {
+            const menu = document.createElement("div");
+            menu.setAttribute("role", "menu");
+            menu.innerHTML = '<div role="menuitem"><svg data-icon="download-16"></svg>Download</div><div role="menuitem"><svg data-icon="eye-16"></svg>Preview</div>';
+            menu.firstChild.addEventListener("click", () => {
+              menu.remove();
+              blob().then((b) => descargar(b, nombre));
+            });
+            document.body.append(menu);
+          });
+          li.append(mas);
+          ul.append(li);
+        };
+        tarjeta("grafico.png", () => new Promise((listo) => {
+          const c = document.createElement("canvas");
+          c.width = c.height = 200;
+          const g = c.getContext("2d");
+          g.fillStyle = "#2a6";
+          g.fillRect(0, 0, 200, 200);
+          c.toBlob(listo, "image/png");
+        }));
+        tarjeta("paquete.zip", () => Promise.resolve(new Blob(["PK\x03\x04\x14\x00zip del redactor"], { type: "application/zip" })));
       } else {
         // PART-052 (CAP-017, AC 3 y 4): una descarga que empieza a los 3,5 s, una que llega enseguida y dos que
         // nunca empiezan, con los techos de prueba.

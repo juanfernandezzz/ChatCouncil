@@ -1935,12 +1935,31 @@ impl Interfaz {
                 _ => "{\"kind\":\"click\",\"selector\":\"#enviar\"}",
             };
             // PART-051: Grok y MiniMax con «binarios» (y Grok con «fuentes») sobre ronda.html.
+            let glm: String;
             let binarios = match id {
                 "grok" => {
                     ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]},\"fuentes\":{\"abrir\":\"button.fuentes\",\"enlaces\":\"#lista-fuentes a\"}"
                 }
                 "minimax" => {
                     ",\"binarios\":{\"imagenes\":\"img\",\"descargas\":[{\"boton\":\"button.bajar\"}]}"
+                }
+                // PART-060 (AC2): el redactor de la prueba, con los «binarios» de GLM de specs.json, sobre la
+                // página falsa de GLM de ronda.html.
+                "deepseek" => {
+                    let spec = datos::spec_de(&self.specs, "glm").unwrap_or_default();
+                    let mut b = Vec::new();
+                    if let Some(nucleo::json::Valor::Objeto(o)) = nucleo::json::leer(&spec)
+                        && let Some((_, v)) =
+                            o.iter().find(|(k, _)| k.como_str() == Some("binarios"))
+                    {
+                        nucleo::json::escribir(v, &mut b);
+                    }
+                    glm = if b.is_empty() {
+                        String::new()
+                    } else {
+                        format!(",\"binarios\":{}", String::from_utf8_lossy(&b))
+                    };
+                    glm.as_str()
                 }
                 _ => "",
             };
@@ -2631,11 +2650,13 @@ impl Interfaz {
             // PART-051 (CAP-017): las imágenes y archivos de cada investigador cuya spec trae «binarios», de a uno:
             // las descargas de todos los paneles pasan por el mismo manejador.
             let mut con_archivos: Vec<String> = Vec::new();
-            if de_la_investigacion {
-                for l in lecturas
-                    .iter()
-                    .filter(|l| !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0))
-                {
+            // PART-060 (INF-020): en la redacción, los del redactor, que solo van al informe.
+            let del_redactor = etapa == "redaccion";
+            if de_la_investigacion || del_redactor {
+                for l in lecturas.iter().filter(|l| {
+                    !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0)
+                        && (de_la_investigacion || l.id == r.roles.redactor)
+                }) {
                     let spec = self.spec_de(&l.id);
                     let con_binarios = matches!(
                         nucleo::json::leer(&spec),
@@ -2665,7 +2686,13 @@ impl Interfaz {
                     let id = l.id.clone();
                     match r
                         .nucleo
-                        .pedir(move |p| p.registrar_archivos(&id, &entregas))
+                        .pedir(move |p| {
+                            if del_redactor {
+                                p.registrar_archivos_redactor(&id, &entregas)
+                            } else {
+                                p.registrar_archivos(&id, &entregas)
+                            }
+                        })
                         .await
                         .and_then(|x| x.map_err(|e| e.to_string()))
                     {

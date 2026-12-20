@@ -245,6 +245,11 @@ pub fn etiqueta(tipo: &str) -> &'static str {
     }
 }
 
+/// PART-060 (T8): los tipos que el informe muestra como imagen; el SVG con código va como texto.
+pub fn es_imagen(tipo: &str) -> bool {
+    matches!(tipo, "png" | "jpg" | "webp" | "gif" | "svg")
+}
+
 /// «{x,y} KB» bajo 1 MB, «{x,y} MB» desde 1 MB; 1 KB = 1024 B, coma decimal, un decimal.
 pub fn tamano(bytes: u64) -> String {
     let (valor, unidad) = if bytes < 1024 * 1024 {

@@ -1,0 +1,237 @@
+{
+  "nota": "PART-061. «antes»: las corridas de ci en part-058 hasta 69770d4 (gh run list --branch part-058 --limit 30). Antes de PART-061 no existía el trabajo «rapido»: el equivalente es «rust», que corría fmt, clippy, test, autoprueba, pruebainterfaz y pruebaronda en serie. Corridas por push: 1 (sin PR abierto; con PR serían 2: push y pull_request en grupos distintos).",
+  "antes": [
+    {
+      "id": 50646026386,
+      "sha": "69770d4",
+      "evento": "push",
+      "conclusion": "failure",
+      "creada": "2026-12-20T15:47:51Z",
+      "minutos_pared": 16.07,
+      "minutos_hasta_fin_rust": 13.17,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "migracion",
+          "paso": "pruebaronda con el binario release"
+        },
+        {
+          "trabajo": "rust",
+          "paso": "pruebaronda"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "migracion",
+          "conclusion": "failure",
+          "minutos": 16.02
+        },
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 13.12
+        }
+      ]
+    },
+    {
+      "id": 50631291283,
+      "sha": "1218268",
+      "evento": "push",
+      "conclusion": "failure",
+      "creada": "2026-12-20T13:28:29Z",
+      "minutos_pared": 20.2,
+      "minutos_hasta_fin_rust": 16.13,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "rust",
+          "paso": "pruebaronda"
+        },
+        {
+          "trabajo": "migracion",
+          "paso": "pruebaronda con el binario release"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 16
+        },
+        {
+          "nombre": "migracion",
+          "conclusion": "failure",
+          "minutos": 20.07
+        }
+      ]
+    },
+    {
+      "id": 50630563706,
+      "sha": "062af4f",
+      "evento": "push",
+      "conclusion": "cancelled",
+      "creada": "2026-12-20T13:21:18Z",
+      "minutos_pared": 7.28,
+      "minutos_hasta_fin_rust": 1.75,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "rust",
+          "paso": "Run cargo clippy --workspace -- -D warnings"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 1.72
+        },
+        {
+          "nombre": "migracion",
+          "conclusion": "cancelled",
+          "minutos": 7.22
+        }
+      ]
+    },
+    {
+      "id": 50628662113,
+      "sha": "e3087bf",
+      "evento": "push",
+      "conclusion": "failure",
+      "creada": "2026-12-20T13:02:55Z",
+      "minutos_pared": 17.08,
+      "minutos_hasta_fin_rust": 3.1,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "rust",
+          "paso": "Run cargo test --workspace"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "migracion",
+          "conclusion": "success",
+          "minutos": 16.93
+        },
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 2.95
+        }
+      ]
+    },
+    {
+      "id": 50627236218,
+      "sha": "19e4ad7",
+      "evento": "push",
+      "conclusion": "cancelled",
+      "creada": "2026-12-20T12:48:45Z",
+      "minutos_pared": 14.27,
+      "minutos_hasta_fin_rust": 10.48,
+      "primer_paso_fallido": [],
+      "trabajos": [
+        {
+          "nombre": "rust",
+          "conclusion": "success",
+          "minutos": 10.45
+        },
+        {
+          "nombre": "migracion",
+          "conclusion": "cancelled",
+          "minutos": 14.22
+        }
+      ]
+    },
+    {
+      "id": 50625794555,
+      "sha": "5ad8308",
+      "evento": "push",
+      "conclusion": "failure",
+      "creada": "2026-12-20T12:34:32Z",
+      "minutos_pared": 13.9,
+      "minutos_hasta_fin_rust": 10.5,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "migracion",
+          "paso": "pruebaronda con el binario release"
+        },
+        {
+          "trabajo": "rust",
+          "paso": "pruebaronda"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "migracion",
+          "conclusion": "failure",
+          "minutos": 13.83
+        },
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 10.45
+        }
+      ]
+    },
+    {
+      "id": 50623682445,
+      "sha": "a6f5187",
+      "evento": "push",
+      "conclusion": "failure",
+      "creada": "2026-12-20T12:14:13Z",
+      "minutos_pared": 14.82,
+      "minutos_hasta_fin_rust": 9.93,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "rust",
+          "paso": "pruebaronda"
+        },
+        {
+          "trabajo": "migracion",
+          "paso": "pruebaronda con el binario release"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 9.9
+        },
+        {
+          "nombre": "migracion",
+          "conclusion": "failure",
+          "minutos": 14.77
+        }
+      ]
+    },
+    {
+      "id": 50616832053,
+      "sha": "6a16e0f",
+      "evento": "push",
+      "conclusion": "failure",
+      "creada": "2026-12-20T11:03:49Z",
+      "minutos_pared": 21.42,
+      "minutos_hasta_fin_rust": 14.5,
+      "primer_paso_fallido": [
+        {
+          "trabajo": "migracion",
+          "paso": "pruebaronda con el binario release"
+        },
+        {
+          "trabajo": "rust",
+          "paso": "pruebaronda"
+        }
+      ],
+      "trabajos": [
+        {
+          "nombre": "migracion",
+          "conclusion": "failure",
+          "minutos": 21.38
+        },
+        {
+          "nombre": "rust",
+          "conclusion": "failure",
+          "minutos": 14.45
+        }
+      ]
+    }
+  ],
+  "despues": null
+}

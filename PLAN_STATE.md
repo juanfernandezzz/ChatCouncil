@@ -304,6 +304,11 @@ Next: plans/PART58_PLAN.ai.md
   - Outcome: Los archivos del redactor se capturan y van con el informe; el pegado dice en qué se va su tiempo; vivo; 0.2.53 publicada e instalada tras «actualiza».
   - Evidence: pending
 
+- [ ] Part 61: plans/PART61_PLAN.ai.md
+  - Scenario: SCN-061
+  - Outcome: Los mismos gates corren en local y en el CI con scripts/gates.ps1; una corrida por push, con «rapido» e «interfaz» en paralelo y sus salidas guardadas; la migración corre cuando cambia el instalador; pruebaronda no hace clics fuera de la ventana y una pérdida del frente no encadena fallas; part-058 en verde.
+  - Evidence: pending
+
 ## Notes
 
 - This file is generated from MASTER_PLAN.md and PLAN_EVIDENCE.md.

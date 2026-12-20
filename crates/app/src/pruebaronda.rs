@@ -5,6 +5,7 @@
 //! envía. Llega hasta «fin de la investigación» y sigue con el diálogo cancelado, abandonar la ronda,
 //! capturar sin pegar y declarar la pregunta. PART-016 agrega la revisión de pares, los roles y el informe.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
@@ -774,6 +775,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     // ESC-015 y accesibilidad: el lector lee título, cuerpo y botones; el foco empieza en «No, todavía no»; Esc es
     // «No» y el foco vuelve a «Enviar a todos».
     let w = lector::hwnd_de(ui.window()).ok_or("sin el HWND de la ventana")?;
+    velo_sobre_la_pagina(a, i, w).await;
     ui.invoke_enviar_a_todos();
     hasta(10, || ui.get_capa_abierta()).await;
     let t_capa = Instant::now();
@@ -3688,6 +3690,131 @@ async fn la_cuenta_abierta_recibe_el_teclado(a: &mut Anotador, i: &Interfaz) -> 
         ),
     );
     Ok(())
+}
+
+/// Un punto del área de la ventana, en la pantalla (para lector::clic).
+fn en_pantalla(w: isize, x: i32, y: i32) -> (i32, i32) {
+    use windows::Win32::Foundation::{HWND, POINT};
+    use windows::Win32::Graphics::Gdi::ClientToScreen;
+    let mut p = POINT { x, y };
+    // SAFETY: el HWND es el de nuestra ventana y p es local.
+    let _ = unsafe { ClientToScreen(HWND(w as *mut _), &mut p) };
+    (p.x, p.y)
+}
+
+/// PART-059 (AC4): con un panel a la vista, cada menú, cada diálogo (también el de «Enviar a todos») y el cajón
+/// quedan sobre el velo con la captura de la página, ningún panel está al frente y un clic de verdad en el velo
+/// cierra la capa; al cerrar, la página vuelve y la captura se suelta. Mide del pedido al primer cuadro dibujado
+/// con la capa (velo-59.json) y lo que ocupa la captura.
+async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
+    let ui = &i.ui;
+    let cuadros: Rc<RefCell<Vec<Instant>>> = Rc::default();
+    let c = cuadros.clone();
+    let con_cuadros = ui
+        .window()
+        .set_rendering_notifier(move |estado, _| {
+            if matches!(estado, slint::RenderingState::AfterRendering) {
+                c.borrow_mut().push(Instant::now());
+            }
+        })
+        .is_ok();
+    let abierta = || ui.get_menu_abierto() || ui.get_capa_abierta() || ui.get_cajon_abierto();
+    let a_la_vista = || {
+        i.panel_visible()
+            .is_some_and(|p| p.es_frente() && p.rect_real().0 >= 0)
+    };
+    let ninguno_al_frente = || {
+        POOL.iter()
+            .all(|id| i.nativo_de(id).is_none_or(|(f, _)| !f))
+    };
+    let capas: [(&str, Box<dyn Fn()>); 5] = [
+        ("«Más…»", Box::new(|| i.abrir_menu("panel"))),
+        ("«Ronda…»", Box::new(|| i.abrir_menu("ronda"))),
+        (
+            "el diálogo «Abandonar la ronda»",
+            Box::new(|| i.dialogo_abandonar()),
+        ),
+        (
+            "el diálogo de «Enviar a todos»",
+            Box::new(|| ui.invoke_enviar_a_todos()),
+        ),
+        ("el cajón", Box::new(|| ui.set_cajon_abierto(true))),
+    ];
+    let (mut a_la_capa, mut a_la_captura, mut memoria) = (Vec::new(), Vec::new(), (0, 0, 0, 0));
+    for (nombre, abrir) in &capas {
+        let mut fallas = Vec::new();
+        for _ in 0..4 {
+            hasta(10, a_la_vista).await;
+            let Some((x, y, ancho, alto)) = i.panel_visible().map(|p| p.rect_real()) else {
+                fallas.push("sin panel a la vista".to_string());
+                break;
+            };
+            let (cx, cy) = en_pantalla(w, x + ancho - 24, y + alto - 24);
+            let antes = cuadros.borrow().len();
+            let t0 = Instant::now();
+            abrir();
+            hasta(10, || {
+                abierta() && (!con_cuadros || cuadros.borrow().len() > antes)
+            })
+            .await;
+            let dibujada = cuadros.borrow().get(antes).copied();
+            if let Some(t) = dibujada.filter(|_| con_cuadros) {
+                a_la_capa.push(t.duration_since(t0).as_secs_f64() * 1000.0);
+            }
+            let llego = hasta(20, || i.velo_captura.borrow().is_some()).await;
+            if let Some((t, png, reducida)) = *i.velo_captura.borrow() {
+                a_la_captura.push(t.duration_since(t0).as_secs_f64() * 1000.0);
+                let s = ui.get_velo_imagen().size();
+                memoria = (s.width, s.height, reducida, png);
+            }
+            let tamano = ui.get_velo_imagen().size();
+            let (velo, frente) = (ui.get_velo_visible(), ninguno_al_frente());
+            let clic = lector::al_frente(w) && lector::clic(w, cx, cy);
+            let cerro = hasta(10, || !abierta()).await;
+            let vuelve = hasta(10, || a_la_vista() && !ui.get_velo_visible()).await;
+            let suelta = ui.get_velo_imagen().size().width == 0;
+            if !(llego && velo && tamano.width > 0 && frente && clic && cerro && vuelve && suelta) {
+                fallas.push(format!(
+                    "captura {llego} ({}×{}); velo {velo}; ninguno al frente {frente}; clic {clic}; cerró {cerro}; la página vuelve {vuelve}; captura suelta {suelta}",
+                    tamano.width, tamano.height
+                ));
+            }
+            // Por si el clic no la cerró: que no quede abierta para la siguiente.
+            ui.set_menu_abierto(false);
+            ui.set_cajon_abierto(false);
+            if ui.get_capa_abierta() {
+                ui.invoke_dialogo_cancelar();
+            }
+            esperar(200).await;
+        }
+        a.anotar(
+            fallas.is_empty(),
+            &format!("con un panel a la vista, {nombre} va sobre el velo con la captura y un clic en el velo lo cierra"),
+            &if fallas.is_empty() { "4 de 4".to_string() } else { fallas.join(" | ") },
+        );
+    }
+    let ms = |v: &mut Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        let p95 = v.len().saturating_mul(95).div_ceil(100).saturating_sub(1);
+        (v.get(v.len() / 2).copied(), v.get(p95).copied())
+    };
+    let (mediana, p95) = ms(&mut a_la_capa);
+    let (mediana_cap, p95_cap) = ms(&mut a_la_captura);
+    // El umbral es del binario que se entrega (release); en debug se anota la medida.
+    a.anotar(
+        con_cuadros && mediana.is_some_and(|m| cfg!(debug_assertions) || m < 100.0),
+        "MEDICIÓN velo: del pedido al primer cuadro con la capa, mediana bajo 100 ms",
+        &format!(
+            "capa n={} mediana {mediana:?} ms p95 {p95:?} ms; captura n={} mediana {mediana_cap:?} ms p95 {p95_cap:?} ms; captura reducida {}×{} = {} bytes (PNG {} bytes); cuadros medidos {con_cuadros}; debug {}",
+            a_la_capa.len(),
+            a_la_captura.len(),
+            memoria.0,
+            memoria.1,
+            memoria.2,
+            memoria.3,
+            cfg!(debug_assertions)
+        ),
+    );
 }
 
 /// Teclas de verdad con la ventana al frente; da tiempo a que la interfaz las procese.

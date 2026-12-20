@@ -16,7 +16,9 @@ use nucleo::puerta::{self, Lectura, Paso, RevisionPares, Situacion};
 use nucleo::ronda::{self, RolesElegidos};
 use nucleo::texto::Texto;
 use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{
+    ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
+};
 
 use crate::actualizador;
 use crate::diagnostico::J;
@@ -304,6 +306,10 @@ pub struct Interfaz {
     apariencia: Cell<Apariencia>,
     /// PART-059 (AC5): el orden de la lista de paneles, de apariencia.json.
     orden: RefCell<Vec<String>>,
+    /// PART-059 (AC4): cada velo tiene su número; una captura que llega tarde a un velo ya cerrado no entra.
+    velo: Cell<u64>,
+    /// PART-059 (AC4): cuándo entró la captura del velo, lo que pesó el PNG y lo que ocupa la captura reducida.
+    pub velo_captura: RefCell<Option<(Instant, usize, usize)>>,
     pub ronda: RefCell<Option<Rc<Ronda>>>,
     pub(crate) region: Cell<Option<&'static str>>,
     tamano: Cell<(f64, f64)>,
@@ -683,6 +689,8 @@ impl Interfaz {
             origen: Cell::new("otro"),
             apariencia: Cell::new(apariencia),
             orden: RefCell::new(ajustes::leer_orden(archivo_apariencia.as_deref())),
+            velo: Cell::new(0),
+            velo_captura: RefCell::default(),
             ronda: RefCell::default(),
             region: Cell::new(None),
             tamano: Cell::new((1000.0, 700.0)),
@@ -1172,9 +1180,12 @@ impl Interfaz {
     fn ubicar_cuenta(&self) {
         let visible = self.cuenta_visible.borrow().clone();
         let (x, y, w, h) = self.area_cuenta();
+        // PART-059 (AC4): con un menú, un diálogo o el cajón abiertos, ninguna página va al frente.
         let mostrar = self.ui.get_seccion() == "ajustes"
             && self.ui.get_vista_cuenta()
             && !self.ui.get_cajon_abierto()
+            && !self.ui.get_capa_abierta()
+            && !self.ui.get_menu_abierto()
             && w > 0.0;
         for (id, p) in self.paginas_cuenta.borrow().iter() {
             let r = if mostrar && visible.as_deref() == Some(id) {
@@ -1456,6 +1467,43 @@ impl Interfaz {
         r.paneles.borrow().get(&id).cloned()
     }
 
+    /// PART-059 (AC4): pide la captura de la página mientras sigue a la vista; el velo sale ya y la captura entra
+    /// cuando llega, si ese velo sigue abierto. Sin captura queda el velo solo.
+    fn tomar_velo(&self, p: &Panel) {
+        let n = self.velo.get() + 1;
+        self.velo.set(n);
+        *self.velo_captura.borrow_mut() = None;
+        self.ui.set_velo_visible(true);
+        let captura = p.capturar_vista();
+        let w = self.yo();
+        let _ = slint::spawn_local(async move {
+            let png = captura.await;
+            let Some(x) = w.upgrade() else { return };
+            if x.velo.get() != n || !x.ui.get_velo_visible() {
+                return;
+            }
+            match png.map(|b| (b.len(), reducir_captura(&b))) {
+                Ok((largo, Some(reducida))) => {
+                    let bytes = reducida.as_bytes().len();
+                    x.ui.set_velo_imagen(slint::Image::from_rgba8(reducida));
+                    *x.velo_captura.borrow_mut() = Some((Instant::now(), largo, bytes));
+                }
+                Ok((largo, None)) => {
+                    eprintln!(
+                        "La captura de la página para el velo no se pudo leer ({largo} bytes)."
+                    );
+                }
+                Err(e) => eprintln!("{e}"),
+            }
+        });
+    }
+
+    fn soltar_velo(&self) {
+        self.velo.set(self.velo.get() + 1);
+        self.ui.set_velo_visible(false);
+        self.ui.set_velo_imagen(slint::Image::default());
+    }
+
     /// Las páginas van apiladas sobre el área; la del panel visible, al frente. Fuera de la Ronda o con
     /// el cajón abierto se apartan: van encima de todo lo que dibuja Slint.
     pub fn ubicar_ronda(&self) {
@@ -1472,6 +1520,25 @@ impl Interfaz {
             && !self.ui.get_menu_abierto()
             && w > 0.0;
         let visible = r.visible.borrow().clone();
+        // PART-059 (AC4): con un menú, un diálogo o el cajón sobre la Ronda, la página a la vista se captura antes
+        // de apartarla y la captura queda bajo el velo; al cerrar, la página vuelve y la captura se suelta.
+        let capa = self.ui.get_seccion() == "ronda"
+            && w > 0.0
+            && (self.ui.get_cajon_abierto()
+                || self.ui.get_capa_abierta()
+                || self.ui.get_menu_abierto());
+        if !capa && self.ui.get_velo_visible() {
+            self.soltar_velo();
+        }
+        if capa && !self.ui.get_velo_visible() {
+            let a_la_vista = visible
+                .as_ref()
+                .and_then(|v| r.paneles.borrow().get(v).cloned())
+                .filter(|p| p.a_la_vista());
+            if let Some(p) = a_la_vista {
+                self.tomar_velo(&p);
+            }
+        }
         let (ancho, alto) = self.tamano.get();
         for (id, p) in r.paneles.borrow().iter() {
             let res = if mostrar && visible.as_deref() == Some(id) {
@@ -4697,6 +4764,37 @@ fn texto_de_captura(filas: &[(String, usize, bool)], aviso: &str) -> (String, bo
     (t, !fallidas.is_empty() || aviso.starts_with('\u{26A0}'))
 }
 
+/// PART-059 (AC4): la captura de la página a 1/6 de su ancho y de su alto; None si el PNG no se puede leer.
+fn reducir_captura(png: &[u8]) -> Option<SharedPixelBuffer<Rgba8Pixel>> {
+    let completa = slint::Image::load_from_data(png, Some("png"))
+        .ok()?
+        .to_rgba8()?;
+    let (ancho, alto) = (completa.width() as usize, completa.height() as usize);
+    Some(un_sexto(completa.as_slice(), ancho, alto))
+}
+
+/// Cada punto es el promedio de su bloque de 6×6 (el último bloque, si sobra, con lo que haya).
+fn un_sexto(px: &[Rgba8Pixel], ancho: usize, alto: usize) -> SharedPixelBuffer<Rgba8Pixel> {
+    const F: usize = 6;
+    let (w, h) = ((ancho / F).max(1), (alto / F).max(1));
+    let mut out = SharedPixelBuffer::<Rgba8Pixel>::new(w as u32, h as u32);
+    for (i, d) in out.make_mut_slice().iter_mut().enumerate() {
+        let (x0, y0) = ((i % w) * F, (i / w) * F);
+        let (mut s, mut n) = ([0u32; 3], 0u32);
+        for y in y0..(y0 + F).min(alto) {
+            for p in &px[y * ancho + x0.min(ancho)..y * ancho + (x0 + F).min(ancho)] {
+                s[0] += u32::from(p.r);
+                s[1] += u32::from(p.g);
+                s[2] += u32::from(p.b);
+                n += 1;
+            }
+        }
+        let m = |c: u32| (c / n.max(1)) as u8;
+        *d = Rgba8Pixel::new(m(s[0]), m(s[1]), m(s[2]), 255);
+    }
+    out
+}
+
 /// Aparta una página fuera de la ventana con su tamaño (Configuracion.Ocultar).
 fn apartar(p: &Panel) -> Result<(), String> {
     let (x, _, ancho, alto) = p.rect_real();
@@ -4920,6 +5018,28 @@ fn enumerar(nombres: &[String]) -> String {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn la_captura_del_velo_queda_a_un_sexto_con_el_promedio_de_cada_bloque() {
+        // PART-059 (AC4): 13×7 da 2×1; la columna y la fila que no llenan un bloque quedan fuera.
+        let blanco = Rgba8Pixel::new(255, 255, 255, 255);
+        let negro = Rgba8Pixel::new(0, 0, 0, 255);
+        let px: Vec<_> = (0..7)
+            .flat_map(|_| (0..13).map(|x| if x < 6 { blanco } else { negro }))
+            .collect();
+        let r = un_sexto(&px, 13, 7);
+        assert_eq!((r.width(), r.height()), (2, 1));
+        assert_eq!(r.as_slice(), [blanco, negro]);
+        // Más chica que un bloque: un punto, opaco, con el promedio de lo que hay.
+        let poco = [
+            Rgba8Pixel::new(10, 20, 30, 0),
+            Rgba8Pixel::new(30, 40, 50, 0),
+        ];
+        assert_eq!(
+            un_sexto(&poco, 2, 1).as_slice(),
+            [Rgba8Pixel::new(20, 30, 40, 255)]
+        );
+    }
 
     #[test]
     fn con_el_campo_vacio_y_algo_copiado_solo_pegar_aplica() {

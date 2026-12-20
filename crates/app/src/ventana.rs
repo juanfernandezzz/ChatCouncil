@@ -382,8 +382,6 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
             }
         }
         HorizontalLayout {
-            // La fila sigue al puntero mientras se arrastra.
-            y: root.arrastrando ? ta.mouse-y - ta.pressed-y : 0px;
             padding-left: 12px;
             padding-right: 12px;
             spacing: 8px;
@@ -471,8 +469,12 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         callback accion-panel();
         callback mover(int);
         // IFZ-024: el diálogo propio, con la página apartada mientras está abierto.
+        // PART-059 (AC4): con un menú, un diálogo o el cajón abiertos, la página se esconde y en su área va su captura
+        // reducida, estirada con filtro suave, bajo un velo negro de 0,55, sin animación.
+        in property <bool> velo-visible;
+        in property <image> velo-imagen;
         in-out property <bool> capa-abierta;
-        changed capa-abierta => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-de-la-capa(); } }
+        changed capa-abierta => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); root.cuenta-area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-de-la-capa(); } }
         // ESC-015: la ventana de «Enviar a todos» devuelve el foco a su botón, si sigue a la vista.
         in property <string> capa-cual;
         function devolver-foco-de-la-capa() {
@@ -506,7 +508,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         // D6, D7: los menús. El origen es el botón que lo abrió, en coordenadas de la ventana.
         in property <[Renglon]> menu-items;
         in-out property <bool> menu-abierto;
-        changed menu-abierto => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-del-menu(); } }
+        changed menu-abierto => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); root.cuenta-area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-del-menu(); } }
         // A3 (D28): qué botón abrió el menú; al cerrarse, el foco vuelve a él si sigue a la vista.
         property <string> menu-cual;
         function devolver-foco-del-menu() {
@@ -811,6 +813,18 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                     changed height => { root.area-cambio(); }
                                     changed x => { root.area-cambio(); }
                                     changed y => { root.area-cambio(); }
+                                    if root.velo-visible : Rectangle {
+                                        clip: true;
+                                        Image {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            source: root.velo-imagen;
+                                            image-fit: fill;
+                                            image-rendering: smooth;
+                                            accessible-role: none;
+                                        }
+                                        Rectangle { background: #000000; opacity: 0.55; }
+                                    }
                                 }
                             }
                         }

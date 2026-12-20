@@ -181,6 +181,13 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Prueba: vector — crates/nucleo/src/ajustes.rs («el_orden_de_la_lista_se_agrega_a_la_apariencia_sin_tocar_lo_demas», «el_orden_nuevo_conserva_el_lugar_de_los_que_no_estan_en_la_ronda») ; crates/app/src/pruebainterfaz.rs («arrastrar una fila la mueve y guarda el orden», «un clic corto en una fila la selecciona», «el orden arrastrado vale al reabrir»)
 - Plataforma: ambas
 
+### IFZ-026 · Sobre la página, el velo con su captura
+- Qué hace: al abrir «Más…», «Ronda…», un diálogo o el cajón con una página a la vista, la app pide la captura de esa página (CapturePreview de WebView2) mientras sigue a la vista, la esconde y en su área muestra la captura reducida a 1/6 de su ancho, estirada con filtro suave, bajo un velo negro de opacidad 0,55, sin animación. El velo sale enseguida; si la captura tarda, entra cuando llega. Al cerrar, la página vuelve y la captura se suelta. Mientras hay un menú, un diálogo o el cajón abierto, ninguna página va al frente (tampoco la de la cuenta en Ajustes); un clic en la lista o en el velo cierra la capa primero.
+- Condición y resultado observable: con un panel a la vista, cada menú, cada diálogo (también el de «Enviar a todos») y el cajón se ven sobre el velo con la captura; ningún panel está al frente; un clic en el velo cierra la capa y la página vuelve.
+- Fuente: PART-059 (AC4)
+- Prueba: vector — crates/app/src/interfaz.rs («la_captura_del_velo_queda_a_un_sexto_con_el_promedio_de_cada_bloque») ; crates/app/src/pruebaronda.rs («con un panel a la vista, … va sobre el velo con la captura y un clic en el velo lo cierra», «MEDICIÓN velo») ; medición: bench/resultados/velo-59.json
+- Plataforma: ambas
+
 ## Invariantes
 
 ### INV-IFZ-001 · Una acción deshabilitada nunca queda sin motivo visible

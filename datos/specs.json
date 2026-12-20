@@ -111,6 +111,16 @@
       "modelLabel": {
         "selector": "button.modelSelectorButton, button[aria-label=\"Select a model\"]"
       },
+      "binarios": {
+        "turno": ".chat-assistant",
+        "descargas": [
+          {
+            "abrirAntes": "ul.not-prose > li button[aria-haspopup=\"menu\"]",
+            "boton": "[role=\"menu\"] [role=\"menuitem\"]:has(svg[data-icon=\"download-16\"])"
+          }
+        ]
+      },
+      "_notaBinarios2026-12-20": "Medido el 2026-12-20 en el perfil de prueba (PART-060 J1, bench/resultados/glm-60.json): la respuesta a T12 trae una tarjeta por archivo (png, md y zip) y ninguna imagen en linea; el boton de cada tarjeta que abre su menu lleva aria-haspopup y el item de descarga lleva svg[data-icon=download-16]. Ningun selector depende del idioma: aria-label «More …» y el texto «Download» quedan fuera.",
       "_notaIdioma2026-12-02": "glm: modelLabel ahora lleva button.modelSelectorButton, sin idioma (medido en el perfil de prueba y en el diagnostico de Juan: 1 coincidencia). completion sigue en [aria-label=\"Stop\"]: no hay alternativa medida sin idioma, queda la variante en ingles.",
       "_notaIdioma": "derivado con la cuenta de Juan en INGLES: completion usa [aria-label=\"Stop\"] y modelLabel usa button[aria-label=\"Select a model\"]. Ambos son localizados. Si esa cuenta pasa a espanol, los dos dejan de matchear: el sintoma seria 'generating' siempre falso y el gate de modelo abortando por etiqueta ilegible, ninguno de los dos parecido a la causa. Latente desde la Fase 0; lo detecto guard:specs en su primera corrida."
     },

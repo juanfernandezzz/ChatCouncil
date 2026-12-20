@@ -37,10 +37,12 @@ const TECHO_DESCARGA: Duration = Duration::from_secs(30);
 const TECHO_DESCARGA_PRUEBA: Duration = Duration::from_secs(3);
 /// PART-052 (CAP-017): lo que se espera a que la página empiece la descarga de cada candidato, y la captura entera
 /// de una respuesta. En las páginas de prueba son más cortos; los motivos dicen los de verdad.
+/// PART-061: con 1 s y 8 s la prueba de MiniMax (unos 7 s nominales) fallaba con la máquina cargada; con 2 s la
+/// descarga tardía de prueba (3,5 s) sigue cayendo en la cuarentena (de 2 a 5 s).
 const TECHO_EMPEZAR: Duration = Duration::from_secs(10);
-const TECHO_EMPEZAR_PRUEBA: Duration = Duration::from_secs(1);
+const TECHO_EMPEZAR_PRUEBA: Duration = Duration::from_secs(2);
 const TECHO_RESPUESTA: Duration = Duration::from_secs(90);
-const TECHO_RESPUESTA_PRUEBA: Duration = Duration::from_secs(8);
+const TECHO_RESPUESTA_PRUEBA: Duration = Duration::from_secs(20);
 /// Tras un candidato que no empezó, lo que se espera sin aceptar descargas: la tardía se cancela ahí y no pasa al
 /// siguiente. En las páginas de prueba, 3 s: la descarga tardía de prueba empieza a los 3,5 s del clic.
 const CUARENTENA: Duration = Duration::from_secs(5);

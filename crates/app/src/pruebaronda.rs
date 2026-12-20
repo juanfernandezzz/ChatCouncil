@@ -3727,21 +3727,15 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
         POOL.iter()
             .all(|id| i.nativo_de(id).is_none_or(|(f, _)| !f))
     };
-    let capas: [(&str, Box<dyn Fn()>); 5] = [
-        ("«Más…»", Box::new(|| i.abrir_menu("panel"))),
-        ("«Ronda…»", Box::new(|| i.abrir_menu("ronda"))),
-        (
-            "el diálogo «Abandonar la ronda»",
-            Box::new(|| i.dialogo_abandonar()),
-        ),
-        (
-            "el diálogo de «Enviar a todos»",
-            Box::new(|| ui.invoke_enviar_a_todos()),
-        ),
-        ("el cajón", Box::new(|| ui.set_cajon_abierto(true))),
+    let capas = [
+        "«Más…»",
+        "«Ronda…»",
+        "el diálogo «Abandonar la ronda»",
+        "el diálogo de «Enviar a todos»",
+        "el cajón",
     ];
     let (mut a_la_capa, mut a_la_captura, mut memoria) = (Vec::new(), Vec::new(), (0, 0, 0, 0));
-    for (nombre, abrir) in &capas {
+    for nombre in capas {
         let mut fallas = Vec::new();
         for _ in 0..4 {
             hasta(10, a_la_vista).await;
@@ -3752,7 +3746,13 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
             let (cx, cy) = en_pantalla(w, x + ancho - 24, y + alto - 24);
             let antes = cuadros.borrow().len();
             let t0 = Instant::now();
-            abrir();
+            match nombre {
+                "«Más…»" => i.abrir_menu("panel"),
+                "«Ronda…»" => i.abrir_menu("ronda"),
+                "el diálogo «Abandonar la ronda»" => i.dialogo_abandonar(),
+                "el diálogo de «Enviar a todos»" => ui.invoke_enviar_a_todos(),
+                _ => ui.set_cajon_abierto(true),
+            }
             hasta(10, || {
                 abierta() && (!con_cuadros || cuadros.borrow().len() > antes)
             })

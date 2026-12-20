@@ -626,6 +626,11 @@
         "kind": "click",
         "selector": "button[data-pel-click=chat_send_message]"
       },
+      "antesDeEnviar": {
+        "selector": "[data-hatch-avatar-interaction]",
+        "esperaMs": 3000
+      },
+      "_notaAntesDeEnviar2026-12-19": "PART-059 (AC6), bench/resultados/muse-59.json, perfil de prueba, sin enviar: Juan observó que sin el clic en el avatar Muse no envía (D94.3a). El clic, también con element.click(), abre el panel del agente; en frío dice «Preparándose» a los 2,5 s y luego «Conectada»: la espera cubre eso. El aria-label del avatar cambia con el idioma y el estado, por eso el selector va por data-hatch-avatar-interaction. El botón de enviar se habilita al pegar, con o sin el clic: su estado no avisa.",
       "responseRoot": {
         "selector": "[data-hatch-vt-pane=chat-feed]"
       },

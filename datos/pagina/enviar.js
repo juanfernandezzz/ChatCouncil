@@ -29,6 +29,17 @@
             return { estado: "compositor-distinto" };
         if (!chatVacio(spec))
             return { estado: "ya-enviado" };
+        // PART-059 (AC6): la página que pide un clic antes de enviar (Muse despierta así al agente, D94.3a): se pulsa
+        // una vez, se espera lo que dice la spec, con techo de 5 s (la app espera 40 s), y se compara otra vez el texto.
+        const previo = spec.antesDeEnviar;
+        const despertar = previo?.selector ? buscar(previo.selector) : null;
+        if (despertar) {
+            despertar.click();
+            await dormir(Math.min(previo.esperaMs ?? 0, 5000));
+            const tras = leerCompositor(spec) ?? "";
+            if (normal(tras) !== normal(texto) && normal(sinSkill(tras)) !== normal(texto))
+                return { estado: "compositor-distinto" };
+        }
         const enviados = () => buscarTodos(spec.userMessage?.selector).length;
         const antes = enviados();
         if (spec.submit.kind === "key") {

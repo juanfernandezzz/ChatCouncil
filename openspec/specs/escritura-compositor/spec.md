@@ -122,11 +122,11 @@ Propósito: pegar pregunta, revisión de pares y prompts de rol en el compositor
 - Fuente: PART-029 (lote CC-2); el diagnóstico del registro real mostró un caso con «/» al comienzo (Claude) y ninguno con el nombre sin signo, por eso no hay lista de skills conocidas.
 - Prueba: nucleo (puerta::pruebas::la_invocacion_de_una_skill_al_comienzo_no_cuenta_como_texto_distinto) y pruebaronda (ChatGPT con la invocación delante).
 
-### ESC-020 · Un clic antes de enviar, si la spec lo pide
-- Qué hace: si la spec del proveedor trae «antesDeEnviar» (un selector y una espera), enviar.js pulsa ese elemento una vez después de las comprobaciones de ESC-016 y antes de pulsar enviar, espera lo que dice la spec (como mucho 5 s) y compara otra vez el compositor con lo pegado. Sin el elemento en la página, envía como siempre. Hoy solo Muse lo trae: su avatar, porque Juan observó que sin ese clic no envía (D94.3a).
-- Condición y resultado observable: en «Enviar a todos», la página de prueba de Muse recibe el clic en su avatar antes del Enter; las demás no reciben ningún clic de más.
-- Fuente: PART-059 (AC6) ; datos/pagina/enviar.js ; bench/resultados/muse-59.json
-- Prueba: pruebaronda («enviar a todos: «Sí», un clic por panel elegible y Muse con Enter tras su avatar»)
+### ESC-020 · Un clic antes de enviar, si la página lo pide (PART-059)
+- Qué hace: si la spec de un proveedor trae «antesDeEnviar», la app hace ese clic en la página antes de pulsar enviar. Muse lo trae: su página se despierta con un clic en su avatar.
+- Condición y resultado observable: con la pregunta pegada en Muse, «Enviar a todos» la envía sin que la persona toque la página.
+- Fuente: observación de Juan del 2026-12-19 (D94.3a).
+- Prueba: manual — bench/resultados/envio-59.json (J2).
 - Plataforma: ambas
 
 ## Invariantes

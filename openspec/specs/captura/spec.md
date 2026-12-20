@@ -24,7 +24,7 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Qué hace: lee los paneles pedidos a la vez (techo 60 s cada uno), los registra según la etapa y resume.
 - Condición y resultado observable: mensaje «Capturados {x} de {n} ({Proveedor caracteres · …} caracteres).» más « Con problema: {nombres}.» y el aviso de prompts si lo hay.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:768-791
-- Prueba: manual — 1. Con un perfil de prueba, enviar y esperar «Parece terminado» en dos paneles. 2. Tocar «Capturar los que terminaron». 3. Comprobar el mensaje con los largos.
+- Prueba: manual — 1. Con un perfil de prueba, enviar en dos paneles y esperar a que respondan. 2. Tocar «Capturar todos». 3. Comprobar el mensaje con los largos.
 - Plataforma: ambas
 
 ### CAP-004 · Umbral mínimo de lectura
@@ -97,15 +97,15 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:630 (ElAvisoDePromptsEsElMismoQueEnTypeScript) ; motor/Tests/Referencias.g.cs:605 (AvisosPrompts)
 - Plataforma: ambas
 
-### CAP-014 · Estado de generación sin inventar
-- Qué hace: cada 1,5 s la app pide `estado` a cada página: generando, largo, quietud, fin «observado» (el control de detener desapareció con texto) o «deducido» (texto quieto la ventana de la spec) y zoom; si la página no responde, se borra el dato en vez de inventarlo.
-- Condición y resultado observable: el panel pasa a «Parece terminado» solo con fin observado o deducido; la app avisa y la persona decide cuándo capturar.
-- Fuente: pagina/src/pagina.ts:415-446 ; unity/Assets/Interfaz/PantallaRonda.cs:27 ; unity/Assets/Interfaz/PantallaRonda.cs:279-302
-- Prueba: manual — 1. Enviar la pregunta en un panel de prueba. 2. Ver «Respondiendo» mientras escribe. 3. Ver «Parece terminado» al terminar.
+### CAP-014 · Sin estado de generación (PART-059)
+- Qué hace: la app no sigue si cada página está generando ni si terminó: no le pide `estado` a la página. Lo que muestra sale del registro y de lo que la app pegó: «Por pegar», «Pegado», «Capturado» o «Con problema».
+- Condición y resultado observable: después de enviar, el panel sigue diciendo «Pegado» hasta que la persona lo captura.
+- Fuente: pedido de Juan del 2026-12-19 (D94.3b); reemplaza el sondeo de pagina/src/pagina.ts:415-446 de la Unity.
+- Prueba: automática — pruebaronda: tras pegar y enviar en las páginas locales, la fila sigue en «Pegado»; tras capturar, «Capturado».
 - Plataforma: ambas
 
 ### CAP-015 · Estado de cada panel sale del registro
-- Qué hace: el estado es capturado, con problema, respondiendo, parece terminado (observado o deducido), pegado falta enviar o por pegar, calculado del registro y de lo pegado en la sesión; quien no es rol de la etapa figura capturado si dejó su hecho.
+- Qué hace: el estado es capturado, con problema, pegado o por pegar, calculado del registro y de lo pegado en la sesión; quien no es rol de la etapa figura capturado si dejó su hecho (PART-059).
 - Condición y resultado observable: tras capturar, el panel muestra «Capturado» aunque la página siga generando.
 - Fuente: motor/Runtime/Puerta.cs:1288-1338
 - Prueba: vector — motor/Tests/PuertaPruebas.cs:472 (ElEstadoDeCadaPanelSaleDelRegistro) ; motor/Tests/PuertaPruebas.cs:498 (ElEstadoDelPanelSigueAlPasoCuandoEmpiezaLaOperacion) ; motor/Tests/PuertaPruebas.cs:408 (EnLasEtapasDeLosRolesLoYaCapturadoSigueCapturado)
@@ -149,12 +149,12 @@ Propósito: leer de cada página la respuesta que la persona decidió capturar, 
 ### INV-CAP-002 · Capturar lo decide la persona
 - Qué nunca pasa: la app captura sola al detectar el fin; el estado solo avisa.
 - Fuente: pagina/src/pagina.ts:415-421 ; unity/Assets/Interfaz/PantallaRonda.cs:508-516
-- Prueba: manual — 1. Enviar la pregunta en un panel de prueba y esperar «Parece terminado». 2. Esperar 1 minuto sin tocar nada. 3. Comprobar que el registro no tiene la Respuesta.
+- Prueba: manual — 1. Enviar la pregunta en un panel de prueba y esperar a que responda. 2. Esperar 1 minuto sin tocar nada. 3. Comprobar que el registro no tiene la Respuesta.
 
-### INV-CAP-003 · Sin dato de la página no se inventa estado
-- Qué nunca pasa: el sondeo deja un estado viejo o supuesto cuando la página no respondió.
-- Fuente: unity/Assets/Interfaz/PantallaRonda.cs:294-297
-- Prueba: manual — 1. Recargar un panel durante el sondeo. 2. Comprobar que su estado vuelve a «Pegado, falta que envíes» o «Por pegar» y no queda «Respondiendo».
+### INV-CAP-003 · La app no muestra lo que no puede saber (PART-059)
+- Qué nunca pasa: una palabra de estado que dependa de lo que la página está haciendo, como «Respondiendo», «Parece terminado» o «Pegado, falta que envíes».
+- Fuente: pedido de Juan del 2026-12-19 (D94.3b).
+- Prueba: automática — ronda.rs: icono_y_palabra solo conoce por-pegar, pegado, capturado y con-problema.
 
 ### INV-CAP-004 · Un archivo se guarda una vez y por su contenido
 - Qué nunca pasa: un archivo de un investigador queda con un nombre que dio la página, se escribe dos veces o se sobrescribe; la misma imagen por fetch y por su botón de descarga cuenta dos veces. El nombre es su sha256 y el tipo sale de los bytes, no de la extensión.

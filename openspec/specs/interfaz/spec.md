@@ -14,10 +14,10 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Plataforma: ambas
 
 ### IFZ-002 · Palabra de estado de cada panel
-- Qué hace: cada fila de la lista, la cabecera y el selector muestran el estado del panel con su símbolo y una de estas palabras: «Por pegar», «Pegado, falta que envíes», «Respondiendo», «Parece terminado», «Capturado», «Con problema».
-- Condición y resultado observable: tras pegar sin enviar, la fila del panel dice «Pegado, falta que envíes».
+- Qué hace: cada fila de la lista, la cabecera y el selector muestran el estado del panel con su símbolo y una de estas palabras: «Por pegar», «Pegado», «Capturado», «Con problema» (PART-059).
+- Condición y resultado observable: tras pegar, la fila del panel dice «Pegado», también después de enviar.
 - Fuente: unity/Assets/Interfaz/PantallaRonda.cs:34-43 ; unity/Assets/Interfaz/PantallaRonda.cs:463-471
-- Prueba: manual — 1. Pegar la pregunta en un panel de prueba sin enviar. 2. Comprobar la palabra de la fila. 3. Enviar y comprobar «Respondiendo» y luego «Parece terminado».
+- Prueba: manual — 1. Pegar la pregunta en un panel de prueba. 2. Comprobar «Pegado» en la fila. 3. Enviar y comprobar que sigue «Pegado». 4. Capturar y comprobar «Capturado».
 - Plataforma: ambas
 
 ### IFZ-003 · Contadores de la investigación
@@ -161,10 +161,10 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Plataforma: ambas
 
 ### IFZ-023 · Símbolo dibujado de cada estado
-- Qué hace: el símbolo del estado de un panel se dibuja con una forma por estado: «por-pegar» círculo vacío; «falta-enviar» círculo con un punto; «respondiendo» círculo medio lleno; «terminado» círculo lleno; «capturado» círculo lleno con una marca; «problema» triángulo con un signo de exclamación. El color sale de los tokens `--icono-color` y `--icono-fondo`. Se usa en cada fila, en la cabecera y en el selector; «Parece terminado» observado y deducido comparten el círculo lleno.
+- Qué hace: el símbolo del estado de un panel se dibuja con una forma por estado: «por-pegar» círculo vacío; «pegado» círculo con un punto; «capturado» círculo lleno con una marca; «problema» triángulo con un signo de exclamación. El color sale de los tokens `--icono-color` y `--icono-fondo`. Se usa en cada fila, en la cabecera y en el selector (PART-059).
 - Condición y resultado observable: un panel «Con problema» muestra el triángulo con el signo y un panel «Capturado», el círculo lleno con la marca.
 - Fuente: unity/Assets/Interfaz/IconoEstado.cs:6-45 ; unity/Assets/Interfaz/IconoEstado.cs:47-102 ; unity/Assets/Interfaz/PantallaRonda.cs:33-43 ; unity/Assets/Interfaz/PantallaRonda.cs:463-489
-- Prueba: manual — 1. Abrir una ronda de prueba. 2. Pegar en un panel sin enviar y comprobar el círculo con punto junto a «Pegado, falta que envíes». 3. Enviar y comprobar el medio lleno, y al terminar el lleno. 4. Capturar y comprobar la marca.
+- Prueba: manual — 1. Abrir una ronda de prueba. 2. Pegar en un panel y comprobar el círculo con punto junto a «Pegado». 3. Capturar y comprobar la marca.
 - Plataforma: ambas
 
 ### IFZ-024 · Diálogo propio con Cancelar
@@ -174,18 +174,18 @@ Propósito: mostrar la ronda por etapas con el estado de cada panel, dar navegac
 - Prueba: vector — unity/Assets/Interfaz/PruebaRonda.cs:245-251 («diálogo cancelado»)
 - Plataforma: ambas
 
-### IFZ-025 · La lista de paneles se ordena arrastrando
-- Qué hace: mantener el clic izquierdo sobre una fila de la lista de paneles y moverla más de 6 px la arrastra; al soltarla queda en su nuevo lugar entre las filas de su grupo; un clic corto sigue seleccionando. El orden se guarda en apariencia.json (campo «orden», que solo se agrega; los demás campos no cambian) y vale para todas las rondas; un proveedor que no está en el orden va al final. No cambia el pool, la semilla ni los códigos.
-- Condición y resultado observable: arrastrar la primera fila de los investigadores una fila hacia abajo deja la segunda arriba; al reabrir la app, la lista sigue en ese orden.
-- Fuente: PART-059 (AC5)
-- Prueba: vector — crates/nucleo/src/ajustes.rs («el_orden_de_la_lista_se_agrega_a_la_apariencia_sin_tocar_lo_demas», «el_orden_nuevo_conserva_el_lugar_de_los_que_no_estan_en_la_ronda») ; crates/app/src/pruebainterfaz.rs («arrastrar una fila la mueve y guarda el orden», «un clic corto en una fila la selecciona», «el orden arrastrado vale al reabrir»)
-- Plataforma: ambas
+### IFZ-025 · La página se ve velada detrás de un menú o un diálogo (PART-059)
+- Qué hace: al abrir «Más…», «Ronda…», un diálogo o el cajón, la app toma una captura de la página visible, la esconde y muestra la captura reducida y estirada bajo un velo oscuro translúcido; al cerrar, la página vuelve y la captura se libera. Mientras hay un menú, un diálogo o el cajón abierto, ninguna página vuelve al frente, y un clic en la lista o en el velo cierra la capa primero.
+- Condición y resultado observable: con MiniMax a la vista, «Ronda…» abre su menú sobre MiniMax velado, y «Enviar a todos» muestra su ventana «Sí, enviar».
+- Fuente: pedido de Juan del 2026-12-18 (D92.7); incidentes de D92.2 y D92.3.
+- Prueba: automática — pruebaronda: con un panel a la vista, cada menú, cada diálogo y el cajón quedan visibles y reciben el clic, y ningún panel está al frente; medición en bench/resultados/velo-59.json.
+- Plataforma: Windows; las demás, en la segunda pasada.
 
-### IFZ-026 · Sobre la página, el velo con su captura
-- Qué hace: al abrir «Más…», «Ronda…», un diálogo o el cajón con una página a la vista, la app pide la captura de esa página (CapturePreview de WebView2) mientras sigue a la vista, la esconde y en su área muestra la captura reducida a 1/6 de su ancho, estirada con filtro suave, bajo un velo negro de opacidad 0,55, sin animación. El velo sale enseguida; si la captura tarda, entra cuando llega. Al cerrar, la página vuelve y la captura se suelta. Mientras hay un menú, un diálogo o el cajón abierto, ninguna página va al frente (tampoco la de la cuenta en Ajustes); un clic en la lista o en el velo cierra la capa primero.
-- Condición y resultado observable: con un panel a la vista, cada menú, cada diálogo (también el de «Enviar a todos») y el cajón se ven sobre el velo con la captura; ningún panel está al frente; un clic en el velo cierra la capa y la página vuelve.
-- Fuente: PART-059 (AC4)
-- Prueba: vector — crates/app/src/interfaz.rs («la_captura_del_velo_queda_a_un_sexto_con_el_promedio_de_cada_bloque») ; crates/app/src/pruebaronda.rs («con un panel a la vista, … va sobre el velo con la captura y un clic en el velo lo cierra», «MEDICIÓN velo») ; medición: bench/resultados/velo-59.json
+### IFZ-026 · Reordenar la lista arrastrando (PART-059)
+- Qué hace: mantener el clic izquierdo sobre una fila de la lista de paneles y arrastrarla la mueve a otro lugar; un clic corto sigue seleccionando la fila. El orden es solo de la vista: no cambia el pool, la semilla ni los códigos. Se guarda en apariencia.json y vale para todas las rondas; un proveedor que no está en el orden guardado va al final.
+- Condición y resultado observable: tras arrastrar Muse arriba de ChatGPT y reabrir la app, Muse sigue arriba.
+- Fuente: pedido de Juan del 2026-12-18 (D92.6).
+- Prueba: automática — pruebainterfaz: arrastrar una fila, reabrir y comprobar el orden.
 - Plataforma: ambas
 
 ## Invariantes

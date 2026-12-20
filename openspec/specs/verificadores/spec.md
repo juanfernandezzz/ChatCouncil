@@ -20,11 +20,11 @@ Propósito: que dos verificadores, por separado, busquen fuentes para lo que el 
 - Prueba: manual — 1. Con un perfil de prueba, llegar a verificación. 2. Tocar «Pegar el prompt aquí». 3. Comprobar que GLM y Qwen reciben el mismo texto y el mensaje con los dos nombres.
 - Plataforma: ambas
 
-### VER-003 · Los dos verificadores se capturan juntos
-- Qué hace: capturar un rol en su etapa captura a todos los de la etapa; en verificación, los dos verificadores.
-- Condición y resultado observable: «Capturar este panel» en un verificador registra la salida de ambos.
-- Fuente: unity/Assets/Interfaz/PantallaRonda.cs:98-103 ; motor/Runtime/Puerta.cs:387-389
-- Prueba: manual — 1. Enviar el prompt en los dos verificadores de prueba. 2. Capturar desde uno. 3. Comprobar dos hechos SalidaVerificador en el registro.
+### VER-003 · Cada verificador se captura solo (PART-059)
+- Qué hace: «Capturar este panel» en un verificador registra solo su salida; «Capturar todos» registra la de todos los verificadores pegados. La redacción espera a que estén capturados todos los verificadores de la ronda.
+- Condición y resultado observable: capturar desde Qwen deja un solo hecho SalidaVerificador, el de Qwen, y los demás siguen «Pegado».
+- Fuente: pedido de Juan del 2026-12-19 (D94.3e); reemplaza la captura conjunta de unity/Assets/Interfaz/PantallaRonda.cs:98-103.
+- Prueba: automática — pruebaronda: capturar un verificador deja un hecho y los demás siguen «Pegado».
 - Plataforma: ambas
 
 ### VER-004 · Sin líneas de verificación no es una verificación
@@ -79,8 +79,8 @@ Propósito: que dos verificadores, por separado, busquen fuentes para lo que el 
 ## Invariantes
 
 ### VER-011 · Dos o tres verificadores
-- Qué hace: el mismo prompt se pega en cada verificador de la ronda, dos o tres (RON-019); cada uno se captura solo y la redacción espera a que estén capturados todos (PART-059); la lista de nombres del mensaje va con comas y «y» («GLM, Qwen y Perplexity»). Cada verificación comprueba hasta 20 URLs: con tres, hasta 60 por ronda. Reemplaza en esto a VER-002 y VER-003 (PART-056).
-- Condición y resultado observable: «Enviado en los 3 paneles»; «Capturar este panel» en GLM registra solo su salida, Qwen y Perplexity siguen «Pegado» y «Capturar la verificación» sigue activo para ellos; con los tres capturados, «Redacción»; y el informe con una sección por verificador.
+- Qué hace: el mismo prompt se pega en cada verificador de la ronda, dos o tres (RON-019), y cada uno se captura por su cuenta (VER-003); la lista de nombres del mensaje va con comas y «y» («GLM, Qwen y Perplexity»). Cada verificación comprueba hasta 20 URLs: con tres, hasta 60 por ronda. Reemplaza en esto a VER-002 (PART-056).
+- Condición y resultado observable: «Enviado en los 3 paneles» y el informe con una sección por verificador.
 - Fuente: crates/nucleo/src/ronda.rs (de_la_etapa) ; crates/app/src/interfaz.rs (enumerar)
 - Prueba: nucleo (puerta::pruebas::cada_verificador_se_captura_solo_y_la_redaccion_espera_a_todos) ; pruebaronda «capturar un verificador registra solo el suyo», «capturar las tres verificaciones» y «las tres verificaciones en el informe, con su nombre» ; `enumerar` (crates/app)
 - Plataforma: ambas

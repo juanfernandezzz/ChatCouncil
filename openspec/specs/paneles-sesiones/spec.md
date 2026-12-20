@@ -10,7 +10,7 @@ Propósito: mostrar las páginas reales de cada proveedor en paneles nativos con
 - Qué hace: la app inicia un solo navegador con su carpeta en `<carpeta de datos>/navegador`, con los switches que mantienen activos los paneles ocultos (`--disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling`); el user agent no se toca.
 - Condición y resultado observable: tras abrir la app existe la carpeta `navegador` y un panel oculto sigue ejecutando sus temporizadores.
 - Fuente: unity/Assets/Interfaz/Aplicacion.cs:171-174 ; unity/Assets/Panel/Paneles.cs:21-35
-- Prueba: manual — 1. Abrir la app con un perfil de prueba. 2. Comprobar que existe `navegador` en la carpeta de datos. 3. Pegar la pregunta, ocultar un panel y comprobar que su estado sigue cambiando a «Respondiendo».
+- Prueba: manual — 1. Abrir la app con un perfil de prueba. 2. Comprobar que existe `navegador` en la carpeta de datos. 3. Enviar en un panel, ocultarlo mientras responde y comprobar al volver que la respuesta siguió llegando.
 - Plataforma: ambas
 
 ### PAN-002 · Un solo perfil para los proveedores
@@ -78,9 +78,9 @@ Propósito: mostrar las páginas reales de cada proveedor en paneles nativos con
 
 ### PAN-011 · Paneles ocultos fuera de la ventana, no a 0x0
 - Qué hace: al esconder un panel se mueve fuera de la ventana con su tamaño, para que la página siga montando.
-- Condición y resultado observable: al cambiar de sección, la página no se ve pero sigue respondiendo a `estado`.
+- Condición y resultado observable: al cambiar de sección, la página no se ve pero sigue ejecutándose: una respuesta en curso sigue llegando.
 - Fuente: unity/Assets/Interfaz/Configuracion.cs:303-313 ; unity/Assets/Interfaz/PantallaRonda.cs:566-582
-- Prueba: manual — 1. Pegar la pregunta. 2. Ir a Ajustes mientras un proveedor responde. 3. Volver a Ronda y comprobar que el estado avanzó.
+- Prueba: manual — 1. Enviar en un panel. 2. Ir a Ajustes mientras el proveedor responde. 3. Volver a Ronda y comprobar que la respuesta avanzó.
 - Plataforma: ambas
 
 ### PAN-012 · El teclado no queda atrapado en la página

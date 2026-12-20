@@ -161,6 +161,8 @@ struct Vista {
     sin_ronda: bool,
     sin_informe: bool,
     sin_verificacion: bool,
+    /// PART-059 (AC3): la fase en que se registra una captura.
+    fase: &'static str,
 }
 
 /// Integración en adelante: los roles en el recorrido y los investigadores cerrados.
@@ -191,16 +193,6 @@ impl Ronda {
             }
         }
         v
-    }
-
-    /// Capturar un rol de la etapa se lleva a todos los de la etapa (VER-003).
-    fn al_capturar(&self, id: &str) -> Vec<String> {
-        let de_la_etapa = self.roles.de_la_etapa(self.etapa.get());
-        if de_la_etapa.contains(&id) {
-            de_la_etapa.iter().map(|s| s.to_string()).collect()
-        } else {
-            vec![id.to_string()]
-        }
     }
 
     /// ESC-016: lo escrito en ese compositor; un pegado nuevo lo vuelve a habilitar para enviar.
@@ -1618,6 +1610,7 @@ impl Interfaz {
         let fallidos = r.con_falla();
         let respuesta = r.nucleo.pedir(move |p| {
             let paso = p.paso_siguiente()?;
+            let fase = p.fase_de_captura(paso.etapa)?;
             let estados = pedido
                 .iter()
                 .map(|id| {
@@ -1655,6 +1648,7 @@ impl Interfaz {
                 ronda_actual,
                 sin_informe,
                 sin_verificacion,
+                fase,
             ))
         });
         let w = self.ui.as_weak();
@@ -1663,7 +1657,15 @@ impl Interfaz {
         let _ = slint::spawn_local(async move {
             let Some(ui) = w.upgrade() else { return };
             match respuesta.await.and_then(|x| x.map_err(|e| e.to_string())) {
-                Ok((paso, estados, situacion, ronda_actual, sin_informe, sin_verificacion)) => {
+                Ok((
+                    paso,
+                    estados,
+                    situacion,
+                    ronda_actual,
+                    sin_informe,
+                    sin_verificacion,
+                    fase,
+                )) => {
                     let Some(x) = yo.upgrade() else { return };
                     if *r.ronda_vista.borrow() != ronda_actual {
                         *r.ronda_vista.borrow_mut() = ronda_actual.clone();
@@ -1675,6 +1677,11 @@ impl Interfaz {
                         r.falla_envio.borrow_mut().clear();
                         // En una ronda nueva los roles muestran la conversación de la anterior: salen hasta su etapa.
                         x.sacar_roles(&r);
+                    }
+                    // ESC-016 y ESC-017: por qué no se envió vale para el pegado de su etapa. PART-059 (AC1): sin leer la
+                    // página, el «Pegado» de la etapa siguiente mostraba la falla de envío de la anterior.
+                    if r.etapa.get() != paso.etapa {
+                        r.falla_envio.borrow_mut().clear();
                     }
                     r.etapa.set(paso.etapa);
                     if etapa_de_roles(paso.etapa) != r.investigadores_cerrados.get() {
@@ -1708,6 +1715,7 @@ impl Interfaz {
                         sin_ronda: ronda_actual.is_none(),
                         sin_informe,
                         sin_verificacion,
+                        fase,
                     };
                     mostrar_ronda(&ui, &filas, &r, &ids, &paso, &estados, &situacion)
                 }
@@ -1920,10 +1928,12 @@ impl Interfaz {
                         x.pegar_rol(&r, paso.etapa).await
                     }
                     "capturar" => {
+                        // PART-059 (AC2): los roles de la etapa pegados o con problema; un verificador ya capturado no.
                         let ids = r
                             .roles
                             .de_la_etapa(paso.etapa)
                             .into_iter()
+                            .filter(|id| r.rol_listo(id))
                             .map(String::from)
                             .collect();
                         x.capturar(ids).await;
@@ -1975,24 +1985,8 @@ impl Interfaz {
             if accion == puerta::PEGAR_AQUI {
                 x.pegar_en_este(id).await;
             } else if accion.starts_with(puerta::CAPTURAR_ESTE) {
-                // Los dos verificadores se registran juntos: capturar uno solo se llevaría al otro a medio responder.
-                let ids = r.al_capturar(&id);
-                let faltan: Vec<String> = ids
-                    .iter()
-                    .filter(|id| !r.rol_listo(id))
-                    .map(|id| nombre_proveedor(id))
-                    .collect();
-                if ids.len() > 1 && !faltan.is_empty() {
-                    x.resultado(
-                        &format!(
-                            "Falta que termine {}: las verificaciones se capturan juntas.",
-                            enumerar(&faltan)
-                        ),
-                        true,
-                    );
-                } else {
-                    x.capturar(ids).await;
-                }
+                // PART-059 (AC2): cada verificador se captura solo.
+                x.capturar(vec![id]).await;
             } else if accion == PEGAR_REVISION_PARES_AQUI {
                 x.clone()
                     .con_aviso_de_revision_pares(&r, vec![id], None)
@@ -3867,7 +3861,7 @@ impl Interfaz {
         format!(
             "{} ({})",
             puerta::CAPTURAR_ESTE,
-            ronda::nombre_de_etapa(r.etapa.get())
+            ronda::nombre_de_etapa(r.vista.borrow().fase)
         )
     }
 
@@ -3888,7 +3882,7 @@ impl Interfaz {
         let id = v.clone();
         let capturar: AccionMenu = Rc::new(move |x: &Rc<Interfaz>| {
             let id = id.clone();
-            x.en_accion(move |x, r| async move { x.capturar(r.al_capturar(&id)).await });
+            x.en_accion(move |x, _| async move { x.capturar(vec![id]).await });
         });
         if !r.investigadores.contains(&v) {
             let su_etapa = r.roles.de_la_etapa(etapa).contains(&v.as_str());
@@ -4856,7 +4850,7 @@ fn mostrar_ronda(
             Some(puerta::CAPTURAR_ESTE) => format!(
                 "{} ({})",
                 puerta::CAPTURAR_ESTE,
-                ronda::nombre_de_etapa(paso.etapa)
+                ronda::nombre_de_etapa(r.vista.borrow().fase)
             ),
             Some(a) => a.to_string(),
             None => String::new(),

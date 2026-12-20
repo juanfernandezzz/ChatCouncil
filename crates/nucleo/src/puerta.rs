@@ -3070,7 +3070,7 @@ impl Puerta {
             let id = Texto::from(ronda_id.as_str());
             let leido = self.leer_registro()?;
             let hechos = &leido.hechos;
-            let etapa = dominio::etapa_de_ronda(hechos, &id, self.pool.len());
+            let etapa = self.etapa_vigente(hechos, &id);
             let sello: Vec<&Hecho> = hechos.iter().filter(|h| es_de(h, "sello", &id)).collect();
             let pool = self.pool.clone();
             let pool = strs(&pool);
@@ -3153,6 +3153,10 @@ impl Puerta {
                 }
                 "verificacion" => {
                     for (v, lectura) in verificadores.iter().zip(c.verificadores) {
+                        // PART-059 (AC2): cada verificador se captura solo; el que no se pidió no deja ErrorCaptura.
+                        if lectura.is_none() {
+                            continue;
+                        }
                         let sin_formato = match lectura {
                             Some(l) if l.fallo().is_none() => {
                                 sin_formato_de_verificacion(l)?.map(|e| l.con_error(e))
@@ -3207,6 +3211,32 @@ impl Puerta {
 
     /// La captura de un rol: sin su panel o con la lectura fallida queda un ErrorCaptura.
     /// `quien` es (tipo de captura, nombre del rol, id del proveedor).
+    /// PART-059 (AC2): la redacción espera a que estén capturados todos los verificadores de la ronda.
+    /// Una ronda con la respuesta del redactor ya registrada queda en la redacción, aunque cambien los roles.
+    fn etapa_vigente(&self, hechos: &[Hecho], ronda_id: &Texto) -> &'static str {
+        let etapa = dominio::etapa_de_ronda(hechos, ronda_id, self.pool.len());
+        if etapa != "redaccion"
+            || hechos
+                .iter()
+                .any(|h| es_de(h, "respuesta-redactor", ronda_id))
+        {
+            return etapa;
+        }
+        let verificadores = self.roles.verificadores();
+        let capturados = dominio::verificaciones_vigentes(hechos, ronda_id, &verificadores)
+            .iter()
+            .filter(|s| {
+                let v = s.texto("verificadorId").and_then(Texto::como_str);
+                verificadores.iter().any(|x| v == Some(*x))
+            })
+            .count();
+        if capturados < verificadores.len() {
+            "verificacion"
+        } else {
+            etapa
+        }
+    }
+
     fn rol(
         &mut self,
         ronda_id: &str,
@@ -3430,6 +3460,18 @@ impl Puerta {
 
     /// OPE-014: la revisión de pares de la ronda ya se armó (hay sello): desde ahí capturar a un investigador
     /// registra su revisión de pares.
+    /// PART-059 (AC3): la fase en que se registra una captura en esa etapa. Antes de armar la revisión de pares,
+    /// capturar a un investigador recaptura su respuesta: la fase es la investigación.
+    pub fn fase_de_captura(&mut self, etapa: &'static str) -> io::Result<&'static str> {
+        Ok(
+            if etapa == "revision-pares" && !self.revision_pares_armada()? {
+                "investigacion"
+            } else {
+                etapa
+            },
+        )
+    }
+
     pub fn revision_pares_armada(&mut self) -> io::Result<bool> {
         let Some(ronda) = self.ronda_actual.clone() else {
             return Ok(false);
@@ -3773,7 +3815,7 @@ impl Puerta {
             let id = Texto::from(ronda_id.as_str());
             let nombre = dominio::nombre_proveedor(&lectura.id);
             if let Some(e) = error {
-                let etapa = dominio::etapa_de_ronda(&leido.hechos, &id, self.pool.len());
+                let etapa = self.etapa_vigente(&leido.hechos, &id);
                 let mensaje = format!("{nombre}: el {rol} no se recapturó ({})", e.para_mostrar());
                 self.escribir_error_captura(&ronda_id, etapa, tipo, e, Some(&lectura.id))?;
                 return Ok((false, mensaje));
@@ -3863,8 +3905,7 @@ impl Puerta {
                 .filter_map(move |h| h.texto(campo).and_then(Texto::como_str))
         };
         Ok(
-            match dominio::etapa_de_ronda(hechos, &Texto::from(ronda_id.as_str()), self.pool.len())
-            {
+            match self.etapa_vigente(hechos, &Texto::from(ronda_id.as_str())) {
                 "investigacion" => {
                     // Solo una respuesta válida completa al investigador: una captura con error (0 caracteres) no cuenta.
                     let capturados: HashSet<&str> = hechos
@@ -4112,7 +4153,7 @@ impl Puerta {
         let leido = self.leer_registro()?;
         let hechos = &leido.hechos;
         let id = Texto::from(ronda_id.as_str());
-        let mut etapa = dominio::etapa_de_ronda(hechos, &id, self.pool.len());
+        let mut etapa = self.etapa_vigente(hechos, &id);
         // Con la investigación completa el paso ya es la revisión de pares, aunque el registro no tenga todavía sello:
         // sin esto, cada investigador seguía "capturado" por su respuesta y no había nada que pegar.
         if etapa == "investigacion" && self.paso_siguiente()?.etapa == "revision-pares" {
@@ -4168,6 +4209,8 @@ impl Puerta {
                 // T22: quien no es el rol de esta etapa ya terminó lo suyo (un investigador o un rol anterior): capturado si dejó su hecho.
                 let capturado = if de_la_etapa {
                     etapa == "redaccion" && hay("respuesta-redactor", "redactorId")
+                        // PART-059 (AC2): un verificador ya capturado espera a los demás.
+                        || etapa == "verificacion" && hay("salida-verificador", "verificadorId")
                 } else {
                     hay("salida-investigador", "investigadorId")
                         || hay("informe-integrador", "investigadorId")
@@ -8672,6 +8715,51 @@ Ronda: r{i}
                 .unwrap()
                 .contains("sha256Archivo")
         );
+    }
+
+    #[test]
+    fn la_fase_de_captura_es_la_investigacion_hasta_armar_la_revision_de_pares() {
+        // PART-059 (AC3): antes del sello, capturar a un investigador recaptura su respuesta.
+        let c = Carpeta::nueva("fase-de-captura");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let etapa = p.paso_siguiente().unwrap().etapa;
+        assert_eq!(etapa, "revision-pares");
+        assert_eq!(p.fase_de_captura(etapa).unwrap(), "investigacion");
+        p.armar_revision_pares("chatgpt", false).unwrap();
+        assert_eq!(p.fase_de_captura(etapa).unwrap(), "revision-pares");
+    }
+
+    #[test]
+    fn cada_verificador_se_captura_solo_y_la_redaccion_espera_a_todos() {
+        // PART-059 (AC2): capturar un verificador registra solo su salida; el otro sigue pegado, sin
+        // ErrorCaptura, y la redacción espera a que estén todos.
+        let c = Carpeta::nueva("verificador-solo");
+        let (mut p, lotes) = ronda_hasta_la_integracion(&c.0);
+        let prompt = p.armar_prompt_integrador().unwrap();
+        p.integrador_pegado(prompt);
+        p.registrar_capturas(&lote(&lotes, "integradorCorto"), &confirmada)
+            .unwrap();
+        p.recapturar(
+            "integrador",
+            &lectura(registro::pruebas::campo(&lotes, "integradorCompleto")),
+        )
+        .unwrap();
+        let prompt = p.armar_prompt_verificador().unwrap();
+        p.verificador_pegado(prompt);
+        let todos = lote(&lotes, "verificador");
+        assert_eq!(todos.len(), 2);
+        let (primero, segundo) = (todos[0].id.clone(), todos[1].id.clone());
+        p.registrar_capturas(&todos[..1], &confirmada).unwrap();
+        assert_eq!(p.paso_siguiente().unwrap().etapa, "verificacion");
+        assert_eq!(p.estado_de_panel(&primero).unwrap(), "capturado");
+        assert_eq!(p.estado_de_panel(&segundo).unwrap(), "pegado");
+        let hechos = hechos_de(&c.0, &p);
+        assert!(
+            de_tipo(&hechos, "error-captura")
+                .all(|h| s(h, "proveedorId") != Some(segundo.as_str()))
+        );
+        p.registrar_capturas(&todos[1..], &confirmada).unwrap();
+        assert_eq!(p.paso_siguiente().unwrap().etapa, "redaccion");
     }
 
     #[test]

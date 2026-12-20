@@ -5,6 +5,7 @@
 //! envía. Llega hasta «fin de la investigación» y sigue con el diálogo cancelado, abandonar la ronda,
 //! capturar sin pegar y declarar la pregunta. PART-016 agrega la revisión de pares, los roles y el informe.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -185,10 +186,21 @@ async fn archivos_de_grok(i: &Interfaz, a: &mut Anotador) {
         .collect();
     let en_disco =
         std::fs::read_dir(&dir).map_or(0, |d| d.flatten().filter(|e| e.path().is_file()).count());
+    // PART-059 (AC1): MiniMax ya dejó los suyos (se recaptura antes de Grok): en disco, uno por archivo registrado.
+    let registrados: std::collections::HashSet<String> = de_la_ronda(&h, "archivo", &ronda)
+        .into_iter()
+        .filter_map(|x| {
+            Some(format!(
+                "{}.{}",
+                texto_de(x, "sha256")?,
+                texto_de(x, "tipoArchivo")?
+            ))
+        })
+        .collect();
     a.anotar(
         tipos == ["png", "pdf"]
             && archivos.iter().all(bien_guardado)
-            && en_disco == 2
+            && en_disco == registrados.len()
             && !dir.join(".parcial").exists()
             && resultado.contains(exito)
             && !ui.get_resultado_problema(),
@@ -281,12 +293,25 @@ async fn archivos_en_la_etapa(
     );
 }
 
-/// PART-053: los nombres que las etapas dan a los archivos de esas respuestas, con su P# en el pool.
-fn nombres_de(ids: &[&str]) -> Vec<String> {
-    let codigos = nucleo::revision_pares::codigos_estables(&POOL);
+/// PART-058 (AC5): el P de cada investigador en la ronda actual, del sello (la app los baraja por ronda).
+async fn codigos(i: &Interfaz) -> HashMap<String, String> {
+    let ronda = ronda_actual(i).await.unwrap_or_default();
+    let h = hechos(i).await;
+    de_la_ronda(&h, "sello", &ronda)
+        .into_iter()
+        .filter_map(|s| Some((texto_de(s, "panelSourceId")?, texto_de(s, "codigoEstable")?)))
+        .collect()
+}
+
+fn codigo<'a>(codigos: &'a HashMap<String, String>, id: &str) -> &'a str {
+    codigos.get(id).map_or("P?", String::as_str)
+}
+
+/// PART-053: los nombres que las etapas dan a los archivos de esas respuestas, con su P# del sello.
+fn nombres_de(codigos: &HashMap<String, String>, ids: &[&str]) -> Vec<String> {
     let mut v = Vec::new();
     for id in POOL.iter().filter(|p| ids.contains(p)) {
-        let c = &codigos[*id];
+        let c = codigo(codigos, id);
         // Lo que guardan las páginas falsas: Grok, una png y un PDF; MiniMax, una png, un .md, un .zip y una .svg.
         let otro = if *id == "grok" { "pdf" } else { "md" };
         v.extend([format!("{c}-1.png"), format!("{c}-2.{otro}")]);
@@ -1204,6 +1229,15 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             estados_en_la_lista(i)
         ),
     );
+    // PART-059 (AC3): antes de pegar la revisión de pares, la captura de un investigador es de la investigación.
+    i.seleccionar("grok");
+    hasta(10, || ui.get_cabecera_titulo().starts_with("Grok")).await;
+    let con_su_fase = renglon(i, "panel", "Capturar este panel (Investigación)", false);
+    a.anotar(
+        con_su_fase == Some(true),
+        "el botón de captura dice la fase en que se registra",
+        &format!("«Capturar este panel (Investigación)» en «Más…»: {con_su_fase:?}"),
+    );
     // PART-052 (E1 B): antes de armar la revisión de pares, recapturar a un investigador vuelve a buscar sus
     // archivos y los ata a su respuesta nueva (la última gana): uno capturado antes de tiempo se corrige.
     let de_grok = |x: &&Hecho| texto_de(x, "proveedorId").as_deref() == Some("grok");
@@ -1621,9 +1655,12 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     );
     ui.invoke_dialogo_aceptar();
     hasta(240, || resultado().starts_with("Revisión de pares pegada")).await;
+    // PART-058 (AC5): los P los baraja la ronda; el sello dice el de cada uno.
+    let cods = codigos(i).await;
+    let zip = format!("{}-3.zip de MiniMax (es un ZIP)", codigo(&cods, "minimax"));
     a.anotar(
         resultado()
-            == "Revisión de pares pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala. A ChatGPT no pasaron 1 de 6 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP). A Gemini no pasaron 1 de 6 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP). A Claude no pasaron 1 de 6 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP). A Grok no pasaron 1 de 4 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP). A Muse no pasaron 1 de 6 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP).",
+            == format!("Revisión de pares pegada en 6 de 7. No se pegó en: Mistral; cada uno dice qué pasó. Comprueba que el archivo quedó adjunto, revísala y envíala. A ChatGPT no pasaron 1 de 6 archivos de las respuestas: {zip}. A Gemini no pasaron 1 de 6 archivos de las respuestas: {zip}. A Claude no pasaron 1 de 6 archivos de las respuestas: {zip}. A Grok no pasaron 1 de 4 archivos de las respuestas: {zip}. A Muse no pasaron 1 de 6 archivos de las respuestas: {zip}."),
         "resultado de la revisión de pares",
         &resultado(),
     );
@@ -1670,9 +1707,9 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     // su spec (PART-055: sus adjuntos se miden en vivo; si cambian, cambia lo que recibe aquí).
     for id in POOL.iter().filter(|id| **id != "mistral") {
         let esperados = match *id {
-            "grok" => nombres_de(&["minimax"]),
-            "minimax" => nombres_de(&["grok"]),
-            _ => nombres_de(&["grok", "minimax"]),
+            "grok" => nombres_de(&cods, &["minimax"]),
+            "minimax" => nombres_de(&cods, &["grok"]),
+            _ => nombres_de(&cods, &["grok", "minimax"]),
         };
         archivos_en_la_etapa(a, i, "la revisión de pares", id, &esperados).await;
     }
@@ -1830,10 +1867,14 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         .take(3)
         .collect();
     let mut lecturas = Vec::new();
+    // PART-058 (AC5): citan los P de ChatGPT, Gemini y Grok en esta ronda (antes del barajado, P1, P2 y P4).
+    let citados = ["chatgpt", "gemini", "grok"]
+        .map(|id| codigo(&cods, id))
+        .join(",");
     for (n, id) in POOL.iter().copied().enumerate() {
         // PART-038 (E8): salidas de cinco campos, con un estado distinto según el investigador.
         let hallazgo = format!(
-            "CONVERGENCIA|ALCANCE|P1,P2,P4|{}|Las respuestas coinciden en el punto central ({id}); fuente https://example.org/{id}.",
+            "CONVERGENCIA|ALCANCE|{citados}|{}|Las respuestas coinciden en el punto central ({id}); fuente https://example.org/{id}.",
             ESTADOS_DE_PRUEBA[n]
         );
         let marcas = revision_pares_de(i, id)
@@ -2116,6 +2157,7 @@ async fn roles(
             && !ui.get_ocupado()
     };
     let roles = ["deepseek", "glm", "qwen", "perplexity"];
+    let cods = codigos(i).await;
     let en_la_vista = || {
         i.ronda
             .borrow()
@@ -2175,7 +2217,7 @@ async fn roles(
     let vacio = chat_vacio(i, "deepseek").await;
     a.anotar(
         resultado()
-            == "Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo. A DeepSeek no pasaron 1 de 6 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP)."
+            == format!("Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo. A DeepSeek no pasaron 1 de 6 archivos de las respuestas: {}-3.zip de MiniMax (es un ZIP).", codigo(&cods, "minimax"))
             && vacio
             && !prompt_integrador.is_empty()
             && compositor(i, "deepseek").await == con_archivos(i, "deepseek", &prompt_integrador, true).await
@@ -2198,7 +2240,7 @@ async fn roles(
         i,
         "la integración",
         "deepseek",
-        &nombres_de(&["grok", "minimax"]),
+        &nombres_de(&cods, &["grok", "minimax"]),
     )
     .await;
 
@@ -2315,14 +2357,14 @@ async fn roles(
     // PART-056 (AC4): Perplexity no recibe los archivos de Grok y el aviso dice el motivo de su spec.
     a.anotar(
         resultado().ends_with(
-            " A Perplexity no pasaron 2 de 2 archivos de las respuestas: P4-1.png de Grok, P4-2.pdf de Grok (su plan solo deja subir unos pocos archivos por semana).",
+            &format!(" A Perplexity no pasaron 2 de 2 archivos de las respuestas: {g}-1.png de Grok, {g}-2.pdf de Grok (su plan solo deja subir unos pocos archivos por semana).", g = codigo(&cods, "grok")),
         ),
         "a Perplexity no pasan archivos, con su motivo",
         &resultado(),
     );
     for id in ["glm", "qwen"] {
-        // Los hallazgos citados llevan P1, P2 y P4: solo Grok, de esas tres, entregó archivos.
-        archivos_en_la_etapa(a, i, "la verificación", id, &nombres_de(&["grok"])).await;
+        // Los hallazgos citados llevan los P de ChatGPT, Gemini y Grok: solo Grok, de esos tres, entregó archivos.
+        archivos_en_la_etapa(a, i, "la verificación", id, &nombres_de(&cods, &["grok"])).await;
     }
     archivos_en_la_etapa(a, i, "la verificación", "perplexity", &[]).await;
     // VER-008 (PART-018 D1): «Repetir la verificación de este panel» abre una conversación nueva en Perplexity (el
@@ -2373,27 +2415,39 @@ async fn roles(
     ];
     let refs: Vec<&str> = lineas_glm.iter().map(String::as_str).collect();
     responder_en_parrafos(i, "glm", &refs).await?;
-    esperar(2 * paneles::SONDEO.as_millis() as u64).await;
-    let espera_al_otro = !(paso() == "Capturar la verificación" && habilitado());
-    // El botón del panel tampoco se lleva al que sigue respondiendo.
+    // PART-059 (AC2): GLM respondió y se captura solo; los demás siguen pegados y la redacción los espera.
     i.seleccionar("glm");
     let boton_listo = hasta(30, || {
         ui.get_accion_texto().starts_with("Capturar este panel")
     })
     .await;
     ui.invoke_accion_panel();
-    hasta(10, || resultado().starts_with("Falta que termine")).await;
+    hasta(30, || resultado().starts_with("Capturados")).await;
+    hasta(10, || {
+        estado_en_la_lista(i, "glm") == "Verifica · Capturado"
+    })
+    .await;
     let h = hechos(i).await;
-    let sin_verificacion = de_la_ronda(&h, "salida-verificador", ronda).is_empty();
+    let solo_glm: Vec<String> = de_la_ronda(&h, "salida-verificador", ronda)
+        .iter()
+        .filter_map(|v| texto_de(v, "verificadorId"))
+        .collect();
+    let sin_error = de_la_ronda(&h, "error-captura", ronda)
+        .iter()
+        .all(|e| texto_de(e, "etapaEsperada").as_deref() != Some("verificacion"));
+    let siguen = ["qwen", "perplexity"]
+        .iter()
+        .all(|id| estado_en_la_lista(i, id) == "Verifica · Pegado");
+    let espera_al_otro = paso() == "Capturar la verificación" && habilitado();
     a.anotar(
-        boton_listo
-            && resultado()
-                == "Falta que termine Qwen y Perplexity: las verificaciones se capturan juntas."
-            && sin_verificacion,
-        "capturar un verificador espera al otro",
+        boton_listo && solo_glm == ["glm"] && sin_error && siguen && espera_al_otro,
+        "capturar un verificador registra solo el suyo",
         &format!(
-            "botón: {boton_listo}; «{}»; sin verificaciones: {sin_verificacion}",
-            resultado()
+            "botón: {boton_listo}; «{}»; salidas {solo_glm:?}; sin ErrorCaptura: {sin_error}; «{}», «{}»; «{}»",
+            resultado(),
+            estado_en_la_lista(i, "qwen"),
+            estado_en_la_lista(i, "perplexity"),
+            paso()
         ),
     );
     let ok_qwen = format!("CONFIRMA|OFICIAL|H1|{b}/ok|\"la misma\"");
@@ -2487,7 +2541,7 @@ async fn roles(
     );
     a.anotar(
         resultado()
-            == "Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo. A DeepSeek no pasaron 1 de 6 archivos de las respuestas: P7-3.zip de MiniMax (es un ZIP)."
+            == format!("Prompt pegado en DeepSeek. Comprueba que el archivo quedó adjunto, revísalo y envíalo. A DeepSeek no pasaron 1 de 6 archivos de las respuestas: {}-3.zip de MiniMax (es un ZIP).", codigo(&cods, "minimax"))
             && compositor(i, "deepseek").await == con_archivos(i, "deepseek", &armado(i, "redaccion").await, true).await
             && adjunto == esperado
             && con_marca,
@@ -2499,7 +2553,7 @@ async fn roles(
         i,
         "la redacción",
         "deepseek",
-        &nombres_de(&["grok", "minimax"]),
+        &nombres_de(&cods, &["grok", "minimax"]),
     )
     .await;
     let (dialogo, visto) = con_el_boton(i, "redaccion", true).await;
@@ -2971,15 +3025,15 @@ async fn ronda_sin_tercero(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Str
         &["Reviso.", "CONFIRMA|OFICIAL|H1|https://example.org/a|\"a\""],
     )
     .await?;
-    esperar(2 * paneles::SONDEO.as_millis() as u64).await;
+    // PART-059 (AC2): GLM se captura solo; Qwen sigue pegado.
     i.seleccionar("glm");
     hasta(30, || {
         ui.get_accion_texto().starts_with("Capturar este panel")
     })
     .await;
     ui.invoke_accion_panel();
-    hasta(10, || resultado().starts_with("Falta que termine")).await;
-    let falta = resultado();
+    hasta(30, || resultado().starts_with("Capturados")).await;
+    let falta = estado_en_la_lista(i, "qwen");
     responder_en_parrafos(
         i,
         "qwen",
@@ -2996,9 +3050,7 @@ async fn ronda_sin_tercero(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Str
         .filter_map(|v| texto_de(v, "verificadorId"))
         .collect();
     a.anotar(
-        enviado
-            && falta == "Falta que termine Qwen: las verificaciones se capturan juntas."
-            && de_quien == ["glm", "qwen"],
+        enviado && falta == "Verifica · Pegado" && de_quien == ["glm", "qwen"],
         "con «Ninguno», se envían y capturan dos verificaciones",
         &format!("enviado: {enviado}; «{falta}»; [{}]", de_quien.join(",")),
     );

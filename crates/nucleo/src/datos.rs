@@ -124,8 +124,9 @@ pub fn spec_de(specs: &str, id: &str) -> Option<String> {
 }
 
 /// PART-053 (AC5): el tope de adjuntos por mensaje y las extensiones que la página no acepta (`adjuntos` de
-/// su spec). Sin el campo: sin tope y sin rechazos.
-pub fn adjuntos_de(specs: &str, id: &str) -> (Option<usize>, Vec<String>) {
+/// su spec). Sin el campo: sin tope y sin rechazos. PART-058 (AC1): {con_busqueda} suma «rechazaConBusqueda», lo que
+/// la página rechaza con su búsqueda web activa.
+pub fn adjuntos_de(specs: &str, id: &str, con_busqueda: bool) -> (Option<usize>, Vec<String>) {
     use crate::json::Valor;
     let campo = |v: &Valor, k: &str| match v {
         Valor::Objeto(o) => o
@@ -141,7 +142,7 @@ pub fn adjuntos_de(specs: &str, id: &str) -> (Option<usize>, Vec<String>) {
         Some(Valor::Entero(n)) => usize::try_from(n).ok(),
         _ => None,
     };
-    let rechaza = match campo(&a, "rechaza") {
+    let lista = |k: &str| match campo(&a, k) {
         Some(Valor::Lista(l)) => l
             .iter()
             .filter_map(|v| match v {
@@ -151,6 +152,10 @@ pub fn adjuntos_de(specs: &str, id: &str) -> (Option<usize>, Vec<String>) {
             .collect(),
         _ => Vec::new(),
     };
+    let mut rechaza: Vec<String> = lista("rechaza");
+    if con_busqueda {
+        rechaza.extend(lista("rechazaConBusqueda"));
+    }
     (maximo, rechaza)
 }
 
@@ -442,7 +447,7 @@ mod pruebas {
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
             sha256(SPECS_JSON),
-            "cf56f1d03e84ad2a53c6cfa2d0fb5776d54d2b1d946967de55592344c43745ee"
+            "2d00e69741273306490242ac98f38dc50d869cb09d6772dff62e5f0ace6120be"
         );
     }
 
@@ -576,16 +581,40 @@ mod pruebas {
         assert_eq!(bloque("PLANTILLA"), bloque("PLANTILLA_CON_ARCHIVO"));
     }
 
+    // PART-058 (AC6): «M4», el modelo con que firma MiniMax, lo delata.
+    #[test]
+    fn m4_delata_a_minimax() {
+        assert!(terminos_de(SPECS_JSON, "minimax").iter().any(|t| t == "M4"));
+    }
+
     // PART-053 (AC5): el tope y los rechazos de cada página salen de su spec.
     #[test]
     fn los_adjuntos_de_cada_pagina_salen_de_su_spec() {
         assert_eq!(
-            adjuntos_de(SPECS_JSON, "kimi"),
+            adjuntos_de(SPECS_JSON, "kimi", false),
             (Some(10), vec!["webp".to_string()])
         );
-        assert_eq!(adjuntos_de(SPECS_JSON, "chatgpt"), (Some(20), Vec::new()));
-        assert_eq!(adjuntos_de(SPECS_JSON, "no-existe"), (None, Vec::new()));
-        assert_eq!(adjuntos_de(SPECS_JSON, "perplexity"), (Some(0), Vec::new()));
+        assert_eq!(
+            adjuntos_de(SPECS_JSON, "chatgpt", true),
+            (Some(20), Vec::new())
+        );
+        assert_eq!(
+            adjuntos_de(SPECS_JSON, "no-existe", true),
+            (None, Vec::new())
+        );
+        assert_eq!(
+            adjuntos_de(SPECS_JSON, "perplexity", false),
+            (Some(0), Vec::new())
+        );
+        // PART-058 (AC1): Qwen descarta las imágenes solo con su búsqueda web activa (archivos-58.json).
+        assert_eq!(
+            adjuntos_de(SPECS_JSON, "qwen", false),
+            (Some(5), Vec::new())
+        );
+        assert_eq!(
+            adjuntos_de(SPECS_JSON, "qwen", true).1,
+            ["png", "jpg", "gif", "webp"]
+        );
         assert_eq!(
             motivo_adjuntos_de(SPECS_JSON, "perplexity").as_deref(),
             Some("su plan solo deja subir unos pocos archivos por semana")

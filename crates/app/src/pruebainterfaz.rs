@@ -522,14 +522,11 @@ async fn fase2(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         "el consejo guardado se aplica al reabrir",
         &INVESTIGADORES_ESPERADOS,
     );
-    hasta(10, || {
-        ui.get_paso_texto() == "Capturar los que terminaron (0)"
-    })
-    .await;
+    hasta(10, || ui.get_paso_texto() == "Capturar todos (0)").await;
     let titulo = ui.get_barra_titulo();
     let paso = ui.get_paso_texto();
     a.anotar(
-        titulo == "Investigación · 2 de 7" && paso == "Capturar los que terminaron (0)",
+        titulo == "Investigación · 2 de 7" && paso == "Capturar todos (0)",
         "ronda activa restaurada",
         &format!("\"{titulo}\", \"{paso}\""),
     );

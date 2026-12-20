@@ -561,19 +561,19 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         "resultado del pegado",
         &resultado(),
     );
-    // IFZ-001, IFZ-002 e IFZ-006: la barra pasa a Investigación, los seis pegados esperan que la persona
-    // envíe y capturar queda deshabilitado con «(0)».
+    // IFZ-001, IFZ-002 e IFZ-006: la barra pasa a Investigación y los seis quedan «Pegado». PART-059 (AC1): la app
+    // no sabe si ya enviaste: «Capturar todos (6)» queda habilitado desde el pegado.
     let esperan = hasta(10, || {
         POOL.iter()
             .filter(|id| **id != "grok")
-            .all(|id| estado_en_la_lista(i, id) == "Pegado, falta que envíes")
+            .all(|id| estado_en_la_lista(i, id) == "Pegado")
     })
     .await;
     a.anotar(
         esperan
             && ui.get_barra_titulo() == "Investigación · 2 de 7"
-            && paso() == "Capturar los que terminaron (0)"
-            && !ui.get_paso_habilitado(),
+            && paso() == "Capturar todos (6)"
+            && ui.get_paso_habilitado(),
         "investigación sin enviar",
         &format!(
             "\"{}\", \"{}\" habilitado {}; {}",
@@ -583,8 +583,8 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             estados_en_la_lista(i)
         ),
     );
-    // PART-054 (AC5, E-7): una página que ya trae una respuesta de antes (el hilo único de Muse) sigue «Pegado, falta
-    // que envíes» mientras el prompt está sin enviar en el compositor, aunque la página parezca quieta.
+    // PART-054 (AC5, E-7): una página que ya trae una respuesta de antes (el hilo único de Muse) sigue «Pegado»
+    // mientras el prompt está sin enviar en el compositor, aunque la página parezca quieta.
     let previa = "(() => { const r = document.createElement('div'); r.className = 'respuesta'; r.id = 'previa'; r.textContent = 'Respuesta de antes.'; document.getElementById('chat').append(r); return 'ok'; })()";
     let inyectada = en(i, "claude", previa).await;
     esperar(2000).await;
@@ -606,14 +606,11 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     ));
     let _ = en(i, "claude", "document.getElementById('previa')?.remove()").await;
     a.anotar(
-        inyectada.is_ok() && con_previa == "Pegado, falta que envíes",
-        "E-7: con una respuesta de antes y el prompt sin enviar, sigue «Pegado, falta que envíes»",
+        inyectada.is_ok() && con_previa == "Pegado",
+        "E-7: con una respuesta de antes y el prompt sin enviar, sigue «Pegado»",
         &format!("{inyectada:?}; «{con_previa}»"),
     );
-    hasta(10, || {
-        estado_en_la_lista(i, "claude") == "Pegado, falta que envíes"
-    })
-    .await;
+    hasta(10, || estado_en_la_lista(i, "claude") == "Pegado").await;
     // PART-032 (A5): «Volver a pegar en este panel…» en ChatGPT, con el pegado hecho y sin enviar nada.
     i.seleccionar("chatgpt");
     let en_panel = renglon(i, "panel", "Volver a pegar en este panel…", false);
@@ -649,14 +646,14 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             && en_etapa == Some(true)
             && en_angosta == Some(true)
             && titulo == "Volver a pegar en ChatGPT"
-            && cuerpo == "Se abre una conversación nueva en ChatGPT y se pega lo mismo que pide la etapa Investigación. No se envía nada: después pulsas «Enviar a todos», como siempre."
+            && cuerpo == "Se abre una conversación nueva en ChatGPT y se pega lo mismo que pide la etapa Investigación. No se envía nada: después pulsas «Enviar a todos», como siempre.\n\nChatGPT ya tenía pegada esta etapa. Si la enviaste y respondió, esa respuesta queda en el historial de ChatGPT, pero no entra en la ronda."
             && boton == "Volver a pegar"
-            && !foco
+            && foco
             && resultado() == "Pegado otra vez en ChatGPT. Revísalo y envíalo."
             && de_chatgpt == [false, true]
             && compositor(i, "chatgpt").await == nucleo::archivos::con_linea_de_formatos(LA_PREGUNTA)
             && envios(i, "chatgpt").await.0 == envios_antes
-            && estado_en_la_lista(i, "chatgpt") == "Pegado, falta que envíes",
+            && estado_en_la_lista(i, "chatgpt") == "Pegado",
         "volver a pegar en un panel",
         &format!(
             "renglones {en_panel:?}/{en_etapa:?}/{en_angosta:?}; \"{titulo}\"; foco en Cancelar {foco}; \"{}\"; pegados de ChatGPT (repetido) {de_chatgpt:?}; envíos {} → {}",
@@ -672,15 +669,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         .filter(|f| {
             f.icono.is_empty()
                 || f.estado.is_empty()
-                || ![
-                    "por-pegar",
-                    "falta-enviar",
-                    "respondiendo",
-                    "terminado",
-                    "capturado",
-                    "problema",
-                ]
-                .contains(&f.icono.as_str())
+                || !["por-pegar", "pegado", "capturado", "problema"].contains(&f.icono.as_str())
         })
         .map(|f| f.id.to_string())
         .collect();
@@ -934,15 +923,15 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     for id in ["gemini", "claude", "grok", "mistral", "minimax"] {
         enviar(i, id).await?;
     }
-    let respondiendo = hasta(30, || {
-        POOL.iter()
-            .filter(|id| **id != "grok")
-            .all(|id| estado_en_la_lista(i, id) == "Respondiendo")
-    })
-    .await;
+    // PART-059 (AC1): enviado o no, el estado es el mismo: la app no lee si la página responde.
+    esperar(2 * paneles::SONDEO.as_millis() as u64).await;
+    let siguen = POOL
+        .iter()
+        .filter(|id| **id != "grok")
+        .all(|id| estado_en_la_lista(i, id) == "Pegado");
     a.anotar(
-        respondiendo,
-        "indicador: respondiendo",
+        siguen,
+        "tras enviar siguen «Pegado»",
         &estados_en_la_lista(i),
     );
     // ESC-006: con el mensaje ya enviado, repegar no duplica la pregunta ni deja intento nuevo.
@@ -957,42 +946,42 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("\"{}\"; intentos {n_intentos}", resultado()),
     );
 
-    // Responden todos menos MiniMax; Muse, muy corto.
-    for id in POOL.iter().filter(|id| **id != "minimax") {
-        let t = if *id == "muse" {
+    // Responden todos; Muse, muy corto.
+    for id in POOL {
+        let t = if id == "muse" {
             "Respuesta corta de Muse, de menos de trescientos caracteres.".to_string()
         } else {
             respuesta_de(id)
         };
         responder(i, id, &t).await?;
     }
-    let terminados = ["chatgpt", "gemini", "claude", "mistral", "muse"];
+    let terminados = ["chatgpt", "gemini", "claude", "mistral", "muse", "minimax"];
+    // PART-059 (AC1): «Capturar todos» cuenta los pegados, también MiniMax, que no terminó.
     let listos = hasta(30, || {
-        terminados
-            .iter()
-            .all(|id| estado_en_la_lista(i, id) == "Parece terminado")
-            && estado_en_la_lista(i, "minimax") == "Respondiendo"
-            && paso() == "Capturar los que terminaron (5)"
+        POOL.iter()
+            .filter(|id| **id != "grok")
+            .all(|id| estado_en_la_lista(i, id) == "Pegado")
+            && paso() == "Capturar todos (6)"
     })
     .await;
     a.anotar(
         listos && ui.get_paso_habilitado() && !ui.get_ocupado(),
-        "indicador: parece terminado",
+        "«Capturar todos» cuenta los pegados",
         &format!("\"{}\"; {}", paso(), estados_en_la_lista(i)),
     );
     a.anotar(
-        ui.get_contadores() == "Enviados 6 de 7 · Parecen terminados 5 · Capturados 0",
+        ui.get_contadores() == "Pegados 6 de 7 · Capturados 0 de 7",
         "contadores",
         &ui.get_contadores(),
     );
     // IFZ-003: la clase angosta los dice en una línea corta.
     a.anotar(
-        ui.get_contadores_angosta() == "6 de 7 enviados · 5 terminados",
+        ui.get_contadores_angosta() == "6 de 7 pegados · 0 capturados",
         "contadores en la clase angosta",
         &ui.get_contadores_angosta(),
     );
 
-    // INV-CAP-002: el estado solo avisa. Con cinco en «Parece terminado» y varios sondeos sin tocar nada,
+    // INV-CAP-002: el estado solo avisa. Con seis «Pegado» y varios sondeos sin tocar nada,
     // el registro no tiene ninguna Respuesta.
     esperar(4 * paneles::SONDEO.as_millis() as u64).await;
     let solas = de_tipo(&hechos(i).await, "respuesta").len();
@@ -1031,7 +1020,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
                 r.valor("error") == &Valor::Nulo
                     && texto_de(r, "promptUsuarioLeido").as_deref() == Some(esperado.as_str())
             }),
-        "capturar los que terminaron",
+        "capturar todos",
         &format!("respuestas de [{}]; \"{}\"", de.join(","), resultado()),
     );
     // Que los prompts coincidan es una buena noticia: no va en el color del problema.
@@ -1072,54 +1061,26 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     // PRU-018: para las capturas de la etapa con un panel con problema.
     copiar(&i.datos, &con_sufijo(salida, ".investigacion")).map_err(|e| e.to_string())?;
 
-    // Grok respondió después de pegar aquí: se captura solo ese panel.
-    // PART-051 (CAP-017, CAP-018): su respuesta trae una imagen, un ícono, un PDF y fuentes aparte.
-    en(i, "grok", "binariosDePrueba('exito')").await?;
-    i.seleccionar("grok");
-    hasta(30, || {
-        ui.get_accion_texto().starts_with("Capturar este panel")
-    })
-    .await;
-    ui.invoke_accion_panel();
-    let mut h = Vec::new();
-    for _ in 0..300 {
-        h = hechos(i).await;
-        if de_tipo(&h, "respuesta")
-            .iter()
-            .any(|r| texto_de(r, "proveedorId").as_deref() == Some("grok"))
-        {
-            break;
-        }
-        esperar(200).await;
-    }
-    let respuestas = de_tipo(&h, "respuesta");
-    let de_grok = respuestas
-        .iter()
-        .filter(|r| texto_de(r, "proveedorId").as_deref() == Some("grok"))
-        .count();
-    a.anotar(
-        de_grok == 1 && respuestas.len() == 6,
-        "capturar este panel",
-        &format!("Grok capturado; respuestas {}", respuestas.len()),
-    );
-    archivos_de_grok(i, a).await;
-
-    // MiniMax termina: la segunda captura confirma la continuidad (no navegó).
+    // MiniMax vuelve a responder: la segunda captura confirma la continuidad (no navegó).
     responder(i, "minimax", &respuesta_de("minimax")).await?;
     // PART-051 (CAP-017): una imagen y descargas que llegan tarde, enseguida o nunca (PART-052, AC 3 y 4).
     en(i, "minimax", "binariosDePrueba('cuelga')").await?;
+    // PART-059 (AC1): ya capturado, se recaptura desde «Más…».
+    i.seleccionar("minimax");
     hasta(30, || {
-        paso() == "Capturar los que terminaron (1)" && !ui.get_ocupado()
+        ui.get_cabecera_titulo().starts_with("MiniMax") && !ui.get_ocupado()
     })
     .await;
-    ui.invoke_paso();
+    renglon(i, "panel", "Capturar este panel (Investigación)", true);
     let mut tardia = None;
     for _ in 0..300 {
-        tardia = de_tipo(&hechos(i).await, "respuesta")
+        let h = hechos(i).await;
+        let de_minimax: Vec<_> = de_tipo(&h, "respuesta")
             .into_iter()
-            .find(|r| texto_de(r, "proveedorId").as_deref() == Some("minimax"))
-            .and_then(continuidad);
-        if tardia.is_some() {
+            .filter(|r| texto_de(r, "proveedorId").as_deref() == Some("minimax"))
+            .collect();
+        if de_minimax.len() > 1 {
+            tardia = de_minimax.last().and_then(|r| continuidad(r));
             break;
         }
         esperar(200).await;
@@ -1155,6 +1116,38 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         "aviso parcial de los archivos de MiniMax",
         &format!("{r}; archivos {de_minimax:?}"),
     );
+    // Grok respondió después de pegar aquí: se captura solo ese panel.
+    // PART-051 (CAP-017, CAP-018): su respuesta trae una imagen, un ícono, un PDF y fuentes aparte.
+    en(i, "grok", "binariosDePrueba('exito')").await?;
+    i.seleccionar("grok");
+    // PART-059 (AC1): con problema y sin captura, la cabecera ofrece pegar; capturar va por «Más…».
+    hasta(30, || {
+        ui.get_cabecera_titulo().starts_with("Grok") && !ui.get_ocupado()
+    })
+    .await;
+    renglon(i, "panel", "Capturar este panel (Investigación)", true);
+    let mut h = Vec::new();
+    for _ in 0..300 {
+        h = hechos(i).await;
+        if de_tipo(&h, "respuesta")
+            .iter()
+            .any(|r| texto_de(r, "proveedorId").as_deref() == Some("grok"))
+        {
+            break;
+        }
+        esperar(200).await;
+    }
+    let respuestas = de_tipo(&h, "respuesta");
+    let de_grok = respuestas
+        .iter()
+        .filter(|r| texto_de(r, "proveedorId").as_deref() == Some("grok"))
+        .count();
+    a.anotar(
+        de_grok == 1 && respuestas.len() == 8,
+        "capturar este panel",
+        &format!("Grok capturado; respuestas {}", respuestas.len()),
+    );
+    archivos_de_grok(i, a).await;
 
     // PART-037 (C2): al quedar capturado el último investigador sin error aparece la ventana de las partes del
     // informe; cerrarla con Esc guarda lo marcado.
@@ -1786,10 +1779,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         resultado().starts_with("Revisión de pares pegada en 1 de 1")
     })
     .await;
-    hasta(15, || {
-        estado_en_la_lista(i, "mistral") == "Pegado, falta que envíes"
-    })
-    .await;
+    hasta(15, || estado_en_la_lista(i, "mistral") == "Pegado").await;
     let op = revision_pares_de(i, "mistral");
     let texto_op = op
         .as_ref()
@@ -1800,7 +1790,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
             && op.as_ref().is_some_and(|o| o.cuerpo_archivo.is_none())
             && texto_op.contains("[[CC-MARCA-")
             && compositor(i, "mistral").await == con_archivos(i, "mistral", &texto_op, false).await
-            && estado_en_la_lista(i, "mistral") == "Pegado, falta que envíes",
+            && estado_en_la_lista(i, "mistral") == "Pegado",
         "revisión de pares como texto, con el aviso una vez por ronda",
         &format!(
             "sin aviso: {sin_aviso}; «{}»; «{}»",
@@ -1865,7 +1855,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
             (false, _) => responder(i, id, &hallazgo).await?,
         };
     }
-    hasta(30, || paso() == "Capturar los que terminaron (7)").await;
+    hasta(30, || paso() == "Capturar todos (7)").await;
     for id in &tres {
         i.seleccionar(id);
         hasta(30, || {
@@ -2180,7 +2170,7 @@ async fn roles(
     ui.invoke_paso();
     hasta(90, pegado).await;
     let prompt_integrador = armado(i, "integracion").await;
-    let deepseek_pegado = "Integra y redacta · Pegado, falta que envíes";
+    let deepseek_pegado = "Integra y redacta · Pegado";
     hasta(10, || estado_en_la_lista(i, "deepseek") == deepseek_pegado).await;
     let vacio = chat_vacio(i, "deepseek").await;
     a.anotar(
@@ -2893,10 +2883,7 @@ async fn ronda_sin_tercero(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Str
     for id in dos {
         responder(i, id, &respuesta_de(id)).await?;
     }
-    hasta(30, || {
-        paso() == "Capturar los que terminaron (2)" && habilitado()
-    })
-    .await;
+    hasta(30, || paso() == "Capturar todos (2)" && habilitado()).await;
     ui.invoke_paso();
     if espera_las_partes(ui, 10).await {
         ui.invoke_dialogo_aceptar();
@@ -2923,10 +2910,7 @@ async fn ronda_sin_tercero(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Str
         );
         responder(i, id, &hallazgo).await?;
     }
-    hasta(30, || {
-        paso() == "Capturar los que terminaron (2)" && habilitado()
-    })
-    .await;
+    hasta(30, || paso() == "Capturar todos (2)" && habilitado()).await;
     ui.invoke_paso();
     if espera_las_partes(ui, 10).await {
         ui.invoke_dialogo_aceptar();

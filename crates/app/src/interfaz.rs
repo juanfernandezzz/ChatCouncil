@@ -258,7 +258,7 @@ impl Ronda {
         None
     }
 
-    /// Capturar un rol: cuando su página parece terminada o su captura falló (D7).
+    /// Capturar un rol: cuando está pegado o su captura falló (D7; PART-059, AC1).
     fn rol_listo(&self, id: &str) -> bool {
         self.paneles.borrow().contains_key(id)
             && self
@@ -266,7 +266,7 @@ impl Ronda {
                 .borrow()
                 .estados
                 .get(id)
-                .is_some_and(|e| terminado(e) || *e == "con-problema")
+                .is_some_and(|e| *e == "pegado" || *e == "con-problema")
     }
 
     /// Investigadores y roles, sin repetir: las filas de la lista.
@@ -1613,27 +1613,15 @@ impl Interfaz {
             return;
         };
         let ids = r.ids();
-        let pedido: Vec<(String, Option<bool>, Option<String>)> = {
-            let pagina = r.pagina.borrow();
-            ids.iter()
-                .map(|id| {
-                    let e = pagina.get(id);
-                    (
-                        id.clone(),
-                        e.and_then(|e| e.generando),
-                        e.and_then(|e| e.fin.clone()),
-                    )
-                })
-                .collect()
-        };
+        let pedido = ids.clone();
         let visible = r.visible.borrow().clone();
         let fallidos = r.con_falla();
         let respuesta = r.nucleo.pedir(move |p| {
             let paso = p.paso_siguiente()?;
             let estados = pedido
                 .iter()
-                .map(|(id, generando, fin)| {
-                    let e = p.estado_de_panel(id, *generando, fin.as_deref())?;
+                .map(|id| {
+                    let e = p.estado_de_panel(id)?;
                     // En la revisión de pares y en los roles la Puerta no conoce los pegados fallidos: los sabe la interfaz.
                     Ok(if e == "por-pegar" && fallidos.contains(id) {
                         "con-problema"
@@ -1642,13 +1630,8 @@ impl Interfaz {
                     })
                 })
                 .collect::<std::io::Result<Vec<&'static str>>>()?;
-            let situacion = match visible.and_then(|v| pedido.iter().position(|x| x.0 == v)) {
-                Some(i) => p.situacion_de_panel(
-                    &pedido[i].0,
-                    paso.etapa,
-                    estados[i],
-                    pedido[i].2.is_some(),
-                )?,
+            let situacion = match visible.and_then(|v| pedido.iter().position(|x| *x == v)) {
+                Some(i) => p.situacion_de_panel(&pedido[i], paso.etapa, estados[i])?,
                 None => Situacion::default(),
             };
             let ronda_actual = p.ronda_actual().map(String::from);
@@ -1700,10 +1683,10 @@ impl Interfaz {
                     let situacion = r
                         .situacion_de_la_interfaz(r.visible.borrow().as_deref(), paso.etapa)
                         .unwrap_or(situacion);
-                    // ESC-016 y ESC-017: por qué no se envió, mientras el panel siga pegado sin enviar.
+                    // ESC-016 y ESC-017: por qué no se envió, mientras el panel siga pegado.
                     let sin_enviar = r.visible.borrow().as_ref().and_then(|v| {
                         let i = ids.iter().position(|x| x == v)?;
-                        (estados[i] == "pegado-falta-enviar")
+                        (estados[i] == "pegado")
                             .then(|| r.falla_envio.borrow().get(v).cloned())
                             .flatten()
                     });
@@ -1899,12 +1882,15 @@ impl Interfaz {
                     {
                         match x.estados(&r).await {
                             Ok(e) => {
-                                let terminados = e
+                                // PART-059 (AC1): «Capturar todos» captura a los pegados sin capturar.
+                                let pegados = e
                                     .into_iter()
-                                    .filter(|(id, e)| r.investigadores.contains(id) && terminado(e))
+                                    .filter(|(id, e)| {
+                                        r.investigadores.contains(id) && *e == "pegado"
+                                    })
                                     .map(|(id, _)| id)
                                     .collect();
-                                x.capturar(terminados).await;
+                                x.capturar(pegados).await;
                             }
                             Err(e) => x.resultado(&e, true),
                         }
@@ -1960,24 +1946,14 @@ impl Interfaz {
         });
     }
 
-    /// El estado de cada panel con lo último que dijo su página.
+    /// El estado de cada panel, de la Puerta (PART-059: sin lo que diga la página).
     async fn estados(&self, r: &Ronda) -> Result<Vec<(String, &'static str)>, String> {
-        let pedido: Vec<(String, Option<bool>, Option<String>)> = {
-            let pagina = r.pagina.borrow();
-            r.ids()
-                .into_iter()
-                .map(|id| {
-                    let e = pagina.get(&id);
-                    let (g, f) = (e.and_then(|e| e.generando), e.and_then(|e| e.fin.clone()));
-                    (id, g, f)
-                })
-                .collect()
-        };
+        let pedido = r.ids();
         r.nucleo
             .pedir(move |p| {
                 pedido
                     .iter()
-                    .map(|(id, g, f)| Ok((id.clone(), p.estado_de_panel(id, *g, f.as_deref())?)))
+                    .map(|id| Ok((id.clone(), p.estado_de_panel(id)?)))
                     .collect::<std::io::Result<Vec<_>>>()
             })
             .await
@@ -2055,7 +2031,7 @@ impl Interfaz {
         let n = r.investigadores.len();
         self.abrir_dialogo(
             "Antes de pegar la pregunta",
-            &format!("En cada panel, activa a mano la búsqueda web o la investigación profunda del proveedor. En investigación profunda el aviso de terminado es una estimación: captura cuando veas el informe completo. La app pega la pregunta en los {n} paneles; la revisas y la envías con «Enviar a todos» o a mano en cada uno."),
+            &format!("En cada panel, activa a mano la búsqueda web o la investigación profunda del proveedor. La app pega la pregunta en los {n} paneles; la revisas y la envías con «Enviar a todos» o a mano en cada uno. Captura cuando veas la respuesta completa."),
             false,
             Some("No volver a avisar en esta sesión"),
             &format!("Pegar en los {n}"),
@@ -2267,12 +2243,10 @@ impl Interfaz {
             let Some((titulo, indicacion)) = confirmacion_de_envio(r.etapa.get()) else {
                 return x.ocupar(&r, false);
             };
-            let ids: Vec<String> = match x.estados(&r).await {
+            let pegados: Vec<String> = match x.estados(&r).await {
                 Ok(e) => e
                     .into_iter()
-                    .filter(|(id, e)| {
-                        *e == "pegado-falta-enviar" && !r.pulsados.borrow().contains(id)
-                    })
+                    .filter(|(id, e)| *e == "pegado" && !r.pulsados.borrow().contains(id))
                     .map(|(id, _)| id)
                     .collect(),
                 Err(e) => {
@@ -2280,6 +2254,24 @@ impl Interfaz {
                     return x.resultado(&e, true);
                 }
             };
+            // PART-059 (AC1): «pegado» también es lo que ya se envió a mano; un compositor vacío no tiene qué enviar.
+            // Uno con otro texto sí entra: enviar.js lo rechaza y dice por qué (ESC-016).
+            let mut ids = Vec::new();
+            for id in pegados {
+                let panel = r.paneles.borrow().get(&id).cloned();
+                let vacio = match panel {
+                    Some(p) => p
+                        .leer_compositor(&x.spec_de(&id))
+                        .await
+                        .ok()
+                        .flatten()
+                        .is_some_and(|t| t.para_mostrar().trim().is_empty()),
+                    None => false,
+                };
+                if !vacio {
+                    ids.push(id);
+                }
+            }
             if ids.is_empty() {
                 x.ocupar(&r, false);
                 return x.resultado("No hay nada pegado sin enviar en esta etapa.", false);
@@ -3964,19 +3956,17 @@ impl Interfaz {
                 (grupo, self.con_fase(r), sin_pagina, capturar),
             ];
         }
-        // También «pegado, falta enviar»: duplicar no se puede, escribir se niega si el compositor tiene texto.
+        // También «pegado»: duplicar no se puede, escribir se niega si el compositor tiene texto.
         let estado = vista.estados.get(&v).copied().unwrap_or("por-pegar");
         let id = v.clone();
         vec![
             (
                 grupo.clone(),
                 puerta::PEGAR_AQUI.into(),
-                (accion != Some(puerta::PEGAR_AQUI) && estado != "pegado-falta-enviar").then(
-                    || {
-                        "Solo cuando el panel está por pegar, pegado sin enviar o el pegado falló."
-                            .to_string()
-                    },
-                ),
+                (accion != Some(puerta::PEGAR_AQUI) && estado != "pegado").then(|| {
+                    "Solo cuando el panel está por pegar, pegado sin enviar o el pegado falló."
+                        .to_string()
+                }),
                 Rc::new(move |x: &Rc<Interfaz>| {
                     let id = id.clone();
                     x.en_accion(move |x, _| async move { x.pegar_en_este(id).await });
@@ -4060,12 +4050,9 @@ impl Interfaz {
         let etapa = ronda::nombre_de_etapa(r.etapa.get());
         let estados = r.vista.borrow().estados.clone();
         let estado = |id: &String| estados.get(id).copied().unwrap_or("por-pegar");
-        let sin_capturar: Vec<String> = ids
+        let pegados: Vec<String> = ids
             .iter()
-            .filter(|i| {
-                let e = estado(i);
-                e == "respondiendo" || terminado(e)
-            })
+            .filter(|i| estado(i) == "pegado")
             .map(|i| nombre_proveedor(i))
             .collect();
         let capturada = ids.iter().any(|i| estado(i) == "capturado");
@@ -4087,12 +4074,13 @@ impl Interfaz {
                 ),
             )
         };
-        if !sin_capturar.is_empty() {
+        // PART-059 (T6): la app no sabe si se envió; avisa por lo pegado.
+        if !pegados.is_empty() {
             cuerpo.push_str("\n\n");
             cuerpo.push_str(&if un_panel {
-                format!("{n} tiene una respuesta que todavía no capturaste. Esa respuesta queda en el historial de {n}, pero no entra en la ronda.")
+                format!("{n} ya tenía pegada esta etapa. Si la enviaste y respondió, esa respuesta queda en el historial de {n}, pero no entra en la ronda.")
             } else {
-                format!("Tienen una respuesta sin capturar: {}. Esas respuestas quedan en el historial de cada proveedor, pero no entran en la ronda.", ronda::lista_con_y(&sin_capturar))
+                format!("Ya tenían pegada esta etapa: {}. Si la enviaste y respondieron, esas respuestas quedan en el historial de cada proveedor, pero no entran en la ronda.", ronda::lista_con_y(&pegados))
             });
         }
         if capturada {
@@ -4114,8 +4102,7 @@ impl Interfaz {
                 x.en_accion(move |x, r| async move { x.volver_a_pegar(&r, ids).await });
             }),
         );
-        self.ui
-            .set_dialogo_foco_en_cancelar(!sin_capturar.is_empty());
+        self.ui.set_dialogo_foco_en_cancelar(!pegados.is_empty());
     }
 
     /// Olvida lo que se recordaba del pegado anterior de esos paneles, abre una conversación nueva en cada uno
@@ -4365,9 +4352,7 @@ impl Interfaz {
             (
                 grupo.clone(),
                 "Capturar lo que ya está en los paneles".into(),
-                (!sin_ronda).then(|| {
-                    "Ya hay una ronda abierta: usa «Capturar los que terminaron».".to_string()
-                }),
+                (!sin_ronda).then(|| "Ya hay una ronda abierta: usa «Capturar todos».".to_string()),
                 Rc::new(|x: &Rc<Interfaz>| {
                     x.en_accion(|x, r| async move { x.capturar(r.investigadores.clone()).await })
                 }),
@@ -4682,10 +4667,6 @@ fn apartar(p: &Panel) -> Result<(), String> {
     p.sacar(ancho, alto)
 }
 
-fn terminado(estado: &str) -> bool {
-    estado.starts_with("parece-terminado")
-}
-
 /// PantallaRonda.Refrescar: la etapa, el paso, los contadores y las filas, todo de la Puerta.
 /// ESC-015: el título y la indicación de la ventana de cada etapa que envía; None en las que no envían.
 pub(crate) fn confirmacion_de_envio(etapa: &str) -> Option<(&'static str, &'static str)> {
@@ -4758,11 +4739,8 @@ fn mostrar_ronda(
     ui.set_enviar_visible(confirmacion_de_envio(paso.etapa).is_some());
     ui.set_barra_titulo(texto(&ronda::titulo_de_etapa(paso.etapa)));
     let de_investigadores: Vec<&str> = r.investigadores.iter().map(|id| estado_de(id)).collect();
-    let enviados = de_investigadores
-        .iter()
-        .filter(|e| **e == "respondiendo" || terminado(e) || **e == "capturado")
-        .count();
-    let terminados = de_investigadores.iter().filter(|e| terminado(e)).count();
+    // PART-059 (T2 y T3): solo lo que la app sabe; {p} cuenta pegados y capturados.
+    let pegados = de_investigadores.iter().filter(|e| **e == "pegado").count();
     let capturados = de_investigadores
         .iter()
         .filter(|e| **e == "capturado")
@@ -4773,10 +4751,10 @@ fn mostrar_ronda(
         && del_paso.iter().all(|id| {
             paneles.contains_key(*id) && {
                 let e = estado_de(id);
-                terminado(e) || e == "con-problema"
+                e == "pegado" || e == "con-problema"
             }
         });
-    let (texto_paso, habilitado) = puerta::texto_del_paso(paso, terminados, rol_listo);
+    let (texto_paso, habilitado) = puerta::texto_del_paso(paso, pegados, rol_listo);
     ui.set_paso_texto(texto(&texto_paso));
     ui.set_paso_habilitado(habilitado);
     ui.set_ocupado(r.ocupado.get());
@@ -4785,13 +4763,17 @@ fn mostrar_ronda(
     let investigacion = paso.etapa == "investigacion";
     ui.set_contadores(texto(&if investigacion {
         format!(
-            "Enviados {enviados} de {n} · Parecen terminados {terminados} · Capturados {capturados}"
+            "Pegados {} de {n} · Capturados {capturados} de {n}",
+            pegados + capturados
         )
     } else {
         String::new()
     }));
     ui.set_contadores_angosta(texto(&if investigacion {
-        format!("{enviados} de {n} enviados · {terminados} terminados")
+        format!(
+            "{} de {n} pegados · {capturados} capturados",
+            pegados + capturados
+        )
     } else {
         String::new()
     }));

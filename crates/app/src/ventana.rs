@@ -193,14 +193,10 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
             border-radius: 7px;
             border-width: 2px;
             border-color: root.tinta;
-            background: (root.estado == "terminado" || root.estado == "capturado") ? root.tinta : transparent;
+            background: root.estado == "capturado" ? root.tinta : transparent;
         }
-        if root.estado == "falta-enviar" : Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: root.tinta; }
-        if root.estado == "respondiendo" : Path {
-            width: 16px; height: 16px; viewbox-width: 16; viewbox-height: 16;
-            fill: root.tinta;
-            commands: "M 8 1 A 7 7 0 0 0 8 15 Z";
-        }
+        // PART-059 (T1): «pegado» es el círculo con un punto.
+        if root.estado == "pegado" : Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: root.tinta; }
         if root.estado == "capturado" : Path {
             width: 16px; height: 16px; viewbox-width: 16; viewbox-height: 16;
             stroke: root.fondo; stroke-width: 2px;

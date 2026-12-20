@@ -364,8 +364,10 @@
       "terminos": ["Qwen3", "Qwen", "Alibaba"],
       "adjuntos": {
         "maximo": 5,
-        "rechaza": []
+        "rechaza": [],
+        "rechazaConBusqueda": ["png", "jpg", "gif", "webp"]
       },
+      "_notaBusqueda": "2026-12-19, PART-058 (bench/resultados/archivos-58.json), perfil de prueba, Qwen3.7-Plus: con \"Busqueda web\" activa la pagina descarta toda imagen arrastrada (png, jpg, gif y webp) con un aviso pasajero; svg, pdf, md, txt, csv, docx y xlsx pasan. Sin busqueda y con investigacion en profundidad pasan todas.",
       "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: imagenes: 5 por mensaje (\"hasta 5 imagenes\"); documentos: 5 por ronda (\"maxima de 5 documentos\"), por separado; acepto pdf, svg, md, txt, csv, docx y xlsx; el pptx de prueba dio \"Error al analizar\" porque estaba vacio, no por formato",
       "newConversationUrl": "https://chat.qwen.ai/",
       "escritura": "insertText",
@@ -648,7 +650,7 @@
     },
     "minimax": {
       "clase": "investigador",
-      "terminos": ["MiniMax", "Mavis", "M3.1"],
+      "terminos": ["MiniMax", "Mavis", "M3.1", "M4"],
       "dominios": ["matrix-internal.oss-us-east-1.aliyuncs.com"],
       "newConversationUrl": "https://agent.minimax.io/",
       "escritura": "lineaParrafo",

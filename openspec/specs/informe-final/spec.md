@@ -104,6 +104,13 @@ Propósito: armar desde el registro un informe trazable en Markdown y PDF tamañ
 - Prueba: nueva — armar un informe con un perfil de prueba y comprobar que cada /MediaBox del PDF es [0 0 612 792].
 - Plataforma: windows
 
+### INF-015 · «Lo que se pegó» nombra los archivos de cada etapa (PART-058)
+- Qué hace: por cada etapa, el informe dice qué archivos de las respuestas recibió cada grupo de destinos y cuáles no pasaron, con su motivo. Sale del campo «adjuntos» de cada pegado y de los archivos que no pasaron, que el pegado también guarda.
+- Condición y resultado observable: «Revisión de pares: archivos de las respuestas P7-1.png y P7-3.md en Gemini, Claude, ChatGPT, Grok, Mistral y Muse.» y «Revisión de pares: no pasó P7-2.pdf: …».
+- Fuente: auditoría de la ronda de control (D94.4).
+- Prueba: automática — nucleo: un registro con archivos que pasaron y uno que no.
+- Plataforma: ambas
+
 ## Invariantes
 
 ### INV-INF-001 · Un informe nunca se sobrescribe

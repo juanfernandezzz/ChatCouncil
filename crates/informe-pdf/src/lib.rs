@@ -2,11 +2,12 @@
 //!
 //! Todo texto del Markdown entra a typst como literal de cadena: lo escribió un modelo y nunca se interpreta como
 //! marcado ni como código (INV-INF-002). El HTML crudo se ve escrito y las imágenes se escriben como texto: ninguna
-//! dirección se pide.
+//! dirección se pide. La excepción son las imágenes del redactor que el informe copió a su subcarpeta (INF-016).
 
 use nucleo::puerta::Pdf;
 use nucleo::texto::Texto;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
 use std::path::Path;
@@ -63,6 +64,8 @@ fn fijos() -> &'static Fijos {
 struct Mundo {
     id: FileId,
     fuente: Source,
+    /// PART-060 (INF-016): las imágenes del redactor junto al PDF, por su ruta en el documento.
+    imagenes: HashMap<String, Bytes>,
 }
 
 impl World for Mundo {
@@ -82,9 +85,13 @@ impl World for Mundo {
             Err(FileError::AccessDenied)
         }
     }
-    // Ningún archivo del disco ni de la red: el documento solo contiene lo que se le arma.
-    fn file(&self, _: FileId) -> FileResult<Bytes> {
-        Err(FileError::AccessDenied)
+    // Ningún archivo del disco ni de la red: el documento solo contiene lo que se le arma, y las imágenes del
+    // redactor que compilar() ya leyó.
+    fn file(&self, id: FileId) -> FileResult<Bytes> {
+        self.imagenes
+            .get(id.vpath().get_without_slash())
+            .cloned()
+            .ok_or(FileError::AccessDenied)
     }
     fn font(&self, index: usize) -> Option<Font> {
         fijos().fuentes.get(index).cloned()
@@ -138,8 +145,34 @@ fn clicable(url: &str) -> bool {
         .any(|p| u.starts_with(p))
 }
 
+/// PART-060 (INF-016): una imagen de la subcarpeta del redactor junto al PDF, por su nombre exacto. Ninguna otra
+/// dirección del texto se lee del disco ni de la red.
+fn imagen_del_redactor(carpeta: &Path, dir: &str) -> Option<Vec<u8>> {
+    let nombre = dir
+        .strip_prefix(nucleo::informe::SUBCARPETA_REDACTOR)?
+        .strip_prefix('/')?;
+    let ext = nombre.rsplit_once('.')?.1.to_ascii_lowercase();
+    if nombre.contains(['/', '\\', ':'])
+        || nombre.starts_with('.')
+        || !matches!(ext.as_str(), "png" | "jpg" | "webp" | "gif" | "svg")
+    {
+        return None;
+    }
+    std::fs::read(
+        carpeta
+            .join(nucleo::informe::SUBCARPETA_REDACTOR)
+            .join(nombre),
+    )
+    .ok()
+}
+
 /// Markdown a marcado typst. Los saltos simples son líneas sueltas, como en la Unity (`breaks: true`).
 pub fn a_typst(markdown: &str) -> String {
+    a_typst_con(markdown, &mut |_| false)
+}
+
+/// `incrustar` dice qué imágenes entran al PDF; las demás se escriben como texto.
+fn a_typst_con(markdown: &str, incrustar: &mut dyn FnMut(&str) -> bool) -> String {
     let mut o = String::with_capacity(markdown.len() * 2 + 1024);
     o.push_str(PREAMBULO);
     let opciones = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH;
@@ -151,6 +184,13 @@ pub fn a_typst(markdown: &str) -> String {
                 Event::Text(t) | Event::Code(t) => alt.push_str(t),
                 Event::End(TagEnd::Image) => {
                     let (dir, alt) = imagen.take().unwrap();
+                    if incrustar(&dir) {
+                        // El «;» cierra la llamada: lo que sigue no se lee como sus argumentos.
+                        o.push_str("#image(");
+                        literal(&dir, &mut o);
+                        o.push_str(");");
+                        continue;
+                    }
                     let escrito = if alt.is_empty() {
                         dir
                     } else {
@@ -245,10 +285,23 @@ fn mensajes<'a>(e: impl IntoIterator<Item = &'a SourceDiagnostic>) -> String {
         .join("; ")
 }
 
-fn compilar(markdown: &Texto, titulo: &str) -> Result<typst_layout::PagedDocument, String> {
+fn compilar(
+    markdown: &Texto,
+    titulo: &str,
+    carpeta: Option<&Path>,
+) -> Result<typst_layout::PagedDocument, String> {
     // typst trabaja con String: un sustituto suelto se ve como U+FFFD en el PDF (el .md conserva los bytes).
     let md = markdown.para_mostrar();
-    let mut fuente = a_typst(&md);
+    let mut imagenes = HashMap::new();
+    let mut fuente = a_typst_con(&md, &mut |dir| match carpeta
+        .and_then(|c| imagen_del_redactor(c, dir))
+    {
+        Some(b) => {
+            imagenes.insert(dir.to_string(), Bytes::new(b));
+            true
+        }
+        None => false,
+    });
     // El título va en los metadatos del PDF, como literal.
     fuente.push_str("#set document(title: ");
     literal(titulo, &mut fuente);
@@ -264,6 +317,7 @@ fn compilar(markdown: &Texto, titulo: &str) -> Result<typst_layout::PagedDocumen
     let mundo = Mundo {
         id,
         fuente: Source::new(id, fuente),
+        imagenes,
     };
     typst::compile::<typst_layout::PagedDocument>(&mundo)
         .output
@@ -321,8 +375,13 @@ fn escribir_sin_parcial(
 
 /// El PDF del informe en memoria.
 pub fn pdf_bytes(markdown: &Texto, titulo: &str) -> Result<Vec<u8>, String> {
+    pdf_bytes_en(markdown, titulo, None)
+}
+
+/// Con `carpeta`, la del PDF: sus imágenes del redactor entran al documento.
+fn pdf_bytes_en(markdown: &Texto, titulo: &str, carpeta: Option<&Path>) -> Result<Vec<u8>, String> {
     protegido(|| {
-        let documento = compilar(markdown, titulo)?;
+        let documento = compilar(markdown, titulo, carpeta)?;
         typst_pdf::pdf(&documento, &typst_pdf::PdfOptions::default()).map_err(|e| mensajes(&e))
     })
 }
@@ -332,7 +391,9 @@ pub struct PdfTypst;
 
 impl Pdf for PdfTypst {
     fn generar(&self, markdown: &Texto, ruta_pdf: &Path, titulo: &str) -> Result<(), String> {
-        let bytes = pdf_bytes(markdown, titulo)?;
+        // PART-060 (INF-016): con las imágenes del redactor; si una no se deja leer como imagen, el PDF sale sin ellas.
+        let bytes = pdf_bytes_en(markdown, titulo, ruta_pdf.parent())
+            .or_else(|_| pdf_bytes(markdown, titulo))?;
         escribir_sin_parcial(ruta_pdf, |f| f.write_all(&bytes))
     }
 }
@@ -363,7 +424,7 @@ mod pruebas {
     // INF-014: cada página mide 612 x 792 pt.
     #[test]
     fn informe_cada_pagina_es_carta() {
-        let doc = compilar(&informe_real(), "Informe").unwrap();
+        let doc = compilar(&informe_real(), "Informe", None).unwrap();
         assert!(
             doc.pages().len() > 1,
             "el informe real ocupa varias páginas"
@@ -400,6 +461,57 @@ mod pruebas {
             "la dirección del modelo no es una llamada"
         );
         pdf_bytes(&Texto::from(md.to_string()), "t").expect("compila: nada se interpretó");
+    }
+
+    fn imagenes_en(doc: &typst_layout::PagedDocument) -> usize {
+        fn en(f: &typst::layout::Frame) -> usize {
+            f.items()
+                .map(|(_, i)| match i {
+                    typst::layout::FrameItem::Image(..) => 1,
+                    typst::layout::FrameItem::Group(g) => en(&g.frame),
+                    _ => 0,
+                })
+                .sum()
+        }
+        doc.pages().iter().map(|p| en(&p.frame)).sum()
+    }
+
+    // PART-060 (INF-016): la imagen del redactor copiada junto al PDF queda incrustada; sin el archivo, o con otra
+    // dirección, va como texto.
+    #[test]
+    fn la_imagen_del_redactor_queda_incrustada_en_el_pdf() {
+        const PNG: [u8; 70] = [
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00,
+            0x00, 0x1f, 0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0xda, 0x63, 0x64, 0x60, 0xf8, 0x5f, 0x0f, 0x00, 0x02, 0x87, 0x01, 0x80, 0xeb, 0x47,
+            0xba, 0x92, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+        ];
+        let d = carpeta("redactor");
+        let md = Texto::from(
+            "#### Archivos del redactor\n\n- GLM — 1.png: imagen PNG, 0,1 KB\n![GLM — 1.png](<redactor/GLM — 1.png>)\n- GLM — 2.zip: ZIP, 1,0 KB\n",
+        );
+        // Las imágenes del PDF: los XObject de imagen que escribe krilla.
+        let es_imagen = |b: &[u8]| String::from_utf8_lossy(b).matches("/Image").count();
+        let sin = pdf_bytes_en(&md, "t", Some(&d)).unwrap();
+        std::fs::create_dir_all(d.join("redactor")).unwrap();
+        std::fs::write(d.join("redactor").join("GLM — 1.png"), PNG).unwrap();
+        assert_eq!(imagenes_en(&compilar(&md, "t", Some(&d)).unwrap()), 1);
+        assert_eq!(imagenes_en(&compilar(&md, "t", None).unwrap()), 0);
+        let otra = Texto::from(
+            "![x](<redactor/../redactor/GLM — 1.png>) ![y](</redactor/GLM — 1.png>) ![z](<redactor/GLM — 2.zip>)",
+        );
+        assert_eq!(imagenes_en(&compilar(&otra, "t", Some(&d)).unwrap()), 0);
+        PdfTypst.generar(&md, &d.join("informe.pdf"), "t").unwrap();
+        let con = std::fs::read(d.join("informe.pdf")).unwrap();
+        let directo = pdf_bytes_en(&md, "t", Some(&d)).expect("el PDF con la imagen se exporta");
+        assert!(
+            es_imagen(&con) > es_imagen(&sin) && es_imagen(&directo) == es_imagen(&con),
+            "la imagen va incrustada en el PDF: {} con, {} directo, {} sin",
+            es_imagen(&con),
+            es_imagen(&directo),
+            es_imagen(&sin)
+        );
     }
 
     // Un sustituto suelto (WTF-8) no rompe el PDF.

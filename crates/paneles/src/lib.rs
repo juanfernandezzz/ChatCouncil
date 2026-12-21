@@ -37,10 +37,12 @@ const TECHO_DESCARGA: Duration = Duration::from_secs(30);
 const TECHO_DESCARGA_PRUEBA: Duration = Duration::from_secs(3);
 /// PART-052 (CAP-017): lo que se espera a que la página empiece la descarga de cada candidato, y la captura entera
 /// de una respuesta. En las páginas de prueba son más cortos; los motivos dicen los de verdad.
+/// PART-061: con 1 s y 8 s la prueba de MiniMax (unos 7 s nominales) fallaba con la máquina cargada; con 2 s la
+/// descarga tardía de prueba (3,5 s) sigue cayendo en la cuarentena (de 2 a 5 s).
 const TECHO_EMPEZAR: Duration = Duration::from_secs(10);
-const TECHO_EMPEZAR_PRUEBA: Duration = Duration::from_secs(1);
+const TECHO_EMPEZAR_PRUEBA: Duration = Duration::from_secs(2);
 const TECHO_RESPUESTA: Duration = Duration::from_secs(90);
-const TECHO_RESPUESTA_PRUEBA: Duration = Duration::from_secs(8);
+const TECHO_RESPUESTA_PRUEBA: Duration = Duration::from_secs(20);
 /// Tras un candidato que no empezó, lo que se espera sin aceptar descargas: la tardía se cancela ahí y no pasa al
 /// siguiente. En las páginas de prueba, 3 s: la descarga tardía de prueba empieza a los 3,5 s del clic.
 const CUARENTENA: Duration = Duration::from_secs(5);
@@ -1250,6 +1252,21 @@ impl Panel {
         }
     }
 
+    /// PART-059 (AC4): la página tal como se ve, en PNG (CapturePreview de WebView2).
+    #[cfg(windows)]
+    pub fn capturar_vista(&self) -> Respuesta<Vec<u8>> {
+        match windows::capturar_vista(&self.webview) {
+            Ok(r) => r.con_techo(
+                TECHO_EJECUTAR,
+                format!(
+                    "No se pudo capturar la página: sin respuesta en {} s.",
+                    segundos(TECHO_EJECUTAR)
+                ),
+            ),
+            Err(e) => fallida(e),
+        }
+    }
+
     /// Borra todos los datos de navegación del perfil de este panel (cookies, almacenamiento, caché).
     #[cfg(windows)]
     pub fn borrar_datos(&self) -> Respuesta<()> {
@@ -1708,7 +1725,9 @@ mod windows {
         GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
         SendInput, SetFocus, VIRTUAL_KEY, VK_F1, VK_F5,
     };
-    use ::windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
+    // IStream llega con Win32_System_Com, que webview2-com-sys ya activa en windows (su CapturePreview lo pide).
+    use ::windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
+    use ::windows::Win32::UI::Shell::{DefSubclassProc, SHCreateMemStream, SetWindowSubclass};
     use ::windows::Win32::UI::WindowsAndMessaging::{
         CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDFIRST, GW_HWNDNEXT,
         GetClassNameW, GetParent, GetWindow, GetWindowRect, HWND_BOTTOM, HWND_TOP, IDC_ARROW,
@@ -1718,10 +1737,11 @@ mod windows {
     };
     use ::windows::core::{BOOL, HSTRING, Interface, PWSTR, w};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_DOWNLOAD_STATE, COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED,
-        COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS, COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW,
-        COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN,
-        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS,
+        COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_DOWNLOAD_STATE,
+        COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
+        COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW, COREWEBVIEW2_KEY_EVENT_KIND,
+        COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_PERMISSION_KIND,
+        COREWEBVIEW2_PERMISSION_KIND_MULTIPLE_AUTOMATIC_DOWNLOADS,
         COREWEBVIEW2_PERMISSION_STATE_ALLOW, COREWEBVIEW2_PROCESS_FAILED_KIND,
         COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
         COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, ICoreWebView2_3, ICoreWebView2_4,
@@ -1730,9 +1750,9 @@ mod windows {
     };
     use webview2_com::{
         AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler,
-        ClearBrowsingDataCompletedHandler, DownloadStartingEventHandler,
-        ExecuteScriptCompletedHandler, FocusChangedEventHandler, FrameCreatedEventHandler,
-        FrameDestroyedEventHandler, FrameNavigationStartingEventHandler,
+        CapturePreviewCompletedHandler, ClearBrowsingDataCompletedHandler,
+        DownloadStartingEventHandler, ExecuteScriptCompletedHandler, FocusChangedEventHandler,
+        FrameCreatedEventHandler, FrameDestroyedEventHandler, FrameNavigationStartingEventHandler,
         MoveFocusRequestedEventHandler, NavigationCompletedEventHandler,
         NavigationStartingEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
         StateChangedEventHandler, WindowCloseRequestedEventHandler,
@@ -2473,6 +2493,48 @@ mod windows {
         }
         .map_err(|e| format!("CallDevToolsProtocolMethod falló: {e}"))?;
         Ok(respuesta)
+    }
+
+    pub(crate) fn capturar_vista(webview: &WebView) -> Result<Respuesta<Vec<u8>>, String> {
+        // SAFETY: sin datos iniciales; el flujo es nuestro y vive en el manejador hasta leerlo.
+        let flujo =
+            unsafe { SHCreateMemStream(None) }.ok_or("SHCreateMemStream no dio un flujo")?;
+        let (enviar, respuesta) = canal();
+        let leer = flujo.clone();
+        let listo = CapturePreviewCompletedHandler::create(Box::new(move |r| {
+            match r.and_then(|()| bytes_del_flujo(&leer)) {
+                Ok(png) => enviar.enviar(png),
+                Err(e) => enviar.fallar(format!("CapturePreview falló: {e}")),
+            }
+            Ok(())
+        }));
+        // SAFETY: la vista es válida mientras viva el webview; el flujo y el manejador los retiene WebView2.
+        unsafe {
+            webview.webview().CapturePreview(
+                COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+                &flujo,
+                &listo,
+            )
+        }
+        .map_err(|e| format!("CapturePreview falló: {e}"))?;
+        Ok(respuesta)
+    }
+
+    fn bytes_del_flujo(flujo: &IStream) -> ::windows::core::Result<Vec<u8>> {
+        let mut largo = 0u64;
+        // SAFETY: el flujo es válido; Read escribe a lo sumo b.len() bytes en b.
+        unsafe {
+            flujo.Seek(0, STREAM_SEEK_END, Some(&mut largo))?;
+            flujo.Seek(0, STREAM_SEEK_SET, None)?;
+            let mut b = vec![0u8; usize::try_from(largo).unwrap_or(0)];
+            let mut leidos = 0u32;
+            let pedidos = u32::try_from(b.len()).unwrap_or(u32::MAX);
+            flujo
+                .Read(b.as_mut_ptr().cast(), pedidos, Some(&mut leidos))
+                .ok()?;
+            b.truncate(leidos as usize);
+            Ok(b)
+        }
     }
 
     pub(crate) fn borrar_datos(webview: &WebView) -> Result<Respuesta<()>, String> {

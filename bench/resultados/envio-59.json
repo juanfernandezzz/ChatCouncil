@@ -1,0 +1,28 @@
+{
+  "parte": "PART-059 AC8 (J2, A6: excepción de este lote, Code pulsa «Enviar a todos» y «Sí»)",
+  "fecha": "2026-12-21",
+  "binario": "release del CI de 715388f (run 50798039128, artefacto ChatCouncil-exe)",
+  "perfil": "C:\\cc-target\\perfil-prueba (perfil de prueba; nunca la app real)",
+  "ajustes": "investigadores solo MiniMax y Muse; luego restaurados (sha 9bca016c…)",
+  "texto": "el texto de prueba del lote, pegado por la app",
+  "enviadoEn": "2026-12-21T13:03:47.317Z",
+  "confirmacion": "snapshot y captura antes de enviar: el texto pegado en los 2 paneles (VIVO j2-4.png, j2-5-muse.png); diálogo «Se envía en: MiniMax, Muse» (j2-6-confirma.png)",
+  "paginas": [
+    {
+      "proveedor": "minimax",
+      "mensajesUsuario": 1,
+      "mensajesAsistente": "con respuesta (captura j2-8-minimax.png)",
+      "enviado": true,
+      "nota": "la página mostró un aviso de créditos («Fewer than 1,000 Credits remain»): es de Juan, no se tocó"
+    },
+    {
+      "proveedor": "muse",
+      "mensajesUsuario": 1,
+      "mensajesAsistente": 2,
+      "enviado": true,
+      "nota": "a los 25 s decía «Todavía se está enviando»; a los 2 min ya no, con respuesta. El clic en el avatar (antesDeEnviar, D94.3a) abrió el panel del agente: «Conectada»"
+    }
+  ],
+  "metodo": "CDP en el perfil de prueba (puerto 9222): document.querySelectorAll del selector de mensajes del usuario de cada spec (muse: [data-message-role=user]; minimax: [data-testid=user-message-bubble]). Solo conteos; ningún texto.",
+  "filasApp": "Muse y MiniMax siguen «Pegado» tras enviar; la etapa dice «Enviado en los 2 paneles. Captura cuando terminen.»"
+}

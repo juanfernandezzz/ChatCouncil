@@ -1,0 +1,31 @@
+{
+  "parte": "PART-059",
+  "ac": 7,
+  "medidoEn": "2026-12-19",
+  "perfil": "C:\\cc-target\\perfil-prueba, «MiniMax Code» (agent.minimax.io), sin enviar; chat nuevo al terminar",
+  "selector": "[data-testid=\"send-button\"]",
+  "existe": true,
+  "coincidencias": 1,
+  "elemento": "div",
+  "antesDePegar": {
+    "ariaDisabled": "true"
+  },
+  "trasPegar": {
+    "ariaDisabled": null,
+    "habilitado": true
+  },
+  "enviarJs": "desactivado() ya lee aria-disabled, así que espera al pegado y pulsa",
+  "spec": {
+    "composer": {
+      "selector": "div[data-testid=\"message-textarea\"][contenteditable=\"true\"]",
+      "kind": "contenteditable"
+    },
+    "submit": {
+      "kind": "click",
+      "selector": "[data-testid=\"send-button\"]"
+    },
+    "escritura": "lineaParrafo",
+    "newConversationUrl": "https://agent.minimax.io/",
+    "alDia": true
+  }
+}

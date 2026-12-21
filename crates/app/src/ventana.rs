@@ -193,14 +193,10 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
             border-radius: 7px;
             border-width: 2px;
             border-color: root.tinta;
-            background: (root.estado == "terminado" || root.estado == "capturado") ? root.tinta : transparent;
+            background: root.estado == "capturado" ? root.tinta : transparent;
         }
-        if root.estado == "falta-enviar" : Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: root.tinta; }
-        if root.estado == "respondiendo" : Path {
-            width: 16px; height: 16px; viewbox-width: 16; viewbox-height: 16;
-            fill: root.tinta;
-            commands: "M 8 1 A 7 7 0 0 0 8 15 Z";
-        }
+        // PART-059 (T1): «pegado» es el círculo con un punto.
+        if root.estado == "pegado" : Rectangle { width: 5px; height: 5px; border-radius: 2.5px; background: root.tinta; }
         if root.estado == "capturado" : Path {
             width: 16px; height: 16px; viewbox-width: 16; viewbox-height: 16;
             stroke: root.fondo; stroke-width: 2px;
@@ -339,8 +335,14 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         in property <Fila> fila;
         // El origen («clic», «Enter», «Espacio», «lector») solo lo usa el diagnóstico (PART-040).
         callback activar(string);
+        // PART-059 (AC5): con el botón izquierdo apretado, más de 6 px arrastra la fila; al soltarla se mueve tantas
+        // filas como se corrió. Un clic corto sigue seleccionando: «arrastro» se borra al apretar, no al soltar,
+        // porque la TouchArea llama a clicked antes que al pointer-event de soltar.
+        callback mover(int);
+        property <bool> arrastrando;
+        property <bool> arrastro;
         min-height: 48px;
-        background: fila.actual ? Enfasis.fondo.transparentize(70%) : transparent;
+        background: root.arrastrando ? Enfasis.fondo.transparentize(85%) : fila.actual ? Enfasis.fondo.transparentize(70%) : transparent;
         // PART-047: en oscuro el cian al 30 % da 2,33:1 contra el fondo; el borde #00FFFF la delimita (WCAG 1.4.11).
         border-width: fila.actual ? 1px : 0px;
         border-color: Palette.color-scheme == ColorScheme.dark ? Enfasis.fondo : Enfasis.color-borde;
@@ -352,7 +354,24 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         accessible-action-default => { if (!Modal.abierto) { root.activar("lector"); } }
         property <bool> enfocado: fs.has-focus;
         changed enfocado => { if (self.enfocado && Modal.abierto) { Modal.escapes += 1; } }
-        ta := TouchArea { clicked => { fs.focus(); root.activar("clic"); } }
+        ta := TouchArea {
+            mouse-cursor: root.arrastrando ? MouseCursor.grabbing : MouseCursor.default;
+            pointer-event(e) => {
+                if (e.kind == PointerEventKind.down) { root.arrastro = false; }
+                if (e.kind == PointerEventKind.up && root.arrastrando) {
+                    root.arrastrando = false;
+                    root.mover(round((self.mouse-y - self.pressed-y) / root.height));
+                }
+                if (e.kind == PointerEventKind.cancel) { root.arrastrando = false; }
+            }
+            moved => {
+                if (self.pressed && !root.arrastrando && !Modal.abierto && abs(self.mouse-y - self.pressed-y) > 6px) {
+                    root.arrastrando = true;
+                    root.arrastro = true;
+                }
+            }
+            clicked => { if (!root.arrastro) { fs.focus(); root.activar("clic"); } }
+        }
         // PART-040: sin esto el FocusScope, que va encima, se queda con la presión del primer clic y la TouchArea
         // de abajo nunca recibe el `clicked` (diagnóstico: clic-fila no llegaba; el segundo clic, con foco, sí).
         fs := FocusScope {
@@ -399,6 +418,9 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         // PART-039 (E): dónde empieza la página y dónde la lista; la prueba de la interfaz las compara.
         out property <length> pagina-y: pagina.absolute-position.y;
         out property <length> lista-y: lista.absolute-position.y;
+        // PART-059 (AC5): dónde empieza la primera fila de los investigadores; la prueba de la interfaz arrastra ahí.
+        out property <length> filas-x: filas-inv.absolute-position.x;
+        out property <length> filas-y: filas-inv.absolute-position.y;
         out property <bool> compacta: root.ancho-visto < 600px;
         out property <bool> riel-visible: !root.primer-arranque && !root.compacta;
         // A4 (D28): al cambiar de clase, lo enfocado puede dejar de existir y F1 a F5 no llegarían (como en D49).
@@ -447,8 +469,12 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         callback accion-panel();
         callback mover(int);
         // IFZ-024: el diálogo propio, con la página apartada mientras está abierto.
+        // PART-059 (AC4): con un menú, un diálogo o el cajón abiertos, la página se esconde y en su área va su captura
+        // reducida, estirada con filtro suave, bajo un velo negro de 0,55, sin animación.
+        in property <bool> velo-visible;
+        in property <image> velo-imagen;
         in-out property <bool> capa-abierta;
-        changed capa-abierta => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-de-la-capa(); } }
+        changed capa-abierta => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); root.cuenta-area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-de-la-capa(); } }
         // ESC-015: la ventana de «Enviar a todos» devuelve el foco a su botón, si sigue a la vista.
         in property <string> capa-cual;
         function devolver-foco-de-la-capa() {
@@ -482,7 +508,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         // D6, D7: los menús. El origen es el botón que lo abrió, en coordenadas de la ventana.
         in property <[Renglon]> menu-items;
         in-out property <bool> menu-abierto;
-        changed menu-abierto => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-del-menu(); } }
+        changed menu-abierto => { Modal.abierto = root.cajon-abierto || root.capa-abierta || root.menu-abierto; root.area-cambio(); root.cuenta-area-cambio(); if (!root.cajon-abierto && !root.capa-abierta && !root.menu-abierto) { root.devolver-foco-del-menu(); } }
         // A3 (D28): qué botón abrió el menú; al cerrarse, el foco vuelve a él si sigue a la vista.
         property <string> menu-cual;
         function devolver-foco-del-menu() {
@@ -502,6 +528,8 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
         in property <bool> investigadores-visibles: true;
         callback seleccionar(string);
         callback origen-fila(string);
+        // PART-059 (AC5): la fila arrastrada y cuántas filas se movió (negativo, hacia arriba).
+        callback mover-fila(string, int);
         out property <length> area-x: pagina.absolute-position.x;
         out property <length> area-y: pagina.absolute-position.y;
         out property <length> area-ancho: pagina.width;
@@ -754,11 +782,15 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                         spacing: 2px;
                                         alignment: start;
                                         if root.investigadores-visibles : Text { text: root.titulo-investigadores; font-weight: 600; color: Palette.foreground; }
-                                        for f in root.filas : FilaPanel {
-                                            visible: f.visible && !f.rol;
-                                            height: (f.visible && !f.rol) ? self.min-height : 0px;
-                                            fila: f;
-                                            activar(o) => { root.origen-fila(o); root.seleccionar(f.id); }
+                                        filas-inv := VerticalLayout {
+                                            spacing: 2px;
+                                            for f in root.filas : FilaPanel {
+                                                visible: f.visible && !f.rol;
+                                                height: (f.visible && !f.rol) ? self.min-height : 0px;
+                                                fila: f;
+                                                activar(o) => { root.origen-fila(o); root.seleccionar(f.id); }
+                                                mover(p) => { root.mover-fila(f.id, p); }
+                                            }
                                         }
                                         if root.roles-visibles : Text { text: "Verificación e integración"; font-weight: 600; color: Palette.foreground; }
                                         for f in root.filas : FilaPanel {
@@ -766,6 +798,7 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                             height: (f.visible && f.rol) ? self.min-height : 0px;
                                             fila: f;
                                             activar(o) => { root.origen-fila(o); root.seleccionar(f.id); }
+                                            mover(p) => { root.mover-fila(f.id, p); }
                                         }
                                     }
                                 }
@@ -780,6 +813,18 @@ export struct CasillaDialogo { texto: string, marcada: bool, fija: bool }
                                     changed height => { root.area-cambio(); }
                                     changed x => { root.area-cambio(); }
                                     changed y => { root.area-cambio(); }
+                                    if root.velo-visible : Rectangle {
+                                        clip: true;
+                                        Image {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            source: root.velo-imagen;
+                                            image-fit: fill;
+                                            image-rendering: smooth;
+                                            accessible-role: none;
+                                        }
+                                        Rectangle { background: #000000; opacity: 0.55; }
+                                    }
                                 }
                             }
                         }

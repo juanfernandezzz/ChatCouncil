@@ -1,0 +1,73 @@
+{
+  "parte": "PART-060",
+  "ac": 1,
+  "medidoEn": "2026-12-20",
+  "perfil": "C:\\cc-target\\perfil-prueba; T12 pegado por la app de prueba (CDP Input.insertText en #chat-input) y enviado por Juan con el botón de GLM (J1); el selector de modelo mostraba «GLM-5.4 Max», cuenta Free",
+  "respuesta": {
+    "turnosDelAsistente": 1,
+    "imagenesEnLinea": 0,
+    "imgDelTurno": "solo los iconos de las tarjetas, 40 × 40 (/icons/png.svg, /icons/md.svg, /icons/any.svg): el umbral de 128 × 128 de binarios.js los deja fuera",
+    "tarjetasDeArchivo": {
+      "cantidad": 3,
+      "extensiones": [
+        "png",
+        "md",
+        "zip"
+      ],
+      "estructura": "ul.not-prose > li, cada una con un botón de vista previa y un botón de menú"
+    },
+    "enlacesEnElTexto": {
+      "cantidad": 3,
+      "selector": "a.chat-md-link[data-sandbox-file]",
+      "href": "ruta del sandbox (/home/z/my-project/download/…), no una URL descargable: no se usan"
+    },
+    "dondeEstaLaLista": "fuera del nodo de assistantMessage y dentro de .chat-assistant: por eso binarios.turno = .chat-assistant"
+  },
+  "selectores": {
+    "turno": {
+      "selector": ".chat-assistant",
+      "estable": "clase de la página",
+      "dependeDelIdioma": false
+    },
+    "abrirAntes": {
+      "selector": "ul.not-prose > li button[aria-haspopup=\"menu\"]",
+      "coincidencias": 3,
+      "estable": "aria-haspopup del menú (Radix)",
+      "dependeDelIdioma": false,
+      "noUsado": "aria-label «More {nombre}», en inglés"
+    },
+    "menu": {
+      "selector": "[role=\"menu\"]",
+      "items": 2,
+      "nota": "se abre en el body (portal de Radix), fuera del turno"
+    },
+    "boton": {
+      "selector": "[role=\"menu\"] [role=\"menuitem\"]:has(svg[data-icon=\"download-16\"])",
+      "coincidencias": 1,
+      "estable": "svg[data-icon=\"download-16\"]",
+      "dependeDelIdioma": false,
+      "noUsado": "texto «Download»; el otro ítem es «Preview» con svg[data-icon=\"eye\"]"
+    }
+  },
+  "descargaComprobada": {
+    "paso": "abrir el menú de la tarjeta .md y pulsar el ítem de descarga, con eventos de descarga de CDP",
+    "eventos": [
+      "Browser.downloadWillBegin (.md)",
+      "downloadProgress inProgress × 6",
+      "downloadProgress completed"
+    ],
+    "nota": "fuera de una captura la app deja la descarga al navegador (crates/paneles/src/lib.rs:1938): el archivo de 150 B quedó en la carpeta Descargas de Juan"
+  },
+  "spec": {
+    "binarios": {
+      "turno": ".chat-assistant",
+      "descargas": [
+        {
+          "abrirAntes": "ul.not-prose > li button[aria-haspopup=\"menu\"]",
+          "boton": "[role=\"menu\"] [role=\"menuitem\"]:has(svg[data-icon=\"download-16\"])"
+        }
+      ]
+    }
+  },
+  "noMedido": "una imagen en línea de GLM: esta respuesta no trajo ninguna, así que la spec no lleva «imagenes»"
+}

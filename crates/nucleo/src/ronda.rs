@@ -566,11 +566,7 @@ pub fn funciones_de_roles(roles: &RolesElegidos) -> Vec<(String, &'static str)> 
 pub fn icono_y_palabra(estado: &str) -> (&'static str, &'static str) {
     match estado {
         "por-pegar" => ("por-pegar", "Por pegar"),
-        "pegado-falta-enviar" => ("falta-enviar", "Pegado, falta que envíes"),
-        "respondiendo" => ("respondiendo", "Respondiendo"),
-        "parece-terminado-observado" | "parece-terminado-deducido" => {
-            ("terminado", "Parece terminado")
-        }
+        "pegado" => ("pegado", "Pegado"),
         "capturado" => ("capturado", "Capturado"),
         "con-problema" => ("problema", "Con problema"),
         _ => ("", ""),
@@ -633,22 +629,16 @@ mod pruebas {
     #[test]
     fn cada_estado_de_panel_tiene_su_simbolo_y_su_palabra() {
         assert_eq!(icono_y_palabra("por-pegar"), ("por-pegar", "Por pegar"));
-        assert_eq!(
-            icono_y_palabra("pegado-falta-enviar"),
-            ("falta-enviar", "Pegado, falta que envíes")
-        );
-        assert_eq!(
-            icono_y_palabra("respondiendo"),
-            ("respondiendo", "Respondiendo")
-        );
-        assert_eq!(
-            icono_y_palabra("parece-terminado-observado"),
-            ("terminado", "Parece terminado")
-        );
-        assert_eq!(
-            icono_y_palabra("parece-terminado-deducido"),
-            ("terminado", "Parece terminado")
-        );
+        // PART-059 (AC1, T1): cuatro estados; la app no dice si la página respondió.
+        assert_eq!(icono_y_palabra("pegado"), ("pegado", "Pegado"));
+        for viejo in [
+            "pegado-falta-enviar",
+            "respondiendo",
+            "parece-terminado-observado",
+            "parece-terminado-deducido",
+        ] {
+            assert_eq!(icono_y_palabra(viejo), ("", ""), "{viejo}");
+        }
         assert_eq!(icono_y_palabra("capturado"), ("capturado", "Capturado"));
         assert_eq!(
             icono_y_palabra("con-problema"),

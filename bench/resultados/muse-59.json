@@ -1,0 +1,39 @@
+{
+  "parte": "PART-059",
+  "ac": 6,
+  "medidoEn": "2026-12-19",
+  "perfil": "C:\\cc-target\\perfil-prueba, sin enviar; texto sintético de 72 caracteres pegado con la op escribir; compositor vaciado al recargar",
+  "botonDeEnviar": {
+    "selector": "button[data-pel-click=chat_send_message]",
+    "conElCompositorVacio": "no existe",
+    "trasPegar": {
+      "existe": true,
+      "disabled": false,
+      "ariaDisabled": null
+    },
+    "trasElClicEnElAvatar": {
+      "disabled": false
+    },
+    "lectura": "el botón se habilita al pegar, con o sin el clic: su estado no revela que Muse no enviará"
+  },
+  "avatar": {
+    "selectorMedido": "[data-hatch-avatar-interaction]",
+    "rol": "role=button",
+    "ariaLabel": "cambia con el idioma y con el estado (antes «Avatar del agente», después «Avatar de Muse» o «Muse»): no sirve de selector"
+  },
+  "alHacerClic": [
+    "se abre un panel lateral: aparece button[aria-label=\"Cerrar panel\"] (457 a 575 ms con un clic de JS, 3 corridas)",
+    "aparece un segundo [data-hatch-avatar-interaction] dentro del panel",
+    "la insignia de estado bajo el avatar desaparece; el panel muestra el estado del agente: «Preparándose» a los 2,5 s en frío y luego «Conectada»; ya despierto, «Conectada» a los 0,46 a 1,7 s",
+    "la lista de chats pasa de marcadores de carga a la lista cargada y aparece el historial del chat"
+  ],
+  "trasRecargar": "el agente sigue despierto un tiempo: sin insignia de inactividad",
+  "clicDeJS": "element.click() basta: abre el panel igual que un clic del ratón",
+  "spec": {
+    "antesDeEnviar": {
+      "selector": "[data-hatch-avatar-interaction]",
+      "esperaMs": 3000
+    },
+    "motivo": "Juan observó que sin ese clic Muse no envía (D94.3a); la espera cubre el «Preparándose» medido en frío"
+  }
+}

@@ -304,7 +304,15 @@ fn es_letra_o_numero(t: &[u16], i: usize) -> bool {
     char::from_u32(punto).is_some_and(char::is_alphanumeric)
 }
 
-/// P1..Pn en el orden fijo del pool; un id repetido se queda con su última posición.
+/// PART-058 (AC5): el orden de los P de una ronda nueva, el pool barajado con una semilla derivada de la de la ronda
+/// («|p»), para que no sea el barajado de los O## del integrador. El sello lo persiste.
+pub fn orden_de_los_p<'a>(pool: &[&'a str], semilla: &Texto) -> Vec<&'a str> {
+    let mut s = semilla.clone();
+    s.empujar_str("|p");
+    barajar(pool, hash_semilla(&s))
+}
+
+/// P1..Pn en el orden dado (el del pool, o el de orden_de_los_p); un id repetido se queda con su última posición.
 pub fn codigos_estables(ids: &[&str]) -> HashMap<String, String> {
     ids.iter()
         .enumerate()
@@ -741,10 +749,12 @@ pub struct CuerposPorInvestigador {
 }
 
 /// Los cuerpos de todos los investigadores. `respuestas` es exactamente el pool y `pool_orden` el mismo
-/// conjunto en el orden declarado, de donde salen los P#. El token va inyectado para las pruebas.
+/// conjunto en el orden declarado; los P# salen de `orden_p` (PART-058: el del sello o el de orden_de_los_p). El
+/// token va inyectado para las pruebas.
 pub fn armar_cuerpos_por_investigador(
     respuestas: &[RespuestaParaOperar],
     pool_orden: &[&str],
+    orden_p: &[&str],
     semilla: u32,
     d: &Delatores,
     generar_token: &mut dyn FnMut() -> String,
@@ -769,7 +779,7 @@ pub fn armar_cuerpos_por_investigador(
     // Cada respuesta limpia pasa a Texto una sola vez; los cuerpos de los investigadores la clonan.
     let limpios_texto: Vec<Texto> = limpios.iter().map(|c| Texto::desde_utf16(c)).collect();
     let suma_total: usize = largo_por.values().sum();
-    let codigos = codigos_estables(pool_orden);
+    let codigos = codigos_estables(orden_p);
     let codigo_de = |id: &str| codigos.get(id).cloned().unwrap_or_default();
 
     let mut cuerpos = Vec::with_capacity(pool_orden.len());
@@ -1555,6 +1565,7 @@ mod pruebas {
             "MiniMax".into(),
             "Mavis".into(),
             "M3.1".into(),
+            "M4".into(),
         ]);
         let mut de_specs = todos().terminos().to_vec();
         unity.sort();
@@ -1659,6 +1670,34 @@ mod pruebas {
         // 𝐀 (letra) y 𝟏 (dígito) vienen en pares de surrogates: el límite se mira por punto de código.
         assert_eq!(tapado("𝐀Claude y Claude𝟏"), ("𝐀Claude y Claude𝟏".into(), 0));
         assert_eq!(tapado("GPT-4o y GPT-5"), ("▮▮▮-4o y ▮▮▮".into(), 2));
+    }
+
+    // PART-058 (AC5): el orden de los P sale de la semilla de la ronda, con otro barajado que el de los O##.
+    #[test]
+    fn el_orden_de_los_p_cambia_con_la_semilla_y_no_es_el_de_los_o() {
+        let pool = [
+            "chatgpt", "gemini", "claude", "grok", "mistral", "muse", "minimax",
+        ];
+        let a = orden_de_los_p(&pool, &t("semilla-a"));
+        let b = orden_de_los_p(&pool, &t("semilla-b"));
+        assert_ne!(a, b, "dos semillas, dos permutaciones");
+        assert_eq!(
+            a,
+            orden_de_los_p(&pool, &t("semilla-a")),
+            "la misma semilla, la misma"
+        );
+        let mut ordenada = a.clone();
+        ordenada.sort_unstable();
+        let mut esperada = pool.to_vec();
+        esperada.sort_unstable();
+        assert_eq!(ordenada, esperada, "es una permutación del pool");
+        for s in ["semilla-a", "semilla-b"] {
+            assert_ne!(
+                orden_de_los_p(&pool, &t(s)),
+                barajar(&pool, hash_semilla(&t(s))),
+                "no es el barajado de los O##"
+            );
+        }
     }
 
     #[test]
@@ -1977,8 +2016,10 @@ mod pruebas {
                 urls_citadas: vec![],
             })
             .collect();
-        let a = armar_cuerpos_por_investigador(&respuestas, &pool, 7, &todos(), &mut || "t".into())
-            .unwrap();
+        let a = armar_cuerpos_por_investigador(&respuestas, &pool, &pool, 7, &todos(), &mut || {
+            "t".into()
+        })
+        .unwrap();
         assert_eq!(a.cuerpos.len(), pool.len());
         for k in &a.cuerpos {
             let mut incluidos = k.proveedores_incluidos.clone();
@@ -2004,6 +2045,7 @@ mod pruebas {
             let mut n = 0;
             let r = armar_cuerpos_por_investigador(
                 &respuestas,
+                &pool,
                 &pool,
                 SEMILLA_CUERPOS,
                 &unity(),

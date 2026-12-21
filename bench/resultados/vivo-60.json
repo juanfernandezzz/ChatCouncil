@@ -1,0 +1,134 @@
+{
+  "parte": "PART-060 AC4 y AC5",
+  "fecha": "2026-12-21",
+  "binario": "release del CI 50742162714 sobre 8596424, en C:\\cc-target\\b58\\ci-8596424, con -datos C:\\cc-target\\perfil-prueba y puerto de depuración solo en ese perfil",
+  "ronda": "25cae1b6 (la ronda abierta del perfil de prueba, en «3 Revisión de pares»); bdf286c4 no se puede reabrir: el Historial solo lista",
+  "enviado": "nada: pegado sin enviar; el diálogo de «Enviar a todos» se abrió para la captura y se cerró con «No, todavía no»",
+  "destinos": [
+    {
+      "panel": "grok",
+      "via": "Pegar la revisión de pares en los paneles",
+      "fila": "Pegado",
+      "adjuntos": [
+        "respuestas-…-d92eb2.txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "noPasaron": null,
+      "ms_texto": 13618,
+      "ms_adjuntos": 881
+    },
+    {
+      "panel": "minimax",
+      "via": "Pegar la revisión de pares en los paneles",
+      "fila": "Pegado",
+      "adjuntos": [
+        "respuestas-…-f2e66c.txt"
+      ],
+      "noPasaron": null,
+      "ms_texto": 5902,
+      "ms_adjuntos": 620,
+      "nota": "MiniMax es P6: sus propios archivos no van en su revisión"
+    },
+    {
+      "panel": "gemini",
+      "via": "Pegar la revisión de pares aquí (tras vaciar un borrador viejo)",
+      "fila": "Pegado",
+      "adjuntos": [
+        "respuestas-…-d8842f.txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "noPasaron": null,
+      "ms_texto": 1890,
+      "ms_adjuntos": 498
+    },
+    {
+      "panel": "claude",
+      "via": "Más… → Volver a pegar en este panel…",
+      "fila": "Pegado",
+      "adjuntos": [
+        "respuestas-…-287753.txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "noPasaron": null,
+      "ms_texto": 792,
+      "ms_adjuntos": 951
+    },
+    {
+      "panel": "mistral",
+      "via": "Más… → Volver a pegar en este panel…",
+      "fila": "Pegado",
+      "adjuntos": [
+        "respuestas-…-257e35.txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "noPasaron": null,
+      "ms_texto": 4179,
+      "ms_adjuntos": 536
+    },
+    {
+      "panel": "chatgpt",
+      "via": "Más… → Volver a pegar en este panel… (dos veces; ver hallazgos)",
+      "fila": "Pegado",
+      "adjuntos": [
+        "respuestas-…-3c3794.txt",
+        "P6-1.png",
+        "P6-2.pdf",
+        "P6-3.md"
+      ],
+      "noPasaron": null,
+      "ms_texto": 5274,
+      "ms_adjuntos": 907
+    },
+    {
+      "panel": "muse",
+      "via": "Pegar la revisión de pares en los paneles",
+      "fila": "Con problema",
+      "adjuntos": [],
+      "error": "compositor no encontrado: la página de Muse del perfil de prueba pide iniciar sesión"
+    }
+  ],
+  "p5_2_pdf": "no aplica en 25cae1b6: en esa ronda solo P6 tiene archivos (3 hechos «archivo»); P5-2.pdf es de bdf286c4, que la app no reabre. Su paso a Gemini (tope 10) queda medido en pegado-58.json con el arnés",
+  "capturas": {
+    "velo_ronda": "C:\\cc-target\\b58\\vivo-1797837458047\\velo-ronda.png",
+    "velo_mas": "C:\\cc-target\\b58\\vivo-1797837458047\\velo-mas.png",
+    "velo_enviar_a_todos": "C:\\cc-target\\b58\\vivo-1797837458047\\velo-enviar.png",
+    "velo_dialogo_pegar": "C:\\cc-target\\b58\\vivo-1797837458047\\tras-clic2.png",
+    "orden_tras_reinicio": "C:\\cc-target\\b58\\vivo-1797837458047\\orden-tras-reinicio.png"
+  },
+  "orden_arrastrado": {
+    "arrastre": "fila Muse soltada sobre Gemini con el ratón (agent-desktop drag --headed)",
+    "antes": "Gemini > Claude > Grok > Mistral > ChatGPT > MiniMax > Muse",
+    "despues": "Muse > Gemini > Claude > Grok > Mistral > ChatGPT > MiniMax",
+    "apariencia_json": {
+      "orden": [
+        "muse",
+        "gemini",
+        "claude",
+        "grok",
+        "mistral",
+        "chatgpt",
+        "minimax",
+        "glm",
+        "qwen",
+        "deepseek",
+        "perplexity"
+      ]
+    },
+    "tras_reiniciar": "Muse > Gemini > Claude > Grok > Mistral > ChatGPT > MiniMax (igual)"
+  },
+  "linea_base_unity": "bench/ no tiene una medida del pegado de la Unity: e8-comparacion.json trae M1a y M2 (y unity-0.1.41-pc.json M5); M3, la que necesita una ronda real, quedó para E9 (docs/specs/E8-entrega-y-medicion.md). Sin comparación",
+  "hallazgos": [
+    "Cuatro compositores (Gemini, Claude, Mistral, ChatGPT) tenían el borrador de un pegado anterior (≈7.000 caracteres) y la app no escribió encima, como manda; se vaciaron por CDP en el perfil de prueba. En Claude seguían 4 adjuntos viejos, que «Volver a pegar» descarta al abrir una conversación nueva",
+    "ChatGPT mostró un aviso propio de la página («Chat y Work, todo en un solo lugar») sobre el compositor: el texto entró, pero el arrastre de los 4 archivos cayó sobre el aviso y WebView2 abrió cada archivo en una ventana nueva de la app (4 ventanas). La app dio el pegado por bueno (ok, ms_adjuntos 907). Al volver a pegar, sin el aviso, los 4 quedaron adjuntos. La app no comprueba que el adjunto quedó (lo pide a Juan en el texto de la etapa)",
+    "ms_texto de Grok (13,6 s) incluye abrir la conversación nueva y esperar el compositor",
+    "Tras reiniciar, las filas vuelven a «Por pegar» aunque el registro tiene los pegados de la ronda"
+  ]
+}

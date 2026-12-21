@@ -70,10 +70,22 @@ fn linea_de_participacion(p: &ParticipacionInvestigador) -> String {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RedaccionParaInforme {
     pub redactor_id: String,
+    /// PART-060 (INF-016): los archivos de su respuesta, en el orden en que se capturaron.
+    pub archivos: Vec<ArchivoDelRedactor>,
     pub controles: Vec<String>,
     pub cuerpo: Texto,
     /// D62: (etiqueta, verificadorId) de las verificaciones A y B que recibió; vacía = sin clave.
     pub sello_verificaciones: Vec<(String, String)>,
+}
+
+/// PART-060 (T8): un archivo del redactor como lo lista el informe.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ArchivoDelRedactor {
+    /// «{Proveedor} — {k}.{ext}», también su nombre en la subcarpeta «redactor».
+    pub nombre: String,
+    /// «{etiqueta}, {tamaño}».
+    pub detalle: String,
+    pub imagen: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -161,6 +173,8 @@ pub const SUBCARPETA_RESPUESTAS: &str = "Respuestas de los investigadores";
 pub const SUBCARPETA_REVISIONES: &str = "Revisiones de pares";
 /// PART-051 (CAP-017): las imágenes y archivos que entregaron los investigadores.
 pub const SUBCARPETA_ARCHIVOS: &str = "Archivos de los investigadores";
+/// PART-060 (INF-016): la subcarpeta de los archivos del redactor; el PDF solo muestra imágenes de ella.
+pub const SUBCARPETA_REDACTOR: &str = "redactor";
 
 /// PART-037 (C): las partes del informe que la persona eligió conservar. El informe final siempre va.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -684,6 +698,18 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
             marcar_referencias(&r.cuerpo, &existentes),
             "".into(),
         ]);
+        // T8 (PART-060): lo que trajo su respuesta; las imágenes, debajo de su línea.
+        if !r.archivos.is_empty() {
+            partes.extend(["#### Archivos del redactor".into(), "".into()]);
+            for a in &r.archivos {
+                partes.push(format!("- {}: {}", a.nombre, a.detalle).into());
+                if a.imagen {
+                    partes
+                        .push(format!("![{n}](<{SUBCARPETA_REDACTOR}/{n}>)", n = a.nombre).into());
+                }
+            }
+            partes.push("".into());
+        }
     }
     if let Some(r) = rescate {
         partes.extend([ENCABEZADO_RESCATE.into(), "".into(), r, "".into()]);
@@ -1199,6 +1225,7 @@ pub(crate) mod pruebas {
                 .unwrap_or_default(),
             redaccion: opc(e, "redaccion").map(|r| RedaccionParaInforme {
                 redactor_id: st(campo(r, "redactorId")),
+                archivos: Vec::new(),
                 controles: strs(campo(r, "controles")),
                 cuerpo: tx(campo(r, "cuerpo")),
                 sello_verificaciones: opc(r, "selloVerificaciones")

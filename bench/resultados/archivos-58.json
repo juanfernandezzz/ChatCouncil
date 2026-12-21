@@ -1,0 +1,192 @@
+{
+  "parte": "PART-058",
+  "ac": [
+    1,
+    2
+  ],
+  "medidoEn": "2026-12-19",
+  "fuente": {
+    "registro": "copia de conversaciones/aacbf12c-93be-4ae4-bb21-d70881225c57.v2.jsonl",
+    "diagnostico": "copia de diagnostico/2026-12-19.jsonl",
+    "pdf": "copia de archivos/07612700-e75c-4488-9f75-6395a366f302/fb327d1a….pdf",
+    "sha256": "C:/cc-target/b58/copia-real/sha256.txt: cada original igual antes y después de copiar"
+  },
+  "ronda": "07612700-e75c-4488-9f75-6395a366f302",
+  "ac1": {
+    "pegadosDeLaVerificacion": [
+      {
+        "proveedor": "qwen",
+        "adjuntos": 2,
+        "nombres": [
+          "P7-1.png",
+          "P7-3.md"
+        ],
+        "bytesTexto": 23908,
+        "pegadoEn": "2026-12-19T04:12:15.411Z"
+      },
+      {
+        "proveedor": "deepseek",
+        "adjuntos": 2,
+        "nombres": [
+          "P7-1.png",
+          "P7-3.md"
+        ],
+        "bytesTexto": 23908,
+        "pegadoEn": "2026-12-19T04:12:19.800Z"
+      },
+      {
+        "proveedor": "perplexity",
+        "adjuntos": 0,
+        "nombres": [],
+        "bytesTexto": 23434,
+        "pegadoEn": "2026-12-19T04:12:27.662Z",
+        "nota": "el hecho no trae el campo adjuntos"
+      }
+    ],
+    "eventosDelDiagnostico": [
+      {
+        "t": "2026-12-19T01:12:10.604",
+        "ev": "clic-fila",
+        "id": "qwen",
+        "visible_antes": "kimi",
+        "visible_despues": "qwen",
+        "es_frente": true
+      },
+      {
+        "t": "2026-12-19T01:12:14.879",
+        "ev": "pegado",
+        "panel": "qwen",
+        "ok": true,
+        "caracteresEscritos": 23658,
+        "caracteresPresentes": 23658
+      },
+      {
+        "t": "2026-12-19T01:12:15.887",
+        "ev": "clic-fila",
+        "id": "deepseek",
+        "visible_antes": "qwen",
+        "visible_despues": "deepseek",
+        "es_frente": true
+      },
+      {
+        "t": "2026-12-19T01:12:19.291",
+        "ev": "pegado",
+        "panel": "deepseek",
+        "ok": true,
+        "caracteresEscritos": 23658,
+        "caracteresPresentes": 23658
+      },
+      {
+        "t": "2026-12-19T01:12:19.975",
+        "ev": "clic-fila",
+        "id": "perplexity",
+        "visible_antes": "deepseek",
+        "visible_despues": "perplexity",
+        "es_frente": true
+      },
+      {
+        "t": "2026-12-19T01:12:27.653",
+        "ev": "pegado",
+        "panel": "perplexity",
+        "ok": true,
+        "caracteresEscritos": 23184,
+        "caracteresPresentes": 23184
+      }
+    ],
+    "leidoDelDiagnostico": "Ningún evento del arrastre de los archivos de las respuestas: la app solo anota «adjunto» para su archivo propio. El hecho «pegado» lista lo que se arrastró, no lo que la página recibió: si el arrastre hubiera fallado, no_recibidos() los habría sacado del hecho. Entre el texto de Qwen (01:12:14.879) y su pegadoEn (01:12:15.411) pasa el arrastre; Qwen deja el frente 0,48 s después.",
+    "reproduccion": {
+      "perfil": "C:\\cc-target\\perfil-prueba, cuenta de prueba de Qwen (Free, Qwen3.7-Plus, «Pensamiento»), sin enviar; adjuntos quitados con «Eliminar archivo» y chat nuevo al terminar",
+      "archivos": "sintéticos con los mismos nombres y tipos: P7-1.png (380.062 B) y P7-3.md (2.446 B)",
+      "secuenciaReal": "op escribir de pagina.js con 23.658 caracteres sintéticos y un solo arrastre [P7-1.png, P7-3.md] al centro del compositor (Input.dispatchDragEvent), con la página fuera del frente como en la app",
+      "corridas": {
+        "sinBusqueda": {
+          "adjuntos": 2,
+          "de": 2
+        },
+        "conBusquedaWeb": {
+          "corridas": 5,
+          "adjuntosEnCadaUna": 1,
+          "recibido": "P7-3",
+          "imagenes": 0
+        },
+        "investigacionEnProfundidad": {
+          "adjuntos": 2,
+          "de": 2
+        }
+      },
+      "porFormatoConBusquedaWeb": {
+        "png": {
+          "adjuntos": 0,
+          "aviso": "aviso pasajero de la página: el tipo de archivo no es compatible con el modelo o la función"
+        },
+        "jpg": {
+          "adjuntos": 0,
+          "aviso": "aviso pasajero de la página: el tipo de archivo no es compatible con el modelo o la función"
+        },
+        "gif": {
+          "adjuntos": 0,
+          "aviso": "aviso pasajero de la página: el tipo de archivo no es compatible con el modelo o la función"
+        },
+        "webp": {
+          "adjuntos": 0,
+          "aviso": "aviso pasajero de la página: el tipo de archivo no es compatible con el modelo o la función"
+        },
+        "svg": {
+          "adjuntos": 1,
+          "aviso": null
+        },
+        "pdf": {
+          "adjuntos": 1,
+          "aviso": null
+        },
+        "md": {
+          "adjuntos": 1,
+          "aviso": null
+        },
+        "txt": {
+          "adjuntos": 1,
+          "aviso": null
+        },
+        "csv": {
+          "adjuntos": 1,
+          "aviso": null
+        },
+        "docx": {
+          "adjuntos": 1,
+          "aviso": null
+        },
+        "xlsx": {
+          "adjuntos": 1,
+          "aviso": null
+        }
+      },
+      "otrasObservaciones": [
+        "Con archivos ya adjuntos, «Búsqueda web» no se activa.",
+        "El aviso de la página dura unos segundos y no deja rastro en el compositor."
+      ]
+    },
+    "causa": "Reproducida: con «Búsqueda web» activa, que la confirmación de la verificación y la de la revisión de pares piden (ESC-015), Qwen descarta toda imagen arrastrada (png, jpg, gif y webp) y solo muestra un aviso pasajero; la app no comprueba lo que la página recibió y el hecho «pegado» la anota igual. No reproducida: que P7-3.md tampoco llegara; en el perfil de prueba pasa 5 de 5 con búsqueda, sin búsqueda y con investigación en profundidad. Lo que queda distinto es la cuenta real (plan y modelo), que este lote no toca.",
+    "arreglo": "specs.json de Qwen registra el rechazo medido en adjuntos.rechazaConBusqueda (png, jpg, gif y webp); en las etapas que piden búsqueda web (revisión de pares y verificación) esas imágenes no se arrastran y van a «no pasaron» con «la página no acepta ese formato». No es una extensión de texto: la regla del «.txt» no aplica."
+  },
+  "ac2": {
+    "archivo": "P7-2.pdf de MiniMax (131.392 B)",
+    "productor": "Skia/PDF m159",
+    "streams": 12,
+    "termino": "Google",
+    "parte": "stream del objeto 6: perfil de color ICC (diccionario /N, /Filter /FlateDecode, /Length; sin /Subtype), referido por /ICCBased de la imagen del objeto 5",
+    "en": "inflado",
+    "codificacion": "UTF-16 (aparece solo al quitar los ceros)",
+    "coincidencias": 2,
+    "tramoImprimible": [
+      {
+        "largo": 49,
+        "texto": "Google/Skia/7C5FA2151397474A0486BBCC83733D59XYZ o"
+      },
+      {
+        "largo": 16,
+        "texto": "Google Inc. 2016"
+      }
+    ],
+    "consecuencia": "No es C2PA ni un stream sin /Filter: con la regla de AC3 el PDF sigue sin copia, con su motivo. Todo PDF que imprima Chrome o Skia con ese perfil ICC queda igual."
+  }
+}

@@ -111,6 +111,16 @@
       "modelLabel": {
         "selector": "button.modelSelectorButton, button[aria-label=\"Select a model\"]"
       },
+      "binarios": {
+        "turno": ".chat-assistant",
+        "descargas": [
+          {
+            "abrirAntes": "ul.not-prose > li button[aria-haspopup=\"menu\"]",
+            "boton": "[role=\"menu\"] [role=\"menuitem\"]:has(svg[data-icon=\"download-16\"])"
+          }
+        ]
+      },
+      "_notaBinarios2026-12-20": "Medido el 2026-12-20 en el perfil de prueba (PART-060 J1, bench/resultados/glm-60.json): la respuesta a T12 trae una tarjeta por archivo (png, md y zip) y ninguna imagen en linea; el boton de cada tarjeta que abre su menu lleva aria-haspopup y el item de descarga lleva svg[data-icon=download-16]. Ningun selector depende del idioma: aria-label «More …» y el texto «Download» quedan fuera.",
       "_notaIdioma2026-12-02": "glm: modelLabel ahora lleva button.modelSelectorButton, sin idioma (medido en el perfil de prueba y en el diagnostico de Juan: 1 coincidencia). completion sigue en [aria-label=\"Stop\"]: no hay alternativa medida sin idioma, queda la variante en ingles.",
       "_notaIdioma": "derivado con la cuenta de Juan en INGLES: completion usa [aria-label=\"Stop\"] y modelLabel usa button[aria-label=\"Select a model\"]. Ambos son localizados. Si esa cuenta pasa a espanol, los dos dejan de matchear: el sintoma seria 'generating' siempre falso y el gate de modelo abortando por etiqueta ilegible, ninguno de los dos parecido a la causa. Latente desde la Fase 0; lo detecto guard:specs en su primera corrida."
     },
@@ -364,8 +374,10 @@
       "terminos": ["Qwen3", "Qwen", "Alibaba"],
       "adjuntos": {
         "maximo": 5,
-        "rechaza": []
+        "rechaza": [],
+        "rechazaConBusqueda": ["png", "jpg", "gif", "webp"]
       },
+      "_notaBusqueda": "2026-12-19, PART-058 (bench/resultados/archivos-58.json), perfil de prueba, Qwen3.7-Plus: con \"Busqueda web\" activa la pagina descarta toda imagen arrastrada (png, jpg, gif y webp) con un aviso pasajero; svg, pdf, md, txt, csv, docx y xlsx pasan. Sin busqueda y con investigacion en profundidad pasan todas.",
       "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: imagenes: 5 por mensaje (\"hasta 5 imagenes\"); documentos: 5 por ronda (\"maxima de 5 documentos\"), por separado; acepto pdf, svg, md, txt, csv, docx y xlsx; el pptx de prueba dio \"Error al analizar\" porque estaba vacio, no por formato",
       "newConversationUrl": "https://chat.qwen.ai/",
       "escritura": "insertText",
@@ -624,6 +636,11 @@
         "kind": "click",
         "selector": "button[data-pel-click=chat_send_message]"
       },
+      "antesDeEnviar": {
+        "selector": "[data-hatch-avatar-interaction]",
+        "esperaMs": 3000
+      },
+      "_notaAntesDeEnviar2026-12-19": "PART-059 (AC6), bench/resultados/muse-59.json, perfil de prueba, sin enviar: Juan observó que sin el clic en el avatar Muse no envía (D94.3a). El clic, también con element.click(), abre el panel del agente; en frío dice «Preparándose» a los 2,5 s y luego «Conectada»: la espera cubre eso. El aria-label del avatar cambia con el idioma y el estado, por eso el selector va por data-hatch-avatar-interaction. El botón de enviar se habilita al pegar, con o sin el clic: su estado no avisa.",
       "responseRoot": {
         "selector": "[data-hatch-vt-pane=chat-feed]"
       },
@@ -648,7 +665,7 @@
     },
     "minimax": {
       "clase": "investigador",
-      "terminos": ["MiniMax", "Mavis", "M3.1"],
+      "terminos": ["MiniMax", "Mavis", "M3.1", "M4"],
       "dominios": ["matrix-internal.oss-us-east-1.aliyuncs.com"],
       "newConversationUrl": "https://agent.minimax.io/",
       "escritura": "lineaParrafo",

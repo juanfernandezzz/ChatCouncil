@@ -134,6 +134,13 @@ Propósito: armar para cada investigador del pool un cuerpo ciego con las respue
 - Prueba: pruebas de términos de `revision_pares` y `anonimizar` (crates/nucleo)
 - Plataforma: ambas
 
+### OPE-019 · Los P cambian en cada ronda (PART-058)
+- Qué hace: al abrir una ronda, los códigos P1…Pn salen de una permutación del pool derivada de la semilla de la ronda, distinta de la de los O## del integrador; el sello la persiste y no cambia dentro de la ronda. Las rondas que ya tienen sello conservan sus códigos.
+- Condición y resultado observable: dos rondas con los mismos investigadores dan, en general, P distintos a cada proveedor.
+- Fuente: pedido de Juan del 2026-12-18 (D92.5); desvío deliberado de la Unity, que los daba en el orden del pool.
+- Prueba: automática — nucleo: dos semillas dan permutaciones distintas; una ronda con sello conserva sus códigos.
+- Plataforma: ambas
+
 ### INV-OPE-001 · El barajado nunca se recalcula distinto
 - Qué nunca pasa: una misma ronda produce dos órdenes o dos sellos distintos; si discrepan, no se escribe nada.
 - Fuente: motor/Runtime/Puerta.cs:496-521 ; motor/Runtime/Anonimizacion.cs:183-186

@@ -281,7 +281,8 @@ fn texto(b: &[u8], d: &Delatores) -> Option<Vec<u8>> {
 }
 
 /// Fuera de los streams los términos ASCII se cambian por X del mismo largo, para que la tabla xref siga
-/// valiendo. Un término dentro de un stream comprimido, en hex o en UTF-16 no se puede tapar así.
+/// valiendo. PART-058 (AC3): un stream sin /Filter se tapa igual, y uno C2PA (/Subtype /application#2Fc2pa) se llena
+/// de ceros, tenga o no filtro. Un término dentro de un stream comprimido, en hex o en UTF-16 no se puede tapar así.
 fn pdf(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
     let mut out = b.to_vec();
     let (mut i, mut total) = (0, 0);
@@ -296,7 +297,23 @@ fn pdf(b: &[u8], d: &Delatores) -> Result<Vec<u8>, &'static str> {
         if ini == b.len() {
             return Ok(out);
         }
-        let datos = &b[ini..fin];
+        // El diccionario del stream: desde su «N 0 obj» hasta «stream».
+        let dic = &b[i..ini];
+        let dic = &dic[dic.windows(3).rposition(|w| w == b"obj").unwrap_or(0)..];
+        if dic
+            .windows(18)
+            .any(|w| w.eq_ignore_ascii_case(b"application#2Fc2pa"))
+        {
+            out[ini..fin].fill(0);
+            i = fin;
+            continue;
+        }
+        if buscar(dic, b"/Filter").is_none() {
+            for (p, n) in coincidencias(&b[ini..fin], d) {
+                out[ini + p..ini + p + n].fill(b'X');
+            }
+        }
+        let datos = &out[ini..fin];
         // PART-057: /ASCII85Decode (ReportLab, el de ChatGPT y Grok) se decodifica antes de inflar.
         let a85 = ascii85(datos);
         let fuente = a85.as_deref().unwrap_or(datos);
@@ -863,6 +880,85 @@ mod pruebas {
         assert_eq!(copia("pdf", &pdf_con("/Title (x)", xmp)), None);
     }
 
+    /// PART-058 (AC3): un PDF con objetos y tabla xref, para comprobar que cada posición sigue apuntando a su objeto.
+    fn pdf_con_xref(objetos: &[Vec<u8>]) -> Vec<u8> {
+        let mut b = b"%PDF-1.7\n".to_vec();
+        let mut pos = Vec::new();
+        for (k, o) in objetos.iter().enumerate() {
+            pos.push(b.len());
+            b.extend_from_slice(format!("{} 0 obj\n", k + 1).as_bytes());
+            b.extend_from_slice(o);
+            b.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = b.len();
+        b.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", pos.len() + 1).as_bytes());
+        for p in &pos {
+            b.extend_from_slice(format!("{p:010} 00000 n \n").as_bytes());
+        }
+        b.extend_from_slice(
+            format!(
+                "trailer << /Size {} >>\nstartxref\n{xref}\n%%EOF\n",
+                pos.len() + 1
+            )
+            .as_bytes(),
+        );
+        b
+    }
+
+    fn stream_pdf(dic: &str, datos: &[u8]) -> Vec<u8> {
+        let mut v = format!("<< {dic} /Length {} >>\nstream\n", datos.len()).into_bytes();
+        v.extend_from_slice(datos);
+        v.extend_from_slice(b"\nendstream");
+        v
+    }
+
+    /// PART-058 (AC3): las credenciales C2PA (como en P5-2.pdf de ChatGPT) quedan en ceros con o sin filtro, y lo que
+    /// nombra un stream sin filtro se tapa en su lugar; el largo y la tabla xref no cambian.
+    #[test]
+    fn pdf_con_c2pa_en_ceros_y_el_stream_sin_filtro_tapado_pasa_con_su_xref() {
+        let mut c2pa = b"jumb c2pa.signature CN=OpenAI, O=OpenAI, Inc. ".to_vec();
+        c2pa.extend(utf16("OpenAI"));
+        let objetos = vec![
+            b"<< /Type /Catalog >>".to_vec(),
+            stream_pdf("/Filter /FlateDecode", &zlib(b"BT (Hola) Tj ET")),
+            stream_pdf("/Type /EmbeddedFile /Subtype /application#2Fc2pa", &c2pa),
+            stream_pdf(
+                "/Type /EmbeddedFile /Subtype /application#2Fc2pa /Filter /FlateDecode",
+                &zlib(b"manifiesto de OpenAI"),
+            ),
+            stream_pdf(
+                "/Type /Metadata /Subtype /XML",
+                b"<x:xmpmeta><xmp:CreatorTool>Hecho con ChatGPT</xmp:CreatorTool></x:xmpmeta>",
+            ),
+        ];
+        let b = pdf_con_xref(&objetos);
+        let c = copia_anonima("pdf", &b).expect("pasa");
+        assert_eq!(c.len(), b.len());
+        assert!(!tiene(&c, "OpenAI") && !tiene(&c, "ChatGPT"));
+        assert!(!c.windows(12).any(|w| w == utf16("OpenAI")), "UTF-16");
+        assert!(tiene(&c, "Hecho con XXXXXXX"));
+        let mut i = 0;
+        while let Some((ini, fin)) = siguiente_stream(&c, i) {
+            let (v, _) = inflar(ZlibDecoder::new(&c[ini..fin]), &mut 0).unwrap();
+            assert!(!tiene(&v, "OpenAI"), "inflado");
+            i = fin;
+        }
+        let xref = String::from_utf8_lossy(&c[buscar(&c, b"xref\n").unwrap()..]).into_owned();
+        let posiciones: Vec<usize> = xref
+            .lines()
+            .filter(|l| l.ends_with(" n "))
+            .map(|l| l[..10].parse().unwrap())
+            .collect();
+        assert_eq!(posiciones.len(), objetos.len());
+        for (k, p) in posiciones.iter().enumerate() {
+            assert!(
+                c[*p..].starts_with(format!("{} 0 obj", k + 1).as_bytes()),
+                "objeto {}",
+                k + 1
+            );
+        }
+    }
+
     fn zip(entradas: &[(&str, &[u8], bool)]) -> Vec<u8> {
         let (mut b, mut cd) = (Vec::new(), Vec::new());
         for (nombre, datos, comprimir) in entradas {
@@ -1031,7 +1127,10 @@ mod pruebas {
     fn pdf_lee_el_stream_entero_con_su_length_directo() {
         let datos = b"abc endstream Claude xyz";
         let con = |largo: &str| {
-            let mut b = format!("%PDF-1.7\n1 0 obj << /Length {largo} >>\nstream\n").into_bytes();
+            // PART-058 (AC3): con /Filter, porque un stream sin filtro ahora se tapa en su lugar.
+            let mut b =
+                format!("%PDF-1.7\n1 0 obj << /Filter /FlateDecode /Length {largo} >>\nstream\n")
+                    .into_bytes();
             b.extend_from_slice(datos);
             b.extend_from_slice(b"\nendstream\nendobj\n%%EOF\n");
             b

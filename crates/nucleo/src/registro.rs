@@ -73,6 +73,8 @@ const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaInvestigadorId", 
 const ETIQUETA_VERIFICADOR: &[Campo] = &[c("etiqueta", Texto), c("verificadorId", Texto)];
 // PART-053 (AC7): un archivo de las respuestas que recibió la página, con el sha256 de su copia anónima.
 const ADJUNTO_PEGADO: &[Campo] = &[c("nombre", Texto), c("sha256", Texto)];
+// PART-058 (AC7b, A5): un archivo de las respuestas que no pasó a la página, con su motivo.
+const NO_PASO_PEGADO: &[Campo] = &[c("nombre", Texto), c("motivo", Texto)];
 
 /// Los tipos; todos empiezan con esquema e id (tipo se escribe antes, desde el nombre).
 const TIPOS: &[(&str, &[Campo])] = &[
@@ -321,6 +323,7 @@ const TIPOS: &[(&str, &[Campo])] = &[
             omitible("sha256Archivo", Texto),
             c("pegadoEn", Texto),
             omitible("adjuntos", ListaObjetos(ADJUNTO_PEGADO)),
+            omitible("noPasaron", ListaObjetos(NO_PASO_PEGADO)),
         ],
     ),
     // PART-037 (C1): las partes del informe que la persona quiso conservar; vale el último de la ronda.
@@ -727,6 +730,25 @@ pub(crate) mod pruebas {
         }
         assert_eq!(tipos.len(), 16);
         assert_eq!(con_surrogate, [1, 5, 10]);
+    }
+
+    // PART-058 (AC7, A5): «noPasaron» es opcional y solo se agrega: la línea de un pegado de antes, sin él, se lee igual,
+    // y las líneas de tests/vectores siguen idénticas (cada_tipo_de_hecho_se_lee_y_se_reescribe_byte_a_byte).
+    #[test]
+    fn el_pegado_lee_no_pasaron_y_una_linea_sin_el_se_lee_igual() {
+        let base = r#"{"tipo":"pegado","esquema":1,"id":"00000000-0000-4000-8000-000000000031","rondaId":"00000000-0000-4000-8000-000000000002","etapa":"verificacion","proveedorId":"qwen","repetido":false,"bytesTexto":10,"pegadoEn":"2026-10-06T12:00:00.000Z""#;
+        let sin = format!("{base}}}");
+        let con = format!(
+            r#"{base},"noPasaron":[{{"nombre":"P7-2.pdf","motivo":"nombra a un proveedor"}}]}}"#
+        );
+        for l in [&sin, &con] {
+            let r = leer(l);
+            assert!(r.lineas_ilegibles.is_empty(), "{l}");
+            assert_eq!(r.hechos[0].a_linea(), l.as_bytes());
+        }
+        let vectores = vector("RegistroLineas");
+        let primera = str_de(&lista(&vectores)[0]);
+        assert_eq!(leer(primera).hechos[0].a_linea(), primera.as_bytes());
     }
 
     #[test]

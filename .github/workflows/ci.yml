@@ -7,6 +7,10 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Compila, prueba y sube artefactos: no escribe en el repo.
+permissions:
+  contents: read
+
 # Una corrida por PR (o por ref en main): un push nuevo cancela la anterior.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}

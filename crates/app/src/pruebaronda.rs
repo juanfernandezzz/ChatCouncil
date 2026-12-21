@@ -25,6 +25,8 @@ static MARCAS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new())
 static INICIO: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
 /// El paso del CI corta a los 600 s y la prueba en debug tarda unos 290: a los 540 el vigía escribe hasta dónde llegó.
 const VIGIA_S: u64 = 540;
+/// La prueba terminó: el vigía ya no escribe ni sale. Se pone y se lee con MARCAS tomado.
+static TERMINO: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 fn marca(texto: impl Into<String>) {
     let t = INICIO.get_or_init(Instant::now).elapsed().as_secs_f64();
@@ -429,7 +431,12 @@ pub async fn correr(i: Rc<Interfaz>, salida: &Path) -> i32 {
     let destino = salida.to_path_buf();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(VIGIA_S));
-        let marcas = MARCAS.lock().map(|m| m.join("\n")).unwrap_or_default();
+        // Con MARCAS tomado hasta salir: correr no puede dar por terminada la prueba a mitad de esto.
+        let guarda = MARCAS.lock();
+        if TERMINO.load(std::sync::atomic::Ordering::SeqCst) {
+            return;
+        }
+        let marcas = guarda.as_ref().map(|m| m.join("\n")).unwrap_or_default();
         let _ = std::fs::write(
             &destino,
             format!(
@@ -460,6 +467,9 @@ pub async fn correr(i: Rc<Interfaz>, salida: &Path) -> i32 {
         a.grupo("ronda con «Ninguno» de verificador 3", r);
     }
     let (texto, mut codigo) = a.cerrar();
+    if let Ok(_g) = MARCAS.lock() {
+        TERMINO.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     if let Err(e) = std::fs::write(salida, texto) {
         eprintln!("No se pudo escribir {}: {e}", salida.display());
         codigo = 1;

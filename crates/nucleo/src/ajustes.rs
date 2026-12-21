@@ -221,12 +221,21 @@ pub fn leer_apariencia(contenido: Option<&str>) -> Apariencia {
     }
 }
 
+/// El archivo si existe; un error que no sea «no existe» se devuelve, para no reescribirlo perdiendo lo que tenía.
+fn leer_si_existe(ruta: &Path) -> io::Result<Option<String>> {
+    match std::fs::read_to_string(ruta) {
+        Ok(s) => Ok(Some(s)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// AJU-006: `apariencia.json`, en una línea como la Unity. Se aplica al elegir, sin Guardar; si no
 /// se puede escribir, la interfaz la aplica igual y la próxima vez vuelve la anterior.
 pub fn guardar_apariencia(carpeta_datos: &Path, a: Apariencia) -> io::Result<()> {
     let ruta = carpeta_datos.join(ARCHIVO_APARIENCIA);
     // PART-059 (AC5): el orden de la lista se conserva.
-    let orden = leer_orden(std::fs::read_to_string(&ruta).ok().as_deref());
+    let orden = leer_orden(leer_si_existe(&ruta)?.as_deref());
     reemplazar(&ruta, |f| {
         write!(f, "{{\"tema\":\"{}\",\"texto\":{}", a.tema, a.texto)?;
         if !orden.is_empty() {
@@ -286,11 +295,7 @@ fn lista_de(orden: &[String]) -> Valor {
 /// PART-059 (AC5): agrega o cambia solo «orden» en apariencia.json; los demás campos quedan como estaban.
 pub fn guardar_orden(carpeta_datos: &Path, orden: &[String]) -> io::Result<()> {
     let ruta = carpeta_datos.join(ARCHIVO_APARIENCIA);
-    let mut o = match std::fs::read_to_string(&ruta)
-        .ok()
-        .as_deref()
-        .and_then(json::leer)
-    {
+    let mut o = match leer_si_existe(&ruta)?.as_deref().and_then(json::leer) {
         Some(Valor::Objeto(o)) => o,
         _ => Vec::new(),
     };

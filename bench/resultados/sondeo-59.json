@@ -1,0 +1,84 @@
+{
+  "parte": "PART-059 AC1 (Q1)",
+  "fecha": "2026-12-21",
+  "que": "CPU del árbol de procesos de la app (ChatCouncil.exe + WebView2) con los paneles del perfil de prueba abiertos y quietos, 60 s de ventana tras 60 s de asentarse",
+  "antes": "app instalada 0.2.52 (%LOCALAPPDATA%\\Programs\\ChatCouncil\\ChatCouncil.exe) con -datos C:\\cc-target\\perfil-prueba",
+  "despues": "release del CI 50742162714 sobre 8596424 con el mismo -datos",
+  "metodo": "intercalado antes/después, tres corridas (D16); TotalProcessorTime del árbol entre dos instantes, dividido por la ventana y los 8 núcleos lógicos; script en el scratchpad de la sesión (sondeo.ps1)",
+  "corridas": [
+    {
+      "corrida": 1,
+      "etiqueta": "antes",
+      "cpu_maquina_antes": 4,
+      "procesos": 19,
+      "cpu_arbol_ms": 17453,
+      "ventana_ms": 60238,
+      "pct_maquina": 7.24,
+      "working_set_mb": 2871
+    },
+    {
+      "corrida": 1,
+      "etiqueta": "despues",
+      "cpu_maquina_antes": 3,
+      "procesos": 17,
+      "cpu_arbol_ms": 15766,
+      "ventana_ms": 60220,
+      "pct_maquina": 6.55,
+      "working_set_mb": 2662
+    },
+    {
+      "corrida": 2,
+      "etiqueta": "antes",
+      "cpu_maquina_antes": 1,
+      "procesos": 19,
+      "cpu_arbol_ms": 15391,
+      "ventana_ms": 60205,
+      "pct_maquina": 6.39,
+      "working_set_mb": 2852
+    },
+    {
+      "corrida": 2,
+      "etiqueta": "despues",
+      "cpu_maquina_antes": 0,
+      "procesos": 19,
+      "cpu_arbol_ms": 15641,
+      "ventana_ms": 60242,
+      "pct_maquina": 6.49,
+      "working_set_mb": 2857
+    },
+    {
+      "corrida": 3,
+      "etiqueta": "antes",
+      "cpu_maquina_antes": 39,
+      "procesos": 19,
+      "cpu_arbol_ms": 17062,
+      "ventana_ms": 60271,
+      "pct_maquina": 7.08,
+      "working_set_mb": 2764
+    },
+    {
+      "corrida": 3,
+      "etiqueta": "despues",
+      "cpu_maquina_antes": 5,
+      "procesos": 19,
+      "cpu_arbol_ms": 14250,
+      "ventana_ms": 60211,
+      "pct_maquina": 5.92,
+      "working_set_mb": 2859
+    }
+  ],
+  "mediana": {
+    "antes": {
+      "cpu_arbol_ms": 17062,
+      "pct_maquina": 7.08,
+      "working_set_mb": 2852
+    },
+    "despues": {
+      "cpu_arbol_ms": 15641,
+      "pct_maquina": 6.49,
+      "working_set_mb": 2857
+    }
+  },
+  "lectura": "orientativa: la diferencia de medianas (≈8 % menos de CPU del árbol) queda dentro del ruido entre corridas (14,3 a 17,5 s de CPU por minuto); casi toda la CPU es de las páginas de los proveedores, no del sondeo. La corrida 3 «antes» empezó con la máquina al 39 % (D16: orientativa)",
+  "sondeo_tras_q1": "la app ya no pide «estado» para generando ni fin; paneles::sondear → Panel::estado sigue en el sondeo solo por el zoom (sufijo_zoom en interfaz.rs), y EstadoPagina conserva generando y fin porque los usa autoprueba.rs, fuera de la lista C"
+}

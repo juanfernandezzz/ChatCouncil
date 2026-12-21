@@ -925,6 +925,15 @@ fn copiar_a<'a>(dir: &Path, archivos: &'a [(Option<PathBuf>, String)]) -> Vec<&'
         .collect()
 }
 
+/// La ruta de un hecho «archivo» viene del registro: solo se sigue si es relativa, bajo archivos/, sin «..», «.»,
+/// partes vacías, «\\» ni «:» (un flujo alterno de NTFS).
+fn ruta_de_archivo_segura(ruta: &str) -> bool {
+    ruta.starts_with("archivos/")
+        && ruta
+            .split('/')
+            .all(|c| !matches!(c, "" | "." | "..") && !c.contains(['\\', ':']))
+}
+
 /// PART-051 (CAP-017) y PART-060: los archivos de una respuesta en el orden en que se capturaron: su nombre en
 /// la carpeta del informe («{Proveedor} — {k}.{ext}»), su tipo, sus bytes y de dónde copiarlos.
 fn archivos_de_respuesta(
@@ -942,10 +951,7 @@ fn archivos_de_respuesta(
             let tipo = cad("tipoArchivo");
             // La ruta viene del registro: solo se sigue si es relativa y sin «..».
             let ruta = cad("ruta");
-            let segura = ruta.starts_with("archivos/")
-                && ruta
-                    .split('/')
-                    .all(|c| !matches!(c, "" | "." | "..") && !c.contains(['\\', ':']));
+            let segura = ruta_de_archivo_segura(ruta);
             (
                 format!(
                     "{} — {}.{}",
@@ -1735,8 +1741,7 @@ impl Puerta {
                     .texto("ruta")
                     .and_then(Texto::como_str)
                     .unwrap_or_default();
-                let valida =
-                    ruta.starts_with("archivos/") && !ruta.split(['/', '\\']).any(|s| s == "..");
+                let valida = ruta_de_archivo_segura(ruta);
                 // PART-057 (AC3): lo ya revisado y copiado en esta etapa sirve tal cual, si la copia sigue ahí.
                 // La clave lleva los términos de la ronda; la copia guardada vale si su sha sigue siendo el suyo.
                 let clave = (
@@ -3312,8 +3317,6 @@ impl Puerta {
         self.asentar(r)
     }
 
-    /// La captura de un rol: sin su panel o con la lectura fallida queda un ErrorCaptura.
-    /// `quien` es (tipo de captura, nombre del rol, id del proveedor).
     /// PART-059 (AC2): la redacción espera a que estén capturados todos los verificadores de la ronda.
     /// Una ronda con la respuesta del redactor ya registrada queda en la redacción, aunque cambien los roles.
     fn etapa_vigente(&self, hechos: &[Hecho], ronda_id: &Texto) -> &'static str {
@@ -3340,6 +3343,8 @@ impl Puerta {
         }
     }
 
+    /// La captura de un rol: sin su panel o con la lectura fallida queda un ErrorCaptura.
+    /// `quien` es (tipo de captura, nombre del rol, id del proveedor).
     fn rol(
         &mut self,
         ronda_id: &str,
@@ -3561,8 +3566,6 @@ impl Puerta {
         self.escribir(&h)
     }
 
-    /// OPE-014: la revisión de pares de la ronda ya se armó (hay sello): desde ahí capturar a un investigador
-    /// registra su revisión de pares.
     /// PART-059 (AC3): la fase en que se registra una captura en esa etapa. Antes de armar la revisión de pares,
     /// capturar a un investigador recaptura su respuesta: la fase es la investigación.
     pub fn fase_de_captura(&mut self, etapa: &'static str) -> io::Result<&'static str> {
@@ -3575,6 +3578,8 @@ impl Puerta {
         )
     }
 
+    /// OPE-014: la revisión de pares de la ronda ya se armó (hay sello): desde ahí capturar a un investigador
+    /// registra su revisión de pares.
     pub fn revision_pares_armada(&mut self) -> io::Result<bool> {
         let Some(ronda) = self.ronda_actual.clone() else {
             return Ok(false);
@@ -4983,6 +4988,22 @@ fn discrepancia_de_sello(persistido: &[&Hecho], calculado: &[EntradaSello]) -> O
 #[cfg(test)]
 mod pruebas {
     use super::*;
+
+    #[test]
+    fn una_ruta_de_archivo_solo_vale_bajo_archivos_y_sin_saltos_ni_flujos() {
+        assert!(ruta_de_archivo_segura("archivos/r1/a.png"));
+        for mala in [
+            "archivos/../x",
+            "archivos/./x",
+            "archivos//x",
+            "archivos/x:flujo",
+            "archivos/a\\b",
+            "otra/x",
+            "/archivos/x",
+        ] {
+            assert!(!ruta_de_archivo_segura(mala), "{mala}");
+        }
+    }
 
     #[test]
     fn una_fecha_con_un_caracter_no_ascii_no_es_un_instante_y_no_tumba_la_app() {

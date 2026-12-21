@@ -1,0 +1,57 @@
+{
+  "parte": "PART-059 AC4",
+  "fecha": "2026-12-21",
+  "binario": "release del CI, corrida 50742162714 sobre 8596424 (artefacto ChatCouncil-exe), en C:\\cc-target\\b58\\ci-8596424",
+  "como": "scripts/gates.ps1 -Nivel ronda -Exe <ese binario>, tres corridas en la máquina de Juan; pruebaronda abre cada menú, cada diálogo (también el de «Enviar a todos») y el cajón con un panel a la vista, 20 capas por corrida, y mide del pedido al primer cuadro con la capa (notificador de cuadros de Slint) y del pedido a la captura de la página (CapturePreview de WebView2)",
+  "corridas": [
+    {
+      "corrida": 1,
+      "salidas": "C:\\cc-target\\gates\\20261221-034014",
+      "cpu_porcentaje_antes": 7,
+      "resultado_pruebaronda": "163/163",
+      "capa_n": 20,
+      "capa_mediana_ms": 14.1,
+      "capa_p95_ms": 25.1,
+      "captura_n": 20,
+      "captura_mediana_ms": 479.8,
+      "captura_p95_ms": 565.6,
+      "captura_reducida": "158×108",
+      "captura_bytes_rgba": 68256,
+      "captura_bytes_png": 12241
+    },
+    {
+      "corrida": 2,
+      "salidas": "C:\\cc-target\\gates\\20261221-034554",
+      "cpu_porcentaje_antes": 24,
+      "resultado_pruebaronda": "163/163",
+      "capa_n": 20,
+      "capa_mediana_ms": 12.9,
+      "capa_p95_ms": 25.1,
+      "captura_n": 20,
+      "captura_mediana_ms": 1572.5,
+      "captura_p95_ms": 1619.2,
+      "captura_reducida": "158×108",
+      "captura_bytes_rgba": 68256,
+      "captura_bytes_png": 12241
+    },
+    {
+      "corrida": 3,
+      "salidas": "C:\\cc-target\\gates\\20261221-035153",
+      "cpu_porcentaje_antes": 0,
+      "resultado_pruebaronda": "163/163",
+      "capa_n": 20,
+      "capa_mediana_ms": 13.2,
+      "capa_p95_ms": 25,
+      "captura_n": 20,
+      "captura_mediana_ms": 484.5,
+      "captura_p95_ms": 572,
+      "captura_reducida": "158×108",
+      "captura_bytes_rgba": 68256,
+      "captura_bytes_png": 12241
+    }
+  ],
+  "criterio": "del clic a la capa visible, mediana bajo 100 ms: cumple en las tres (12,9 a 14,1 ms; p95 25,0 a 25,1 ms)",
+  "memoria_de_la_captura": "la captura se reduce a 1/6 del ancho: 158×108 RGBA = 68.256 bytes en memoria; el PNG que entrega WebView2 pesa 12.241 bytes",
+  "hallazgo": "la captura llega a los ~480 ms (mediana), y a los ~1.570 ms en la corrida 2, con la CPU de la máquina al 24 % al empezar (orientativa por D16): la capa no la espera; se abre sobre el velo negro y la captura entra cuando llega, como pide AC4",
+  "cpu_sobre_10_porcentaje": "corrida 2: 24 % al empezar, orientativa por D16"
+}

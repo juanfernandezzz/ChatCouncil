@@ -32,6 +32,7 @@ La referencia de funciones es el tag referencia-port-chatcouncil de github.com/j
 - Code no termina procesos de la app que no lanzó él. Si una instancia colgada bloquea algo, lo salta y lo reporta (D45.5).
 - navegador\ no se lee, no se copia y no se lista, ni siquiera por nombres (D45.4).
 - C:\cc-target no se lista de forma recursiva ni con comodines: se usan rutas exactas, para no tocar perfil-prueba\navegador\ (incidente de PART-056).
+- %LOCALAPPDATA%\ChatCouncil tampoco se lista de forma recursiva ni con comodines: rutas exactas, para no tocar navegador\ (incidente de PART-057).
 - Antes de un atajo de teclado con agent-desktop (ctrl+a, delete), un snapshot confirma que el foco está en el compositor del panel que quieres tocar (incidente de PART-056).
 
 ## Evidencia

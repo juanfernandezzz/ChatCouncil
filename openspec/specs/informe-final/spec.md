@@ -111,6 +111,13 @@ Propósito: armar desde el registro un informe trazable en Markdown y PDF tamañ
 - Prueba: automática — nucleo: un registro con archivos que pasaron y uno que no.
 - Plataforma: ambas
 
+### INF-016 · Los archivos del redactor van con el informe (PART-060)
+- Qué hace: lo que la respuesta del redactor trae como imagen o descarga se captura como los archivos de un investigador y va a la subcarpeta «redactor» del informe, de cualquier formato, también ZIP: el redactor es la última etapa y su ZIP no pasa a ninguna otra. En el .md, la sección del redactor los lista y muestra las imágenes; el PDF también muestra las imágenes.
+- Condición y resultado observable: con una imagen y un ZIP en la respuesta de GLM, la carpeta del informe trae «redactor/GLM — 1.png» y «redactor/GLM — 2.zip», y el .md muestra la imagen.
+- Fuente: pedido de Juan del 2026-12-19 (D94.3f).
+- Prueba: automática — nucleo: un informe con archivos del redactor; vivo: la respuesta de GLM medida en el perfil de prueba (J1).
+- Plataforma: ambas
+
 ## Invariantes
 
 ### INV-INF-001 · Un informe nunca se sobrescribe

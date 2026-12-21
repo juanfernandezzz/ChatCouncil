@@ -478,8 +478,16 @@ fn no_se_pego_en(nombre: &str, e: &str) -> String {
     }
 }
 
-/// PART-040: un pegado que sí asentó, para el diagnóstico.
-fn diagnosticar_pegado_ok(id: &str, etapa: &str, escritos: i64, presentes: i64) {
+/// PART-040: un pegado que sí asentó, para el diagnóstico. PART-060 (AC4): con lo que tardó el texto y lo que
+/// tardaron los adjuntos (el archivo propio y los arrastres); sin adjuntos que medir, ms_adjuntos va nulo.
+fn diagnosticar_pegado_ok(
+    id: &str,
+    etapa: &str,
+    (escritos, presentes): (i64, i64),
+    ms_texto: u128,
+    ms_adjuntos: Option<u128>,
+) {
+    let ms = |m: u128| J::N(i64::try_from(m).unwrap_or(i64::MAX));
     crate::diagnostico::evento("pegado", || {
         vec![
             ("panel", J::t(id)),
@@ -487,6 +495,8 @@ fn diagnosticar_pegado_ok(id: &str, etapa: &str, escritos: i64, presentes: i64) 
             ("ok", J::B(true)),
             ("caracteresEscritos", J::N(escritos)),
             ("caracteresPresentes", J::N(presentes)),
+            ("ms_texto", ms(ms_texto)),
+            ("ms_adjuntos", ms_adjuntos.map_or(J::Nulo, ms)),
         ]
     });
 }
@@ -2177,12 +2187,13 @@ impl Interfaz {
             return Err("el panel no está abierto".into());
         };
         let spec = self.spec_de(id);
+        let t0 = Instant::now();
         match p
             .escribir_detallado(&spec, pregunta, paneles::ESPERA_ESCRIBIR)
             .await
         {
-            Ok((escritos, presentes)) => {
-                diagnosticar_pegado_ok(id, "La pregunta", escritos, presentes);
+            Ok(n) => {
+                diagnosticar_pegado_ok(id, "La pregunta", n, t0.elapsed().as_millis(), None);
                 r.anotar_pegado(id, pregunta);
                 Ok(())
             }
@@ -2345,7 +2356,15 @@ impl Interfaz {
         } else {
             match self.escribir_en(&r, &id, &pregunta).await {
                 Ok(()) => self
-                    .anotar_pegado_en_el_registro(&r, &id, &pregunta, None, false, Vec::new())
+                    .anotar_pegado_en_el_registro(
+                        &r,
+                        &id,
+                        &pregunta,
+                        None,
+                        false,
+                        Vec::new(),
+                        Vec::new(),
+                    )
                     .await
                     .map_or(Ok(()), Err),
                 e => e,
@@ -2650,7 +2669,7 @@ impl Interfaz {
             // PART-051 (CAP-017): las imágenes y archivos de cada investigador cuya spec trae «binarios», de a uno:
             // las descargas de todos los paneles pasan por el mismo manejador.
             let mut con_archivos: Vec<String> = Vec::new();
-            // PART-060 (INF-020): en la redacción, los del redactor, que solo van al informe.
+            // PART-060 (INF-016): en la redacción, los del redactor, que solo van al informe.
             let del_redactor = etapa == "redaccion";
             if de_la_investigacion || del_redactor {
                 for l in lecturas.iter().filter(|l| {
@@ -3123,11 +3142,12 @@ impl Interfaz {
         } else {
             "El prompt"
         };
-        match p
+        let t0 = Instant::now();
+        let n = match p
             .escribir_detallado(&spec, texto_, paneles::ESPERA_ESCRIBIR_REVISION_PARES)
             .await
         {
-            Ok((escritos, presentes)) => diagnosticar_pegado_ok(id, etapa, escritos, presentes),
+            Ok(n) => n,
             // PART-054 (AC2): la misma regla que verificar_igualdad; lo que la tolera no es un fallo.
             Err(f)
                 if f.error.starts_with("el texto no quedó")
@@ -3136,7 +3156,7 @@ impl Interfaz {
                         &f.texto_final.as_str().into(),
                     ) =>
             {
-                diagnosticar_pegado_ok(id, etapa, f.escritos, f.presentes)
+                (f.escritos, f.presentes)
             }
             Err(f) => {
                 return Some(
@@ -3144,10 +3164,17 @@ impl Interfaz {
                         .await,
                 );
             }
-        }
+        };
+        let ms_texto = t0.elapsed().as_millis();
+        // PART-060 (AC4): el evento sale después de los adjuntos, con sus ms; si algo corta antes, sale sin ellos.
+        let diagnosticar =
+            |ms_adjuntos| diagnosticar_pegado_ok(id, etapa, n, ms_texto, ms_adjuntos);
         let leido = match p.leer_compositor(&spec).await {
             Ok(t) => t.unwrap_or_default(),
-            Err(e) => return Some(e),
+            Err(e) => {
+                diagnosticar(None);
+                return Some(e);
+            }
         };
         let error = if es_revision_pares {
             nucleo::revision_pares::verificar_escritura(texto_, &leido)
@@ -3155,9 +3182,11 @@ impl Interfaz {
             nucleo::revision_pares::verificar_igualdad(texto_, &leido)
         };
         if error.is_some() {
+            diagnosticar(None);
             return error;
         }
         r.anotar_pegado(id, texto_);
+        let t_adjuntos = Instant::now();
         let propio = cuerpo.zip(ruta);
         let mut rutas = Vec::new();
         if let Some((cuerpo, ruta)) = propio {
@@ -3170,6 +3199,7 @@ impl Interfaz {
                 self.diagnosticar_adjunto(id, ruta, cuerpo);
             }
             if let Err(e) = escrito {
+                diagnosticar(None);
                 return Some(format!(
                     "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",
                     ruta.display()
@@ -3193,6 +3223,8 @@ impl Interfaz {
         if !aparte.is_empty() && p.adjuntar(&spec, &aparte).await.is_err() {
             adjuntos.no_recibidos_aparte();
         }
+        let hubo_adjuntos = !rutas.is_empty() || !aparte.is_empty();
+        diagnosticar(hubo_adjuntos.then(|| t_adjuntos.elapsed().as_millis()));
         match adjuntos.aviso(id) {
             Some(a) => r.aviso_adjuntos.borrow_mut().insert(id.to_string(), a),
             None => r.aviso_adjuntos.borrow_mut().remove(id),
@@ -3215,6 +3247,7 @@ impl Interfaz {
             propio.map(|(c, _)| c),
             repetir,
             adjuntos.para_registro(),
+            adjuntos.no_pasaron_para_registro(),
         )
         .await
     }
@@ -3331,6 +3364,7 @@ impl Interfaz {
     }
 
     /// PART-032: el hecho «pegado» de lo que ya quedó en el panel. El error, o None si quedó anotado.
+    #[allow(clippy::too_many_arguments)]
     async fn anotar_pegado_en_el_registro(
         &self,
         r: &Ronda,
@@ -3339,6 +3373,7 @@ impl Interfaz {
         archivo: Option<&Texto>,
         repetir: bool,
         adjuntos: Vec<(String, String)>,
+        no_pasaron: Vec<(String, String)>,
     ) -> Option<String> {
         let (etapa, id, t, a) = (
             r.etapa.get(),
@@ -3348,7 +3383,15 @@ impl Interfaz {
         );
         r.nucleo
             .pedir(move |p| {
-                p.registrar_pegado_con_adjuntos(etapa, &id, &t, a.as_ref(), repetir, &adjuntos)
+                p.registrar_pegado_con_adjuntos(
+                    etapa,
+                    &id,
+                    &t,
+                    a.as_ref(),
+                    repetir,
+                    &adjuntos,
+                    &no_pasaron,
+                )
             })
             .await
             .and_then(|x| x.map_err(|e| e.to_string()))
@@ -4296,8 +4339,16 @@ impl Interfaz {
                         Some(t) => match self.escribir_en(r, id, t).await {
                             Err(e) => Some(e),
                             Ok(()) => {
-                                self.anotar_pegado_en_el_registro(r, id, t, None, true, Vec::new())
-                                    .await
+                                self.anotar_pegado_en_el_registro(
+                                    r,
+                                    id,
+                                    t,
+                                    None,
+                                    true,
+                                    Vec::new(),
+                                    Vec::new(),
+                                )
+                                .await
                             }
                         },
                         None => {

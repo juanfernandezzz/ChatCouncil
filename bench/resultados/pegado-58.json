@@ -1,0 +1,169 @@
+{
+  "parte": "PART-058 AC4",
+  "fecha": "2026-12-21",
+  "que_se_midio": "Puerta::adjuntos_para(\"revision-pares\") para los siete destinos de la ronda de pegado-57.json (copias nuevas de C:\\cc-target\\b57\\costo-antes y costo-despues por corrida), con el binario sintético de 25 MB de pegado-57 registrado como archivo capturado de Grok (registrar_archivos), así pasa por el camino real de la etapa",
+  "arnes": "C:\\cc-target\\b58\\arnes (después: nucleo de C:\\cc-repo en part-058, con AC4) y C:\\cc-target\\b58\\arnes-antes (antes: nucleo de C:\\cc-target\\b58\\antes-src, idéntico a main 7a69690, comprobado con cmp de puerta.rs); un proceso nuevo por corrida",
+  "perfil_de_compilacion": "debug (cargo build sin --release): Juan pidió que en su máquina no se compile en release (memoria «compilar solo acotado»); debug sobreestima los dos lados, así que el «bajo 100 ms» vale con margen en release",
+  "orden": "intercalado D16: antes, después, antes, después, antes, después",
+  "cpu_sobre_10_porcentaje": "corrida 2 de después con 24 % al empezar: orientativa por D16; las otras entre 2 y 11 %",
+  "primer_destino": "el primer destino de cada corrida crea la copia de la etapa (también la del binario): ~5,6 a 6,3 s en debug en los dos lados; la mediana es la de los siete destinos",
+  "filas": [
+    {
+      "lado": "antes",
+      "corrida": 1,
+      "cpu_porcentaje_antes_de_correr": 2,
+      "ms_por_destino": [
+        5909.4,
+        3445.3,
+        3594.5,
+        167.2,
+        3878.7,
+        3536.2,
+        3827.7
+      ],
+      "binario_en_el_destino": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false
+      ],
+      "mediana_ms": 3594.5,
+      "registrar": "Ok(())"
+    },
+    {
+      "lado": "despues",
+      "corrida": 1,
+      "cpu_porcentaje_antes_de_correr": 11,
+      "ms_por_destino": [
+        5962.1,
+        56.6,
+        40.7,
+        36,
+        34,
+        36.7,
+        37.3
+      ],
+      "binario_en_el_destino": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false
+      ],
+      "mediana_ms": 37.3,
+      "registrar": "Ok(())"
+    },
+    {
+      "lado": "antes",
+      "corrida": 2,
+      "cpu_porcentaje_antes_de_correr": 8,
+      "ms_por_destino": [
+        5672.3,
+        3552.7,
+        4117.8,
+        165.1,
+        3624.8,
+        3570.9,
+        3901.5
+      ],
+      "binario_en_el_destino": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false
+      ],
+      "mediana_ms": 3624.8,
+      "registrar": "Ok(())"
+    },
+    {
+      "lado": "despues",
+      "corrida": 2,
+      "cpu_porcentaje_antes_de_correr": 24,
+      "ms_por_destino": [
+        5933.1,
+        61.6,
+        38.9,
+        35.5,
+        35.9,
+        34.3,
+        33.4
+      ],
+      "binario_en_el_destino": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false
+      ],
+      "mediana_ms": 35.9,
+      "registrar": "Ok(())"
+    },
+    {
+      "lado": "antes",
+      "corrida": 3,
+      "cpu_porcentaje_antes_de_correr": 5,
+      "ms_por_destino": [
+        6276.5,
+        3479.4,
+        3530.5,
+        161.4,
+        3821.8,
+        3542.3,
+        3813.4
+      ],
+      "binario_en_el_destino": [
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        false
+      ],
+      "mediana_ms": 3542.3,
+      "registrar": "Ok(())"
+    },
+    {
+      "lado": "despues",
+      "corrida": 3,
+      "cpu_porcentaje_antes_de_correr": 6,
+      "ms_por_destino": [
+        5645.8,
+        57.5,
+        43.9,
+        33.8,
+        33.6,
+        33.1,
+        33.5
+      ],
+      "binario_en_el_destino": [
+        true,
+        false,
+        true,
+        false,
+        false,
+        true,
+        false
+      ],
+      "mediana_ms": 33.8,
+      "registrar": "Ok(())"
+    }
+  ],
+  "mediana_de_las_medianas_ms": {
+    "antes": 3594.5,
+    "despues": 35.9
+  },
+  "criterio": "mediana por destino, con el binario de 25 MB incluido, bajo 100 ms: cumple (33,8 a 37,3 ms en debug)",
+  "hallazgo": "después el binario ya no llega a Gemini: su tope es 10 adjuntos y P5-2.pdf de ChatGPT ahora pasa (AC3, C2PA llenado de ceros) y ocupa un lugar; el binario va aparte, al final, y queda fuera del tope con «pasó el tope de 10 adjuntos de esa página». Antes P1-2.pdf no pasaba («sus datos internos nombran a un proveedor») y el binario cabía. Además, antes los P salían del orden del pool (ChatGPT P1); después salen del sello de la ronda (ChatGPT P5), como pide AC5",
+  "prueba_que_sigue_en_verde": "la_copia_de_etapa_se_rehace_si_cambian_los_terminos_o_si_fallo_la_lectura (cargo test -p nucleo, gates rapido)"
+}

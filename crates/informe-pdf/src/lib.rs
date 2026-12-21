@@ -2,7 +2,7 @@
 //!
 //! Todo texto del Markdown entra a typst como literal de cadena: lo escribió un modelo y nunca se interpreta como
 //! marcado ni como código (INV-INF-002). El HTML crudo se ve escrito y las imágenes se escriben como texto: ninguna
-//! dirección se pide. La excepción son las imágenes del redactor que el informe copió a su subcarpeta (INF-020).
+//! dirección se pide. La excepción son las imágenes del redactor que el informe copió a su subcarpeta (INF-016).
 
 use nucleo::puerta::Pdf;
 use nucleo::texto::Texto;
@@ -64,7 +64,7 @@ fn fijos() -> &'static Fijos {
 struct Mundo {
     id: FileId,
     fuente: Source,
-    /// PART-060 (INF-020): las imágenes del redactor junto al PDF, por su ruta en el documento.
+    /// PART-060 (INF-016): las imágenes del redactor junto al PDF, por su ruta en el documento.
     imagenes: HashMap<String, Bytes>,
 }
 
@@ -145,7 +145,7 @@ fn clicable(url: &str) -> bool {
         .any(|p| u.starts_with(p))
 }
 
-/// PART-060 (INF-020): una imagen de la subcarpeta del redactor junto al PDF, por su nombre exacto. Ninguna otra
+/// PART-060 (INF-016): una imagen de la subcarpeta del redactor junto al PDF, por su nombre exacto. Ninguna otra
 /// dirección del texto se lee del disco ni de la red.
 fn imagen_del_redactor(carpeta: &Path, dir: &str) -> Option<Vec<u8>> {
     let nombre = dir
@@ -391,7 +391,7 @@ pub struct PdfTypst;
 
 impl Pdf for PdfTypst {
     fn generar(&self, markdown: &Texto, ruta_pdf: &Path, titulo: &str) -> Result<(), String> {
-        // PART-060 (INF-020): con las imágenes del redactor; si una no se deja leer como imagen, el PDF sale sin ellas.
+        // PART-060 (INF-016): con las imágenes del redactor; si una no se deja leer como imagen, el PDF sale sin ellas.
         let bytes = pdf_bytes_en(markdown, titulo, ruta_pdf.parent())
             .or_else(|_| pdf_bytes(markdown, titulo))?;
         escribir_sin_parcial(ruta_pdf, |f| f.write_all(&bytes))
@@ -476,7 +476,7 @@ mod pruebas {
         doc.pages().iter().map(|p| en(&p.frame)).sum()
     }
 
-    // PART-060 (INF-020): la imagen del redactor copiada junto al PDF queda incrustada; sin el archivo, o con otra
+    // PART-060 (INF-016): la imagen del redactor copiada junto al PDF queda incrustada; sin el archivo, o con otra
     // dirección, va como texto.
     #[test]
     fn la_imagen_del_redactor_queda_incrustada_en_el_pdf() {

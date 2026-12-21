@@ -497,6 +497,14 @@ impl Adjuntos {
             .collect()
     }
 
+    /// PART-058 (AC7b): para el hecho «pegado»: (nombre, motivo) de los que no pasaron.
+    pub fn no_pasaron_para_registro(&self) -> Vec<(String, String)> {
+        self.no_pasan
+            .iter()
+            .map(|(n, _, m)| (n.clone(), m.clone()))
+            .collect()
+    }
+
     /// El arrastre falló: ninguno llegó a la página.
     pub fn no_recibidos(&mut self) {
         for (n, p, _, _) in self.archivos.drain(..) {
@@ -695,7 +703,7 @@ fn entregar_carpeta(
     respuestas: &[(String, String, Texto)],
     // PART-051 (CAP-017): cada archivo de los investigadores (su ruta en los datos) y su nombre en la subcarpeta.
     archivos: &[(Option<PathBuf>, String)],
-    // PART-060 (INF-020): los del redactor, a la subcarpeta «redactor».
+    // PART-060 (INF-016): los del redactor, a la subcarpeta «redactor».
     redactor: &[(Option<PathBuf>, String)],
     // PART-037 (C4): la parte «investigación» fuera del informe no deja subcarpeta ni dice que faltan respuestas.
     con_respuestas: bool,
@@ -714,7 +722,7 @@ fn entregar_carpeta(
     })?;
     let ruta_md = carpeta_informe.join(format!("{nombre_base}.md"));
     escribir_nuevo(&ruta_md, texto_informe)?;
-    // PART-060 (INF-020): antes del PDF, que muestra las imágenes desde ahí. La carpeta es nueva: nada se pisa.
+    // PART-060 (INF-016): antes del PDF, que muestra las imágenes desde ahí. La carpeta es nueva: nada se pisa.
     let faltan_redactor = copiar_a(
         &carpeta_informe.join(informe::SUBCARPETA_REDACTOR),
         redactor,
@@ -1037,7 +1045,7 @@ impl Puerta {
         self.registrar_archivos_de(proveedor, entregas, false)
     }
 
-    /// PART-060 (INF-020): lo mismo con la respuesta del redactor; sus archivos solo van al informe.
+    /// PART-060 (INF-016): lo mismo con la respuesta del redactor; sus archivos solo van al informe.
     pub fn registrar_archivos_redactor(
         &mut self,
         redactor: &str,
@@ -2551,7 +2559,7 @@ impl Puerta {
                     )
                 })
                 .transpose()?;
-            // PART-060 (INF-020): los archivos del redactor y su nombre en la subcarpeta «redactor».
+            // PART-060 (INF-016): los archivos del redactor y su nombre en la subcarpeta «redactor».
             let mut archivos_redactor: Vec<(Option<PathBuf>, String)> = Vec::new();
             let redaccion = match hechos.iter().rfind(|h| es_de(h, "respuesta-redactor", &id)) {
                 None => None,
@@ -3646,11 +3654,13 @@ impl Puerta {
         archivo: Option<&Texto>,
         repetido: bool,
     ) -> io::Result<()> {
-        self.registrar_pegado_con_adjuntos(etapa, proveedor, texto, archivo, repetido, &[])
+        self.registrar_pegado_con_adjuntos(etapa, proveedor, texto, archivo, repetido, &[], &[])
     }
 
     /// PART-053 (AC7): el mismo pegado con los archivos de las respuestas que recibió la página, cada uno
-    /// con su nombre anónimo y el sha256 de su copia. Sin archivos el hecho queda como antes.
+    /// con su nombre anónimo y el sha256 de su copia, y los que no pasaron con su motivo (PART-058, AC7b). Sin
+    /// archivos el hecho queda como antes.
+    #[allow(clippy::too_many_arguments)]
     pub fn registrar_pegado_con_adjuntos(
         &mut self,
         etapa: &str,
@@ -3659,6 +3669,7 @@ impl Puerta {
         archivo: Option<&Texto>,
         repetido: bool,
         adjuntos: &[(String, String)],
+        no_pasaron: &[(String, String)],
     ) -> io::Result<()> {
         self.profundidad += 1;
         let r = (|| -> io::Result<()> {
@@ -3672,21 +3683,22 @@ impl Puerta {
                     && h.texto("etapa").and_then(Texto::como_str) == Some(etapa)
             });
             let cuerpo = archivo.map(|a| a.para_mostrar().into_owned());
-            let lista_adjuntos = if adjuntos.is_empty() {
-                Valor::Nulo
-            } else {
+            let objetos = |v: &[(String, String)], segundo: &str| {
+                if v.is_empty() {
+                    return Valor::Nulo;
+                }
                 Valor::Lista(
-                    adjuntos
-                        .iter()
-                        .map(|(nombre, sha)| {
+                    v.iter()
+                        .map(|(nombre, otro)| {
                             Valor::Objeto(vec![
                                 ("nombre".into(), Valor::Texto(nombre.as_str().into())),
-                                ("sha256".into(), Valor::Texto(sha.as_str().into())),
+                                (segundo.into(), Valor::Texto(otro.as_str().into())),
                             ])
                         })
                         .collect(),
                 )
             };
+            let lista_adjuntos = objetos(adjuntos, "sha256");
             let h = Hecho::nuevo(
                 "pegado",
                 &[
@@ -3720,6 +3732,7 @@ impl Puerta {
                     ),
                     ("pegadoEn", Valor::Texto(self.ahora().into())),
                     ("adjuntos", lista_adjuntos),
+                    ("noPasaron", objetos(no_pasaron, "motivo")),
                 ],
             )?;
             self.escribir(&h)
@@ -4533,6 +4546,38 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
                 "{nombre_etapa}: archivos de las respuestas {} en {}.",
                 lista(recibidos),
                 lista(destinos)
+            ));
+        }
+        // PART-058 (AC7b, T7): los que no pasaron en la etapa, una vez cada uno, agrupados por motivo.
+        let mut sin_pasar: Vec<(String, Vec<String>)> = Vec::new();
+        for p in &paneles {
+            let Some(h) = de_etapa.iter().rfind(|h| cad(h, "proveedorId") == *p) else {
+                continue;
+            };
+            let Valor::Lista(l) = h.valor("noPasaron") else {
+                continue;
+            };
+            for o in l {
+                let (Some(n), Some(m)) = (texto_en(o, "nombre"), texto_en(o, "motivo")) else {
+                    continue;
+                };
+                let (n, m) = (n.para_mostrar().into_owned(), m.para_mostrar().into_owned());
+                match sin_pasar.iter_mut().find(|g| g.0 == m) {
+                    Some(g) if !g.1.contains(&n) => g.1.push(n),
+                    Some(_) => {}
+                    None => sin_pasar.push((m, vec![n])),
+                }
+            }
+        }
+        for (motivo, nombres) in &sin_pasar {
+            let verbo = if nombres.len() == 1 {
+                "pasó"
+            } else {
+                "pasaron"
+            };
+            cuerpo.push(format!(
+                "{nombre_etapa}: no {verbo} {}: {motivo}.",
+                lista(nombres)
             ));
         }
         for p in &paneles {
@@ -7549,7 +7594,7 @@ mod pruebas {
         );
     }
 
-    // PART-060 (AC2, AC3, INF-020): los archivos del redactor quedan ligados a su respuesta, van a «redactor»
+    // PART-060 (AC2, AC3, INF-016): los archivos del redactor quedan ligados a su respuesta, van a «redactor»
     // antes del PDF y el .md los lista con T8; la imagen, debajo de su línea.
     #[test]
     fn el_informe_trae_los_archivos_del_redactor() {
@@ -8713,6 +8758,76 @@ Ronda: r{i}
         );
     }
 
+    // PART-058 (AC7b, T7): «Lo que se pegó» dice qué archivos no pasaron en cada etapa, agrupados por motivo.
+    #[test]
+    fn lo_que_se_pego_dice_los_archivos_que_no_pasaron_por_motivo() {
+        let ronda = Texto::from("r1");
+        let pegado = |etapa: &str, p: &str, no: &[(&str, &str)]| {
+            let lista = no
+                .iter()
+                .map(|(n, m)| {
+                    Valor::Objeto(vec![
+                        ("nombre".into(), Valor::Texto((*n).into())),
+                        ("motivo".into(), Valor::Texto((*m).into())),
+                    ])
+                })
+                .collect();
+            Hecho::nuevo(
+                "pegado",
+                &[
+                    ("rondaId", Valor::Texto("r1".into())),
+                    ("etapa", Valor::Texto(etapa.into())),
+                    ("proveedorId", Valor::Texto(p.into())),
+                    ("bytesTexto", Valor::Entero(10)),
+                    (
+                        "noPasaron",
+                        if no.is_empty() {
+                            Valor::Nulo
+                        } else {
+                            Valor::Lista(lista)
+                        },
+                    ),
+                ],
+            )
+            .unwrap()
+        };
+        let hechos = vec![
+            pegado(
+                "revision-pares",
+                "chatgpt",
+                &[("P7-2.pdf", "nombra a un proveedor")],
+            ),
+            pegado(
+                "revision-pares",
+                "gemini",
+                &[("P7-2.pdf", "nombra a un proveedor")],
+            ),
+            pegado(
+                "verificacion",
+                "perplexity",
+                &[("P7-1.png", "pasó el tope"), ("P7-3.md", "pasó el tope")],
+            ),
+            pegado(
+                "verificacion",
+                "qwen",
+                &[("P7-2.pdf", "nombra a un proveedor")],
+            ),
+        ];
+        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        assert_eq!(
+            s,
+            [
+                "**Lo que se pegó**",
+                "Revisión de pares: texto de 10 B en ChatGPT y Gemini.",
+                "Revisión de pares: no pasó P7-2.pdf: nombra a un proveedor.",
+                "Verificación: texto de 10 B en Perplexity y Qwen.",
+                "Verificación: no pasaron P7-1.png y P7-3.md: pasó el tope.",
+                "Verificación: no pasó P7-2.pdf: nombra a un proveedor.",
+            ]
+            .join("\n\n")
+        );
+    }
+
     // PART-053 (AC7): el pegado lleva los archivos de las respuestas con el sha256 de su copia; sin ellos, nada.
     #[test]
     fn el_pegado_lleva_sus_adjuntos_con_nombre_y_sha256() {
@@ -8726,7 +8841,11 @@ Ronda: r{i}
             ("P1-1.png".to_string(), "ab".repeat(32)),
             ("P3-2.pdf".to_string(), "cd".repeat(32)),
         ];
-        p.registrar_pegado_con_adjuntos("integracion", "glm", &t, None, true, &adjuntos)
+        p.registrar_pegado_con_adjuntos("integracion", "glm", &t, None, true, &adjuntos, &[])
+            .unwrap();
+        // PART-058 (AC7b): el que no pasó va en «noPasaron» con su motivo; sin ninguno, el campo no se escribe.
+        let no = [("P2-1.pdf".to_string(), "nombra a un proveedor".to_string())];
+        p.registrar_pegado_con_adjuntos("integracion", "glm", &t, None, true, &[], &no)
             .unwrap();
         let lineas = lineas_de(&c.0, &p);
         let pegados: Vec<&String> = lineas
@@ -8734,6 +8853,14 @@ Ronda: r{i}
             .filter(|l| l.contains("\"tipo\":\"pegado\""))
             .collect();
         assert!(!pegados[0].contains("adjuntos"), "{}", pegados[0]);
+        assert!(!pegados[1].contains("noPasaron"), "{}", pegados[1]);
+        assert!(
+            pegados[2].ends_with(
+                ",\"noPasaron\":[{\"nombre\":\"P2-1.pdf\",\"motivo\":\"nombra a un proveedor\"}]}"
+            ),
+            "{}",
+            pegados[2]
+        );
         assert!(
             pegados[1].contains(&format!(
                 "\"adjuntos\":[{{\"nombre\":\"P1-1.png\",\"sha256\":\"{}\"}},{{\"nombre\":\"P3-2.pdf\",\"sha256\":\"{}\"}}]",
@@ -8749,7 +8876,7 @@ Ronda: r{i}
                 .iter()
                 .filter(|h| h.tipo() == "pegado")
                 .count(),
-            2
+            3
         );
     }
 

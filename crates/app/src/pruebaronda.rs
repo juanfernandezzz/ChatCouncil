@@ -2654,13 +2654,14 @@ async fn roles(
     let id_redaccion = redaccion.and_then(|r| texto_de(r, "id"));
     let mut del_redactor: Vec<String> = Vec::new();
     for _ in 0..60 {
-        let h = hechos(i).await;
-        del_redactor = de_tipo(&h, "archivo")
+        let hs = hechos(i).await;
+        del_redactor = de_tipo(&hs, "archivo")
             .iter()
             .filter(|x| id_redaccion.is_some() && texto_de(x, "respuestaId") == id_redaccion)
             .filter_map(|x| texto_de(x, "tipoArchivo"))
             .collect();
-        if !del_redactor.is_empty() || id_redaccion.is_none() {
+        // Se registran de a uno: hasta que estén los dos.
+        if del_redactor.len() >= 2 || id_redaccion.is_none() {
             break;
         }
         esperar(500).await;
@@ -3863,15 +3864,19 @@ fn clic_fuera_de_la_ventana(w: isize) -> (bool, String) {
     // SAFETY: los puntos son locales.
     let _ = unsafe { GetCursorPos(&mut antes) };
     let clic = lector::clic(w, x, y);
+    // PART-061 (revisión): si la ventana pasa el borde de la pantalla, ese punto cae fuera de toda pantalla; uno a la
+    // izquierda de la ventana, dentro de la pantalla, prueba que la guarda distingue otra ventana (el escritorio).
+    let izquierda = (r.left >= 2).then_some((r.left / 2, y));
+    let clic_izq = izquierda.is_some_and(|(xi, yi)| lector::clic(w, xi, yi));
     // SAFETY: el punto es local.
     let _ = unsafe { GetCursorPos(&mut despues) };
     let quieto = (antes.x, antes.y) == (despues.x, despues.y);
     // Si el clic se hizo, la app vuelve adelante para lo que sigue.
     lector::al_frente(w);
     (
-        rect && frente && !clic && quieto,
+        rect && frente && !clic && !clic_izq && quieto,
         format!(
-            "ventana ({}, {})–({}, {}); punto ({x}, {y}); al frente {frente}; clic {clic}; cursor ({}, {}) → ({}, {})",
+            "ventana ({}, {})–({}, {}); punto ({x}, {y}); al frente {frente}; clic {clic}; a la izquierda {izquierda:?}: clic {clic_izq}; cursor ({}, {}) → ({}, {})",
             r.left, r.top, r.right, r.bottom, antes.x, antes.y, despues.x, despues.y
         ),
     )

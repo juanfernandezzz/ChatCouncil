@@ -233,5 +233,47 @@
       ]
     }
   ],
-  "despues": null
+  "despues": {
+    "corrida": 50697897143,
+    "sha": "d22f43f",
+    "evento": "pull_request",
+    "conclusion": "success",
+    "minutos_hasta": {
+      "rapido": 3.8,
+      "interfaz": 15,
+      "final": 22.5
+    },
+    "migracion": {
+      "corrida": 50697897041,
+      "conclusion": "success",
+      "nota": "corre en este PR porque el diff contra main incluye migracion.yml; después del merge solo con instalador/** o el mismo archivo"
+    },
+    "corridas_por_push": 1,
+    "corrida_anterior_del_pr": {
+      "corrida": 50661531068,
+      "sha": "d5ab360",
+      "conclusion": "failure",
+      "motivo": "interfaz y release 161/163: velo del cajón (renderer de software sin notificador de cuadros); arreglado en d22f43f (S1, arreglo 1)"
+    },
+    "local_minutos": {
+      "rapido": [
+        2.9,
+        4,
+        3
+      ],
+      "interfaz": [
+        8.7,
+        13.2,
+        12
+      ],
+      "nota": "gates.ps1 desde C:\\cc-repo con C:\\cc-target\\target caliente; 13,2 y 12,0 con Project Zomboid usando ~2 de 4 núcleos (orientativo, D16)"
+    },
+    "compilacion": {
+      "no_run_timings_caliente_s": 6.08,
+      "crates_recompilados": 0,
+      "frio_build_app_min": 24,
+      "frio_clippy_min": 11,
+      "nota": "los 24 min vinieron de un directorio nuevo (primer uso de C:\\cc-target\\target en esta sesión)"
+    }
+  }
 }

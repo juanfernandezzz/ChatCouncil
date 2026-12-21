@@ -1,15 +1,19 @@
-HANDOFF PARA EL PRÓXIMO LOTE · Paso 1 · PART-057 cerrado (lo que quedó abierto del 3B, D89)
+HANDOFF PARA EL PRÓXIMO LOTE · Paso 1 · PART-058 a PART-061 cerrados (lo que dejó la ronda de control, D94; el CI confirma lo local, D95)
 
 Estado
-- Rama part-057 desde a309a83. PART-057 completo en plannable (verify 845/0).
-- Gates locales en verde: fmt; clippy -D warnings; cargo test --workspace (nucleo 310); autoprueba 68/68; pruebainterfaz 21/21, 10/10 y 24/24; pruebaronda debug 153/153 y release 153/153.
-- Vivo en el perfil de prueba (bench/resultados/vivo-57.json): Juan recapturó MiniMax (imagen, PDF y .md guardados) y la revisión de pares quedó pegada sin enviar en 7 de 7, con los archivos de MiniMax adjuntos en los otros seis.
-- Binarios: un término de 5 o más cuenta siempre; uno corto solo en un tramo de 8 imprimibles (con tab, CR y LF). Los streams ASCII85 se decodifican. Una copia por archivo y etapa: mediana por destino 12,8 ms (antes 1376 ms).
+- Rama part-058 desde 7a69690, PR 36. PART-058, 059, 060 y 061 completos en plannable.
+- Gates locales (scripts/gates.ps1) en verde en 715388f: rapido 2,7 min; interfaz 9,1 min con pruebaronda 163/163. CI 50798039128 verde en rapido, interfaz y release.
+- J1 (GLM, glm-60.json) y J2 (Muse y MiniMax envían, envio-59.json) los hizo Code en el perfil de prueba (A6, solo este lote).
+- Mediciones: velo-59 (capa visible en 13 ms de mediana), sondeo-59 (orientativo, dentro del ruido), pegado-58 (35,9 ms por destino con 25 MB, en debug), vivo-60 (ms_texto y ms_adjuntos por panel).
 
 Lo que queda abierto
-1. P5-2.pdf de ChatGPT sigue sin pasar: «OpenAI» está legible en sus credenciales C2PA incrustadas (archivos-57.json). Decisión de Juan: quitar el EmbeddedFile application/c2pa de la copia, o dejarlo sin copia.
-2. Perplexity: el umbral del pegado está entre 25.000 y 50.000, sin la precisión de 500 (perplexity-57.json). «pegado» por tramos de 1000 deja 100.000 como texto en 32,8 s; insertText y lineaParrafo pierden caracteres.
-3. MiniMax: créditos bajo 1.000 en la cuenta de prueba; memoria que cruza los chats (T1 en el README).
-4. Al abrir la app, Gemini, Claude, Mistral y ChatGPT restauran el borrador de la sesión anterior; hubo que vaciarlos antes de pegar.
-5. El botón «Capturar este panel (revisión de pares)» recaptura la respuesta de la investigación: el texto confunde.
-6. Fuera del alcance, sin tocar: en binarios un término pegado a letras o números («ChatGPT4») no cuenta, igual que en main; los «dominios» solo se buscan en el texto, no en binarios ni PDF; un término de 5 letras común («Mavis») puede dejar sin copia un binario por azar; openspec/specs/datos/spec.md documenta el sha viejo de specs.json.
+1. vivo-60 PARCIAL: P5-2.pdf no está en 25cae1b6 y bdf286c4 no se reabre desde el Historial (solo lista).
+2. P7-2.pdf de MiniMax sigue sin copia: «Google» en el perfil ICC comprimido que imprime Skia. Decisión de Juan: tapar el perfil ICC, o dejarlo así.
+3. Revisión, sin aplicar (fuera del alcance o de diseño): los P se rehacen por rango del sello (fallaría si el pool cambia a mitad de ronda); la copia por etapa no relee el contenido con el mismo largo y fecha (AC4); el PDF queda sin imágenes si una del redactor está corrupta, sin decirlo; la delimitación del diccionario en anonimizar::pdf busca el último «obj»; las acciones del CI van por etiqueta y no por SHA, y choco instala Inno Setup sin checksum; la migración ya no corre en el CI cuando solo cambia la app.
+4. En la página de ChatGPT, un aviso («Chat y Work…») hizo que el arrastre abriera 4 ventanas de archivos mientras la app reportaba «ok».
+5. Al reiniciar la app, las filas vuelven a «Por pegar» aunque las páginas tengan el texto; los borradores viejos de las páginas (≈7.000 caracteres) bloquean el pegado hasta vaciarlos.
+6. MiniMax: créditos bajo 1.000 en la cuenta de prueba. La sesión de Muse en el perfil de prueba había caducado (Juan entró de nuevo).
+7. En Ajustes, elegir una opción de la lista por accesibilidad (agent-desktop) no la aplica: los Ajustes de prueba de J2 se cambiaron en el archivo con la app cerrada.
+8. Desvío de alcance de PART-061: techos de prueba de las descargas a 2 s y 20 s en crates/paneles/src/lib.rs.
+9. El hook «[node]» de los plugins ecc y claude-seo no termina a tiempo de vez en cuando y niega la llamada.
+10. Pendiente de Juan: el pedido de Verus (workflow, specs, regla de gh run watch, hook y cómo proteger main).

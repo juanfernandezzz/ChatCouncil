@@ -289,23 +289,23 @@
   - Outcome: MiniMax captura sus archivos y está medido; Perplexity recibe la verificación como texto o la decisión va a Juan; P5-2.pdf y los binarios grandes pasan si nada legible nombra a un proveedor; una copia por archivo y etapa, bajo 100 ms por destino; un investigador sin términos tapa su nombre; el vivo de PART-055 completo; publicado como 0.2.52.
   - Evidence: recorded
 
-- [ ] Part 58: Read `plans/PART58_PLAN.ai.md`
+- [x] Part 58: Read `plans/PART58_PLAN.ai.md`
   - Scenario: SCN-058
   - Outcome: Qwen recibe sus archivos; el PDF de ChatGPT y el de MiniMax pasan si lo que los nombra es C2PA o un stream sin filtro; la copia por etapa bajo 100 ms por destino con 25 MB; P al azar por ronda; «M4» tapado; «Lo que se pegó» con archivos.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 59: Read `plans/PART59_PLAN.ai.md`
+- [x] Part 59: Read `plans/PART59_PLAN.ai.md`
   - Scenario: SCN-059
   - Outcome: Cuatro estados sin sondeo; cada verificador se captura solo; el botón de captura dice la fase; la página velada detrás de menús, diálogos y cajón; arrastrar para reordenar; Muse despierta antes de enviar; MiniMax envía.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 60: Read `plans/PART60_PLAN.ai.md`
+- [x] Part 60: Read `plans/PART60_PLAN.ai.md`
   - Scenario: SCN-060
   - Outcome: Los archivos del redactor se capturan y van con el informe; el pegado dice en qué se va su tiempo; vivo; 0.2.53 publicada e instalada tras «actualiza».
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 61: Read `plans/PART61_PLAN.ai.md`
+- [x] Part 61: Read `plans/PART61_PLAN.ai.md`
   - Scenario: SCN-061
   - Outcome: Los mismos gates corren en local y en el CI con scripts/gates.ps1; una corrida por push, con «rapido» e «interfaz» en paralelo y sus salidas guardadas; la migración corre cuando cambia el instalador; pruebaronda no hace clics fuera de la ventana y una pérdida del frente no encadena fallas; part-058 en verde.
-  - Evidence: pending
+  - Evidence: recorded
 

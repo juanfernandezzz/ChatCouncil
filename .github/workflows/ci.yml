@@ -17,7 +17,120 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # D97 (PART-062): crates/verificado se demuestra con Verus antes de compilar nada; si falla, los demás no corren.
+  verus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VERUS_URL: https://github.com/verus-lang/verus/releases/download/release/0.2026.12.20.7c69201/verus-0.2026.12.20.7c69201-x86-linux.zip
+      VERUS_SHA256: eadaef1792343e7bb8c220d63411d228d898085f5a66bca79e15754cf443b365
+      # El toolchain que pide esa release (su INSTALL.md); rust-toolchain.toml no cambia, esto manda solo aquí.
+      RUSTUP_TOOLCHAIN: 1.100.1-x86_64-unknown-linux-gnu
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: sin assume, admit ni external_body en crates/verificado
+        run: |
+          if grep -rnE 'assume\(|admit\(|external_body' crates/verificado > "$RUNNER_TEMP/prohibidos.txt"; then
+            while IFS=: read -r f l _; do
+              echo "::error file=$f,line=$l::assume, admit y external_body no van en crates/verificado (D97)"
+            done < "$RUNNER_TEMP/prohibidos.txt"
+            exit 1
+          fi
+      - id: cache-verus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/verus
+          key: verus-${{ env.VERUS_SHA256 }}
+      - name: Verus de la release fijada, con su sha256 comprobado
+        if: steps.cache-verus.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/verus.zip" "$VERUS_URL"
+          echo "$VERUS_SHA256  $RUNNER_TEMP/verus.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/verus.zip" -d "$RUNNER_TEMP/verus"
+          mv "$RUNNER_TEMP/verus/verus-x86-linux" ~/verus
+      - name: toolchain de Verus
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          echo "$HOME/verus" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: verus-${{ env.VERUS_SHA256 }}
+      - name: cargo verus verify
+        run: |
+          echo "::add-matcher::.github/verus-matcher.json"
+          set -o pipefail
+          cargo verus verify -p verificado 2>&1 | tee "$RUNNER_TEMP/verus.txt"
+      - name: resumen
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/verus.txt"
+          {
+            echo "### Verus · crates/verificado"
+            if [ -f "$f" ]; then
+              grep -E 'verification results::' "$f" | tail -n 1
+              echo '```'
+              grep -E -A1 '^error' "$f" | grep -v '^--    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable && rustup component add rustfmt clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: gates rapido (fmt, clippy, test)
+        shell: pwsh
+        run: ./scripts/gates.ps1 -Nivel rapido
+
+  # PRU-001 (autoprueba), PRU-T19 (las tres fases de la interfaz) y PRU-012, PRU-013 y PRU-016 (la Ronda con
+  # páginas locales), con la app en debug.
+  interfaz:
+    needs: verus
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable
+      - uses: Swatinem/rust-cache@v2
+      - name: gates interfaz (autoprueba, pruebainterfaz, pruebaronda)
+        shell: pwsh
+        timeout-minutes: 30
+        run: ./scripts/gates.ps1 -Nivel interfaz
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: salidas-interfaz
+          path: ${{ runner.temp }}/*.txt
+
+  # PART-046: cada PR prueba la Ronda también con el binario release, igual que publicar.yml (que lo hace en main).
+  release:
+    needs: verus
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup update stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release -p app
+      # PART-058 (pedido de Juan): el binario release se baja de acá; no se compila release en su máquina.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatCouncil-exe
+          path: target/release/ChatCouncil.exe
+      - name: pruebaronda con el binario release
+        shell: pwsh
+        timeout-minutes: 15
+        run: ./scripts/gates.ps1 -Nivel ronda -Exe .\target\release\ChatCouncil.exe
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: salidas-release
+          path: ${{ runner.temp }}/*.txt
+ | head -n 20
+              echo '```'
+            else
+              echo "No llegó a verificar: falló un paso anterior."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
   rapido:
+    needs: verus
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7

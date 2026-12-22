@@ -147,24 +147,15 @@ pub fn hash_semilla(semilla: &Texto) -> u32 {
     })
 }
 
-// Math.imul y >>> de JS son la aritmética de u32 con desborde.
-fn mulberry32(a: &mut u32) -> f64 {
-    *a = a.wrapping_add(0x6d2b79f5);
-    let mut t = *a;
-    t = (t ^ (t >> 15)).wrapping_mul(t | 1);
-    t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
-    f64::from(t ^ (t >> 14)) / 4294967296.0
-}
-
-/// Fisher-Yates con mulberry32. No toca la entrada.
+/// Fisher-Yates con mulberry32. No toca la entrada. D97: la permutación sale de verificado::barajar_indices,
+/// demostrada con Verus.
+// shortcut: barajar_indices pide menos de 2^21 elementos (se baraja el pool o sus respuestas, 10 como mucho); con
+// más, el orden dejaría de ser el de la Unity.
 pub fn barajar<T: Clone>(items: &[T], semilla: u32) -> Vec<T> {
-    let mut salida = items.to_vec();
-    let mut estado = semilla;
-    for i in (1..salida.len()).rev() {
-        let j = (mulberry32(&mut estado) * (i + 1) as f64).floor() as usize;
-        salida.swap(i, j);
-    }
-    salida
+    verificado::barajar_indices(items.len(), semilla)
+        .into_iter()
+        .map(|i| items[i].clone())
+        .collect()
 }
 
 /// Una entrada del sello: etiqueta → panel. Sin id ni rondaId, que los pone quien lo escribe.
@@ -1198,6 +1189,40 @@ mod pruebas {
     use super::*;
     use crate::json::{self, Valor, vector};
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+
+    // PART-062 (AC2): la versión f64 de barajar de antes de D97, como referencia de paridad.
+    fn barajar_f64(n: usize, semilla: u32) -> Vec<usize> {
+        fn mulberry32(a: &mut u32) -> f64 {
+            *a = a.wrapping_add(0x6d2b79f5);
+            let mut t = *a;
+            t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+            t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+            f64::from(t ^ (t >> 14)) / 4294967296.0
+        }
+        let mut salida: Vec<usize> = (0..n).collect();
+        let mut estado = semilla;
+        for i in (1..n).rev() {
+            let j = (mulberry32(&mut estado) * (i + 1) as f64).floor() as usize;
+            salida.swap(i, j);
+        }
+        salida
+    }
+
+    /// PART-062 (AC2): barajar_indices, en enteros, da lo mismo que la versión f64 con n de 0 a 64 y 10.000 semillas.
+    #[test]
+    fn barajar_indices_da_lo_mismo_que_la_version_f64() {
+        for n in 0..=64 {
+            for k in 0..10_000u32 {
+                // Semillas repartidas por todo u32, no solo las chicas.
+                let semilla = k.wrapping_mul(2_654_435_761);
+                assert_eq!(
+                    verificado::barajar_indices(n, semilla),
+                    barajar_f64(n, semilla),
+                    "n={n} semilla={semilla}"
+                );
+            }
+        }
+    }
 
     /// PART-057 (AC6): los «dominios» de specs.json (donde su agente publica) delatan como su interfaz.
     #[test]

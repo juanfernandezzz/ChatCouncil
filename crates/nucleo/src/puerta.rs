@@ -1831,8 +1831,8 @@ impl Puerta {
     ) -> io::Result<Adjuntos> {
         let pool = self.pool.clone();
         let pool = strs(&pool);
+        // PART-062 (AC4): en la revisión de pares los archivos del propio destino los quita van_al_destino, abajo.
         let origenes: Vec<&str> = match etapa {
-            "revision-pares" => pool.iter().copied().filter(|p| *p != destino).collect(),
             "verificacion" => {
                 let (_, _, hallazgos) = self.rescate_y_hallazgos()?;
                 let leido = self.leer_registro()?;
@@ -1857,6 +1857,25 @@ impl Puerta {
         let (maximo, rechaza) = datos::adjuntos_de(&self.specs, destino, con_busqueda);
         let motivo = datos::motivo_adjuntos_de(&self.specs, destino);
         let todos = self.archivos_para_etapa(etapa, destino, &origenes)?;
+        // D97 (PART-062 AC4): ningún archivo de un investigador va a su propio destino y todo archivo de otro va
+        // (verificado::van_al_destino, demostrada con Verus). Un dueño fuera del pool nunca coincide con el destino.
+        let duenos: Vec<usize> = todos
+            .iter()
+            .map(|a| {
+                pool.iter()
+                    .position(|p| *p == a.proveedor_id)
+                    .unwrap_or(usize::MAX)
+            })
+            .collect();
+        let yo = pool
+            .iter()
+            .position(|p| *p == destino)
+            .unwrap_or(pool.len());
+        let todos = todos
+            .into_iter()
+            .zip(verificado::van_al_destino(&duenos, yo))
+            .filter_map(|(a, va)| va.then_some(a))
+            .collect();
         Ok(filtrar_para_la_pagina(
             todos,
             maximo,
@@ -6985,6 +7004,25 @@ mod pruebas {
         assert_eq!(a.len(), 1);
         assert_eq!(a[0].proveedor_id, "grok");
         assert!(a[0].copia.is_ok());
+    }
+
+    /// PART-062 (AC4): en la revisión de pares ningún archivo de un investigador va a su propio destino y los de los
+    /// demás sí.
+    #[test]
+    fn la_revision_de_pares_no_manda_a_nadie_sus_propios_archivos() {
+        let c = Carpeta::nueva("archivos-propios");
+        let mut p = con_investigacion(&c.0, "¿Pregunta de prueba?");
+        let t = temporales(&p, &[("g1.parcial", pdf_de(1536))]);
+        p.registrar_archivos("grok", &[entrega("descarga", "a.pdf", Ok(t[0].clone()))])
+            .unwrap();
+        let pool = p.pool.clone();
+        let otro = pool.iter().find(|x| *x != "grok").unwrap().clone();
+        let de = |a: &Adjuntos| a.archivos.iter().map(|x| x.1.clone()).collect::<Vec<_>>();
+        assert!(de(&p.adjuntos_para("revision-pares", "grok", false).unwrap()).is_empty());
+        assert_eq!(
+            de(&p.adjuntos_para("revision-pares", &otro, false).unwrap()),
+            ["grok"]
+        );
     }
 
     #[test]

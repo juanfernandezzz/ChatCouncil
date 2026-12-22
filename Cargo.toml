@@ -1,11 +1,15 @@
 [workspace]
-members = ["crates/nucleo", "crates/paneles", "crates/app", "crates/informe-pdf", "crates/verificacion"]
+members = ["crates/nucleo", "crates/paneles", "crates/app", "crates/informe-pdf", "crates/verificacion", "crates/verificado"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 publish = false
+
+# D97: Verus pone cfg(verus_only) al verificar crates/verificado; cargo no lo conoce.
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(verus_only)'] }
 
 # D20: achica el binario con typst. panic queda en unwind: informe-pdf usa catch_unwind.
 [profile.release]

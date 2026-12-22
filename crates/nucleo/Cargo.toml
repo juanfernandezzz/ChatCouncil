@@ -9,6 +9,8 @@ publish.workspace = true
 sha2 = "0.11.1"
 # PART-053: leer los XML comprimidos de docx/xlsx/pptx y los streams de un PDF al anonimizar.
 flate2 = "1.1.11"
+# D97: barajar, el pool y los archivos de cada destino salen de funciones demostradas con Verus.
+verificado = { path = "../verificado" }
 
 [dev-dependencies]
 serde = "1.0.229"

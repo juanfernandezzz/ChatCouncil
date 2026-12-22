@@ -1,0 +1,179 @@
+//! D97: la lógica central que decide el anonimato y los roles de una ronda, demostrada con Verus en el CI
+//! (`cargo verus verify`). Compila también con un `cargo build` normal: lo verificado es lo que se embarca.
+
+use vstd::prelude::*;
+
+verus! {
+
+/// Un paso de mulberry32 (Math.imul y >>> de JS son la aritmética de u32 con desborde): el estado nuevo y la
+/// salida, que antes se dividía por 2^32 en f64.
+pub fn mulberry32(estado: u32) -> (u32, u32) {
+    let a = estado.wrapping_add(0x6d2b79f5);
+    let mut t = a;
+    t = (t ^ (t >> 15u32)).wrapping_mul(t | 1);
+    t = t ^ t.wrapping_add((t ^ (t >> 7u32)).wrapping_mul(t | 61));
+    (a, t ^ (t >> 14u32))
+}
+
+/// floor(t / 2^32 · (i + 1)) en enteros: (t · (i + 1)) >> 32. Es lo mismo que en f64 porque con i < 2^21 el
+/// producto queda bajo 2^53 y f64 lo representa exacto.
+fn indice(t: u32, i: usize) -> (j: usize)
+    requires
+        i < 0x20_0000,
+    ensures
+        j <= i,
+{
+    let k: u64 = (i + 1) as u64;
+    let tt: u64 = t as u64;
+    proof {
+        assert((tt as int) * (k as int) < 0x1_0000_0000 * (k as int)) by (nonlinear_arith)
+            requires
+                0 <= tt < 0x1_0000_0000,
+                0 < k,
+        ;
+    }
+    let x: u64 = tt * k;
+    proof {
+        assert(x >> 32u64 == x / 0x1_0000_0000) by (bit_vector);
+        assert((x as int) / 0x1_0000_0000 < k as int) by (nonlinear_arith)
+            requires
+                0 <= x < 0x1_0000_0000 * (k as int),
+        ;
+    }
+    (x >> 32u64) as usize
+}
+
+/// La posición de x después de cambiar las de i y j.
+spec fn trueque(x: int, i: int, j: int) -> int {
+    if x == i {
+        j
+    } else if x == j {
+        i
+    } else {
+        x
+    }
+}
+
+/// PART-062 (AC2): Fisher-Yates con mulberry32 sobre 0..n, en el mismo orden de sorteos que la Unity. Da una
+/// permutación de 0..n: el largo es n, cada valor es menor que n y no hay repetidos.
+pub fn barajar_indices(n: usize, semilla: u32) -> (r: Vec<usize>)
+    requires
+        n < 0x20_0000,
+    ensures
+        r@.len() == n,
+        forall|k: int| 0 <= k < n ==> #[trigger] r@[k] < n,
+        forall|a: int, b: int| 0 <= a < n && 0 <= b < n && a != b ==> #[trigger] r@[a] != #[trigger] r@[b],
+{
+    let mut r: Vec<usize> = Vec::new();
+    let mut k: usize = 0;
+    while k < n
+        invariant
+            k <= n,
+            r@.len() == k,
+            forall|m: int| 0 <= m < k ==> #[trigger] r@[m] as int == m,
+        decreases n - k,
+    {
+        r.push(k);
+        k = k + 1;
+    }
+    let mut estado = semilla;
+    let mut i = n;
+    while i > 1
+        invariant
+            i <= n,
+            n < 0x20_0000,
+            r@.len() == n,
+            forall|k: int| 0 <= k < n ==> #[trigger] r@[k] < n,
+            forall|a: int, b: int| 0 <= a < n && 0 <= b < n && a != b ==> #[trigger] r@[a] != #[trigger] r@[b],
+        decreases i,
+    {
+        i = i - 1;
+        let (nuevo, t) = mulberry32(estado);
+        estado = nuevo;
+        let j = indice(t, i);
+        let ghost antes = r@;
+        let ri = r[i];
+        let rj = r[j];
+        r.set(i, rj);
+        r.set(j, ri);
+        proof {
+            assert forall|a: int| 0 <= a < n implies #[trigger] r@[a] == antes[trueque(a, i as int, j as int)]
+                && 0 <= trueque(a, i as int, j as int) < n by {}
+            assert forall|a: int, b: int| 0 <= a < n && 0 <= b < n && a != b implies #[trigger] r@[a]
+                != #[trigger] r@[b] by {
+                assert(r@[a] == antes[trueque(a, i as int, j as int)]);
+                assert(r@[b] == antes[trueque(b, i as int, j as int)]);
+                assert(trueque(a, i as int, j as int) != trueque(b, i as int, j as int));
+            }
+        }
+    }
+    r
+}
+
+/// PART-062 (AC3), RON-003 e INV-RON-001 sobre índices: los índices libres (no ocupados por un rol), en su orden.
+/// Ningún índice ocupado está, todo índice libre está y el orden de entrada se conserva.
+pub fn libres(ocupado: &Vec<bool>) -> (r: Vec<usize>)
+    ensures
+        forall|k: int| 0 <= k < r@.len() ==> #[trigger] r@[k] < ocupado@.len() && !ocupado@[r@[k] as int],
+        forall|i: int|
+            0 <= i < ocupado@.len() && !#[trigger] ocupado@[i] ==> exists|k: int|
+                0 <= k < r@.len() && #[trigger] r@[k] as int == i,
+        forall|a: int, b: int| 0 <= a < b < r@.len() ==> #[trigger] r@[a] < #[trigger] r@[b],
+{
+    let mut r: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < ocupado.len()
+        invariant
+            i <= ocupado@.len(),
+            forall|k: int| 0 <= k < r@.len() ==> #[trigger] r@[k] < i && !ocupado@[r@[k] as int],
+            forall|m: int|
+                0 <= m < i && !#[trigger] ocupado@[m] ==> exists|k: int|
+                    0 <= k < r@.len() && #[trigger] r@[k] as int == m,
+            forall|a: int, b: int| 0 <= a < b < r@.len() ==> #[trigger] r@[a] < #[trigger] r@[b],
+        decreases ocupado@.len() - i,
+    {
+        let ghost antes = r@;
+        if !ocupado[i] {
+            r.push(i);
+        }
+        proof {
+            assert forall|m: int| 0 <= m < i + 1 && !#[trigger] ocupado@[m] implies exists|k: int|
+                0 <= k < r@.len() && #[trigger] r@[k] as int == m by {
+                if m < i {
+                    let k = choose|k: int| 0 <= k < antes.len() && #[trigger] antes[k] as int == m;
+                    assert(r@[k] == antes[k]);
+                } else {
+                    assert(r@[r@.len() - 1] as int == m);
+                }
+            }
+        }
+        i = i + 1;
+    }
+    r
+}
+
+/// PART-062 (AC4): qué archivos van a la página de un destino. duenos[i] es la posición en el pool del investigador
+/// del archivo i; destino, la del destino (una fuera del pool si no investiga). Ningún archivo de un investigador
+/// va a su propio destino y todo archivo de otro investigador va; lo que pasó el anonimato y entra en el tope de la
+/// página lo decide después filtrar_para_la_pagina.
+pub fn van_al_destino(duenos: &Vec<usize>, destino: usize) -> (van: Vec<bool>)
+    ensures
+        van@.len() == duenos@.len(),
+        forall|i: int| 0 <= i < duenos@.len() ==> (#[trigger] van@[i] <==> duenos@[i] != destino),
+{
+    let mut van: Vec<bool> = Vec::new();
+    let mut i: usize = 0;
+    while i < duenos.len()
+        invariant
+            i <= duenos@.len(),
+            van@.len() == i,
+            forall|k: int| 0 <= k < i ==> (#[trigger] van@[k] <==> duenos@[k] != destino),
+        decreases duenos@.len() - i,
+    {
+        van.push(duenos[i] != destino);
+        i = i + 1;
+    }
+    van
+}
+
+} // verus!

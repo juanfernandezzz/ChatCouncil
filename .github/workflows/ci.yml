@@ -70,59 +70,7 @@ jobs:
             if [ -f "$f" ]; then
               grep -E 'verification results::' "$f" | tail -n 1
               echo '```'
-              grep -E -A1 '^error' "$f" | grep -v '^--    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup update stable && rustup component add rustfmt clippy
-      - uses: Swatinem/rust-cache@v2
-      - name: gates rapido (fmt, clippy, test)
-        shell: pwsh
-        run: ./scripts/gates.ps1 -Nivel rapido
-
-  # PRU-001 (autoprueba), PRU-T19 (las tres fases de la interfaz) y PRU-012, PRU-013 y PRU-016 (la Ronda con
-  # páginas locales), con la app en debug.
-  interfaz:
-    needs: verus
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup update stable
-      - uses: Swatinem/rust-cache@v2
-      - name: gates interfaz (autoprueba, pruebainterfaz, pruebaronda)
-        shell: pwsh
-        timeout-minutes: 30
-        run: ./scripts/gates.ps1 -Nivel interfaz
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: salidas-interfaz
-          path: ${{ runner.temp }}/*.txt
-
-  # PART-046: cada PR prueba la Ronda también con el binario release, igual que publicar.yml (que lo hace en main).
-  release:
-    needs: verus
-    if: github.event_name != 'push'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup update stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release -p app
-      # PART-058 (pedido de Juan): el binario release se baja de acá; no se compila release en su máquina.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ChatCouncil-exe
-          path: target/release/ChatCouncil.exe
-      - name: pruebaronda con el binario release
-        shell: pwsh
-        timeout-minutes: 15
-        run: ./scripts/gates.ps1 -Nivel ronda -Exe .\target\release\ChatCouncil.exe
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: salidas-release
-          path: ${{ runner.temp }}/*.txt
- | head -n 20
+              grep -E -A1 '^error' "$f" | grep -v '^--$' | head -n 20
               echo '```'
             else
               echo "No llegó a verificar: falló un paso anterior."
@@ -143,6 +91,7 @@ jobs:
   # PRU-001 (autoprueba), PRU-T19 (las tres fases de la interfaz) y PRU-012, PRU-013 y PRU-016 (la Ronda con
   # páginas locales), con la app en debug.
   interfaz:
+    needs: verus
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -160,6 +109,7 @@ jobs:
 
   # PART-046: cada PR prueba la Ronda también con el binario release, igual que publicar.yml (que lo hace en main).
   release:
+    needs: verus
     if: github.event_name != 'push'
     runs-on: windows-latest
     steps:

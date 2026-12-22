@@ -5,7 +5,7 @@ Created: 2026-11-10T05:22:26.876Z
 
 ## Current Part
 
-Next: plans/PART66_PLAN.ai.md
+Next: plans/PART67_PLAN.ai.md
 
 ## Parts
 
@@ -324,10 +324,10 @@ Next: plans/PART66_PLAN.ai.md
   - Outcome: El repo completo está respaldado fuera de GitHub y el respaldo se restauró y se contó; las comprobaciones de hoy están anotadas por nombre; el binario con el código de la 0.2.54 está guardado para medir.
   - Evidence: recorded
 
-- [ ] Part 66: plans/PART66_PLAN.ai.md
+- [x] Part 66: plans/PART66_PLAN.ai.md
   - Scenario: SCN-066
   - Outcome: crates/chatcog tiene lo que maneja las páginas, con nombres públicos en inglés, errores con código y sin nada de la app; compila sin Slint, sin Verus y para Android lo que no toca una página; la app hace lo mismo sobre él.
-  - Evidence: pending
+  - Evidence: recorded
 
 - [ ] Part 67: plans/PART67_PLAN.ai.md
   - Scenario: SCN-067

@@ -12,7 +12,6 @@ use crate::texto::Texto;
 type U = [u16];
 
 const SALTO: u16 = b'\n' as u16;
-const CR: u16 = b'\r' as u16;
 const BARRA: u16 = b'|' as u16;
 const ESTRELLA: u16 = b'*' as u16;
 const COMILLA: u16 = b'"' as u16;
@@ -1872,6 +1871,9 @@ pub(crate) mod pruebas {
     use crate::json::{self, vector};
     use crate::registro::es_blanco;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+
+    /// PART-063: el \r solo lo usan las versiones de antes, para la paridad; lineas ya no lo nombra.
+    const CR: u16 = b'\r' as u16;
 
     /// PART-063: todas las cadenas sobre `alfabeto` de largo 0 a `max`, para comparar cada primitiva verificada
     /// con la de antes en todo un dominio chico.

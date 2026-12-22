@@ -41,14 +41,14 @@ Mandan `superpowers:verification-before-completion` y `superpowers:systematic-de
 
 ## Comprobaciones
 
-La lista viva de gates vive en el CI (`.github/workflows/`) y `scripts/gates.ps1` corre los mismos comandos en local. Un gate no pierde comprobaciones; cambiar cuándo corre es una decisión registrada (D95). Todo gate nuevo se muestra primero en rojo en local, con su salida en el informe, y se sube en verde.
+La lista viva de gates vive en el CI (`.github/workflows/`); `scripts/gates.ps1` corre sus comandos y el CI lo usa. El trabajo `verus` verifica crates/verificado antes de compilar, y main exige su check en verde (D97). En crates/verificado no hay assume, admit ni external_body. Un gate no pierde comprobaciones; cambiar cuándo corre es una decisión registrada. Todo gate nuevo se muestra primero en rojo en el CI, con la URL de la corrida en el informe, y después en verde.
 
 ## Git
 
 - `git add` por ruta; commits que explican por qué; push cuando está verificado.
-- Antes de cada push: `scripts/gates.ps1 -Nivel rapido` en verde y, si el commit toca crates/app, crates/paneles, datos/pagina o tests/paginas, también `-Nivel interfaz`. El CI confirma lo que ya pasó en local; no es el primer lugar de prueba (D95). Mientras corre el CI de tu último push no subes otro, salvo para arreglar una falla de esa corrida.
+- En la máquina de Juan (D96): solo `cargo check` y `cargo test -p <crate>` acotados, incrementales y desde C:\cc-repo; una compilación a la vez; nunca `cargo build --release`. El binario final y el de medición salen del CI con `gh run download` (artefacto ChatCouncil-exe). Antes de medir: ninguna compilación corriendo y CPU bajo 10 %. clippy, `cargo test --workspace`, las pruebas de interfaz y Verus se confirman en el CI. Después de cada push vale «CI y verificación» de CLAUDE.md.
 - Cambios grandes: rama y PR. El merge lo haces tú con gh, con el CI en verde (D50.2). handoff.md va dentro del PR; lo que pase después del merge (Release, versión instalada, sha del registro) va solo en el informe, sin commit a main (D60).
-- Hooks: si GateGuard pide datos, los das y sigues. Si un hook bloquea (git-guardrails u otro), paras y reportas.
+- Hooks: si GateGuard pide datos, los das y sigues. Si un hook de scripts/hooks/ te devuelve una falla del CI, la arreglas y vuelves a subir (D97). Si otro hook bloquea (git-guardrails u otro), paras y reportas.
 - Relevo con el chat: al cerrar un lote escribes handoff.md, lo pones al final del informe y dejas el informe en el portapapeles (D19).
 
 ## Skills por etapa

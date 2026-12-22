@@ -178,4 +178,45 @@ pub fn van_al_destino(duenos: &[usize], destino: usize) -> (van: Vec<bool>)
     van
 }
 
+// ------------------------------------------------------------------ parseo (PART-063)
+
+/// La clase \s de JS sobre una unidad UTF-16 (Js.EsBlanco); un surrogate nunca es blanco.
+#[allow(clippy::manual_range_contains)]
+pub open spec fn blanco(c: u16) -> bool {
+    (0x9 <= c && c <= 0xd) || c == 0x20 || c == 0xa0 || c == 0x1680 || (0x2000 <= c && c <= 0x200a) || c
+        == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff
+}
+
+/// PART-063 (AC1): blanco, en ejecución.
+#[allow(clippy::manual_range_contains)]
+pub fn es_blanco(c: u16) -> (r: bool)
+    ensures
+        r == blanco(c),
+{
+    (0x9 <= c && c <= 0xd) || c == 0x20 || c == 0xa0 || c == 0x1680 || (0x2000 <= c && c <= 0x200a) || c
+        == 0x2028 || c == 0x2029 || c == 0x202f || c == 0x205f || c == 0x3000 || c == 0xfeff
+}
+
+/// PART-063 (AC1): desde i, el primer índice que no es blanco, o el largo. No pasa del largo (salvo que i ya
+/// estuviera fuera, y entonces lo devuelve tal cual) y todo lo que salta es blanco.
+pub fn saltar_blancos(s: &[u16], i: usize) -> (r: usize)
+    ensures
+        i > s@.len() ==> r == i,
+        i <= s@.len() ==> i <= r <= s@.len() && (forall|k: int| i <= k < r ==> blanco(#[trigger] s@[k])) && (r
+            < s@.len() ==> !blanco(s@[r as int])),
+{
+    let mut r = i;
+    while r < s.len() && es_blanco(s[r])
+        invariant
+            i <= r,
+            i > s@.len() ==> r == i,
+            i <= s@.len() ==> r <= s@.len(),
+            forall|k: int| i <= k < r ==> blanco(#[trigger] s@[k]),
+        decreases s@.len() - r,
+    {
+        r += 1;
+    }
+    r
+}
+
 } // verus!

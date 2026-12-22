@@ -6,7 +6,7 @@ use std::io;
 
 use crate::json::Valor;
 use crate::nfd::{CLASES, DESCOMPOSICION, PUNTOS};
-use crate::registro::{Hecho, es_blanco};
+use crate::registro::Hecho;
 use crate::texto::Texto;
 
 type U = [u16];
@@ -23,9 +23,10 @@ const BARRA_INCLINADA: u16 = b'/' as u16;
 const IGUAL: u16 = b'=' as u16;
 const DOS_PUNTOS: u16 = b':' as u16;
 
-/// Js.EsBlanco sobre una unidad: la clase \s de JS (un surrogate nunca es blanco).
+/// Js.EsBlanco sobre una unidad: la clase \s de JS (un surrogate nunca es blanco). D97 (PART-063): la de
+/// verificado.
 fn b(c: u16) -> bool {
-    char::from_u32(c as u32).is_some_and(es_blanco)
+    verificado::es_blanco(c)
 }
 
 /// [A-Za-z0-9_]: el lado "palabra" de Js.Borde.
@@ -63,11 +64,9 @@ pub(crate) fn ci(s: &U, i: usize, lit: &str) -> bool {
             .all(|(&c, x)| c < 128 && (c as u8).eq_ignore_ascii_case(&x))
 }
 
-pub(crate) fn saltar_blancos(s: &U, mut i: usize) -> usize {
-    while i < s.len() && b(s[i]) {
-        i += 1;
-    }
-    i
+/// D97 (PART-063 AC1): la de verificado, demostrada con Verus.
+pub(crate) fn saltar_blancos(s: &U, i: usize) -> usize {
+    verificado::saltar_blancos(s, i)
 }
 
 /// Js.Trim.
@@ -1905,7 +1904,66 @@ pub fn extraer_citas(
 mod pruebas {
     use super::*;
     use crate::json::{self, vector};
+    use crate::registro::es_blanco;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+
+    /// PART-063: todas las cadenas sobre `alfabeto` de largo 0 a `max`, para comparar cada primitiva verificada
+    /// con la de antes en todo un dominio chico.
+    pub(crate) fn todas(alfabeto: &[u16], max: usize) -> Vec<Vec<u16>> {
+        let mut r = vec![Vec::new()];
+        let mut nivel: Vec<Vec<u16>> = vec![Vec::new()];
+        for _ in 0..max {
+            nivel = nivel
+                .iter()
+                .flat_map(|s| {
+                    alfabeto.iter().map(move |&c| {
+                        let mut t = s.clone();
+                        t.push(c);
+                        t
+                    })
+                })
+                .collect();
+            r.extend(nivel.iter().cloned());
+        }
+        r
+    }
+
+    // PART-063: las primitivas de parseo de antes de D97, como referencia de paridad.
+    fn b_viejo(c: u16) -> bool {
+        char::from_u32(c as u32).is_some_and(es_blanco)
+    }
+
+    fn viejo_saltar_blancos(s: &U, mut i: usize) -> usize {
+        while i < s.len() && b_viejo(s[i]) {
+            i += 1;
+        }
+        i
+    }
+
+    /// Blancos, un surrogate (nunca blanco) y una letra.
+    const CON_BLANCOS: [u16; 5] = [b'a' as u16, b' ' as u16, SALTO, 0x3000, 0xD800];
+
+    /// PART-063 (AC1): verificado::es_blanco es la clase \s de JS de antes en las 65.536 unidades.
+    #[test]
+    fn es_blanco_de_verificado_es_el_de_antes() {
+        for c in 0..=u16::MAX {
+            assert_eq!(verificado::es_blanco(c), b_viejo(c), "{c:#x}");
+        }
+    }
+
+    /// PART-063 (AC1): verificado::saltar_blancos da lo mismo que la de antes, también desde fuera del largo.
+    #[test]
+    fn saltar_blancos_de_verificado_es_el_de_antes() {
+        for s in todas(&CON_BLANCOS, 6) {
+            for i in 0..=s.len() + 1 {
+                assert_eq!(
+                    verificado::saltar_blancos(&s, i),
+                    viejo_saltar_blancos(&s, i),
+                    "{s:?} {i}"
+                );
+            }
+        }
+    }
 
     fn t(s: &str) -> Texto {
         Texto::from(s)

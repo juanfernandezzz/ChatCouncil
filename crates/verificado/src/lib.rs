@@ -525,18 +525,111 @@ pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
 }
 
 /// En [a, b) de s hay dos \n o más.
+#[verifier::opaque]
 pub open spec fn dos_saltos(s: Seq<u16>, a: int, b: int) -> bool {
     exists|p: int, q: int| #![trigger s[p], s[q]] a <= p < q < b && s[p] == 10 && s[q] == 10
 }
 
 /// [a, b) de s separa párrafos: no está vacío, es todo blanco y tiene dos \n o más.
+#[verifier::opaque]
 pub open spec fn corte(s: Seq<u16>, a: int, b: int) -> bool {
     a < b && (forall|q: int| a <= q < b ==> blanco(#[trigger] s[q])) && dos_saltos(s, a, b)
 }
 
 /// Ningún tramo de [a, b) de s separa párrafos.
+#[verifier::opaque]
 pub open spec fn sin_corte(s: Seq<u16>, a: int, b: int) -> bool {
     forall|x: int, y: int| a <= x <= y <= b ==> !#[trigger] corte(s, x, y)
+}
+
+proof fn lema_dos_saltos(s: Seq<u16>, a: int, p: int, q: int, b: int)
+    requires
+        a <= p < q < b,
+        s[p] == 10,
+        s[q] == 10,
+    ensures
+        dos_saltos(s, a, b),
+{
+    reveal(dos_saltos);
+}
+
+proof fn lema_no_dos_saltos(s: Seq<u16>, a: int, b: int, primero: int, saltos: int)
+    requires
+        0 <= saltos < 2,
+        saltos == 0 ==> forall|p: int| a <= p < b ==> #[trigger] s[p] != 10,
+        saltos == 1 ==> forall|p: int| a <= p < b && p != primero ==> #[trigger] s[p] != 10,
+    ensures
+        !dos_saltos(s, a, b),
+{
+    reveal(dos_saltos);
+    if dos_saltos(s, a, b) {
+        let (p, q) = choose|p: int, q: int| #![trigger s[p], s[q]] a <= p < q < b && s[p] == 10 && s[q] == 10;
+        assert(s[p] == 10 && s[q] == 10);
+    }
+}
+
+proof fn lema_es_corte(s: Seq<u16>, a: int, b: int)
+    requires
+        a < b,
+        forall|q: int| a <= q < b ==> blanco(#[trigger] s[q]),
+        dos_saltos(s, a, b),
+    ensures
+        corte(s, a, b),
+{
+    reveal(corte);
+}
+
+proof fn lema_sin_corte_vacio(s: Seq<u16>, a: int)
+    ensures
+        sin_corte(s, a, a),
+{
+    reveal(sin_corte);
+    reveal(corte);
+}
+
+/// Un no blanco no cierra ningún corte.
+proof fn lema_sigue_sin_corte(s: Seq<u16>, desde: int, i: int)
+    requires
+        0 <= desde <= i < s.len(),
+        sin_corte(s, desde, i),
+        !blanco(s[i]),
+    ensures
+        sin_corte(s, desde, i + 1),
+{
+    reveal(sin_corte);
+    reveal(corte);
+    assert forall|x: int, y: int| desde <= x <= y <= i + 1 implies !#[trigger] corte(s, x, y) by {
+        if y == i + 1 && x < y {
+            assert(!blanco(s[i]));
+        }
+    }
+}
+
+/// Un tramo en blanco con menos de dos \n, después de un no blanco, no agrega cortes.
+proof fn lema_tramo_sin_corte(s: Seq<u16>, desde: int, i: int, fin: int)
+    requires
+        0 <= desde <= i < fin <= s.len(),
+        sin_corte(s, desde, i),
+        i > 0 ==> !blanco(s[i - 1]),
+        !dos_saltos(s, i, fin),
+    ensures
+        sin_corte(s, desde, fin),
+{
+    reveal(sin_corte);
+    reveal(corte);
+    reveal(dos_saltos);
+    assert forall|x: int, y: int| desde <= x <= y <= fin implies !#[trigger] corte(s, x, y) by {
+        if x < y && y > i {
+            if x < i {
+                assert(!blanco(s[i - 1]));
+            } else if corte(s, x, y) {
+                let (p, q) = choose|p: int, q: int|
+                    #![trigger s[p], s[q]]
+                    x <= p < q < y && s[p] == 10 && s[q] == 10;
+                assert(i <= p < q < fin && s[p] == 10 && s[q] == 10);
+            }
+        }
+    }
 }
 
 /// PART-063 (AC3), SeparadorDeParrafos.Split: los párrafos [a, b) de s, cortados en cada tramo en blanco con dos
@@ -563,6 +656,9 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
     let mut r: Vec<(usize, usize)> = Vec::new();
     let mut desde: usize = 0;
     let mut i: usize = 0;
+    proof {
+        lema_sin_corte_vacio(s@, 0);
+    }
     while i < s.len()
         invariant
             desde <= i <= s@.len(),
@@ -609,8 +705,7 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
                         }
                     } else {
                         proof {
-                            assert(i <= primero < k < fin && s@[primero] == 10 && s@[k as int] == 10);
-                            assert(dos_saltos(s@, i as int, fin as int));
+                            lema_dos_saltos(s@, i as int, primero, k as int, fin as int);
                         }
                     }
                     saltos += 1;
@@ -621,11 +716,12 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
                 let ghost antes = r@;
                 r.push((desde, i));
                 proof {
+                    lema_es_corte(s@, i as int, fin as int);
+                    lema_sin_corte_vacio(s@, fin as int);
                     assert(r@[r@.len() - 1] == (desde, i));
                     if antes.len() > 0 {
                         assert(r@[0] == antes[0]);
                     }
-                    assert(corte(s@, i as int, fin as int));
                     assert forall|k: int|
                         #![trigger r@[k]]
                         0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= s@.len() && sin_corte(
@@ -650,37 +746,14 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
                 desde = fin;
             } else {
                 proof {
-                    assert(!dos_saltos(s@, i as int, fin as int)) by {
-                        if dos_saltos(s@, i as int, fin as int) {
-                            let (p, q) = choose|p: int, q: int|
-                                #![trigger s@[p], s@[q]]
-                                i <= p < q < fin && s@[p] == 10 && s@[q] == 10;
-                            assert(s@[p] == 10 && s@[q] == 10);
-                        }
-                    }
-                    assert forall|x: int, y: int| desde <= x <= y <= fin implies !#[trigger] corte(s@, x, y) by {
-                        if x < y && y > i {
-                            if x < i {
-                                assert(!blanco(s@[i - 1]));
-                            } else if corte(s@, x, y) {
-                                let (p, q) = choose|p: int, q: int|
-                                    #![trigger s@[p], s@[q]]
-                                    x <= p < q < y && s@[p] == 10 && s@[q] == 10;
-                                assert(i <= p < q < fin && s@[p] == 10 && s@[q] == 10);
-                                assert(dos_saltos(s@, i as int, fin as int));
-                            }
-                        }
-                    }
+                    lema_no_dos_saltos(s@, i as int, fin as int, primero, saltos as int);
+                    lema_tramo_sin_corte(s@, desde as int, i as int, fin as int);
                 }
             }
             i = fin;
         } else {
             proof {
-                assert forall|x: int, y: int| desde <= x <= y <= i + 1 implies !#[trigger] corte(s@, x, y) by {
-                    if y == i + 1 && x < y {
-                        assert(!blanco(s@[i as int]));
-                    }
-                }
+                lema_sigue_sin_corte(s@, desde as int, i as int);
             }
             i += 1;
         }

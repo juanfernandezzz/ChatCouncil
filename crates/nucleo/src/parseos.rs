@@ -1014,23 +1014,12 @@ pub(crate) fn referencias_h(s: &U) -> Vec<String> {
 
 /// SeparadorDeParrafos.Split (\r?\n[B]*\r?\n+): parte en cada tramo en blanco con dos saltos o más.
 /// Lo que el regex deja a cada lado del corte es blanco, y los párrafos se recortan después.
+/// D97 (PART-063 AC3): los cortes los elige verificado::parrafos.
 fn parrafos(s: &U) -> Vec<&U> {
-    let mut r = Vec::new();
-    let (mut desde, mut i) = (0, 0);
-    while i < s.len() {
-        if b(s[i]) {
-            let fin = saltar_blancos(s, i);
-            if s[i..fin].iter().filter(|&&c| c == SALTO).count() >= 2 {
-                r.push(&s[desde..i]);
-                desde = fin;
-            }
-            i = fin;
-        } else {
-            i += 1;
-        }
-    }
-    r.push(&s[desde..]);
-    r
+    verificado::parrafos(s)
+        .into_iter()
+        .map(|(a, b)| &s[a..b])
+        .collect()
 }
 
 /// Parseos.ParsearReferenciasIntegrador: toda referencia [H##] se conserva aunque no exista en la
@@ -1991,6 +1980,37 @@ pub(crate) mod pruebas {
                 .map(|(a, b)| &s[a..b])
                 .collect();
             assert_eq!(nuevas, viejo_lineas(&s), "{s:?}");
+        }
+    }
+
+    fn viejo_parrafos(s: &U) -> Vec<&U> {
+        let mut r = Vec::new();
+        let (mut desde, mut i) = (0, 0);
+        while i < s.len() {
+            if b_viejo(s[i]) {
+                let fin = viejo_saltar_blancos(s, i);
+                if s[i..fin].iter().filter(|&&c| c == SALTO).count() >= 2 {
+                    r.push(&s[desde..i]);
+                    desde = fin;
+                }
+                i = fin;
+            } else {
+                i += 1;
+            }
+        }
+        r.push(&s[desde..]);
+        r
+    }
+
+    /// PART-063 (AC3): verificado::parrafos corta donde cortaba el parrafos de antes.
+    #[test]
+    fn parrafos_de_verificado_es_el_de_antes() {
+        for s in todas(&[b'a' as u16, b' ' as u16, CR, SALTO], 8) {
+            let nuevos: Vec<&U> = verificado::parrafos(&s)
+                .into_iter()
+                .map(|(a, b)| &s[a..b])
+                .collect();
+            assert_eq!(nuevos, viejo_parrafos(&s), "{s:?}");
         }
     }
 

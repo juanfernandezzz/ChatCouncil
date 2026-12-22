@@ -10,7 +10,7 @@
     // La misma comparación con que pagina.js verifica lo escrito (INV-ESC-003).
     const normal = (t) => t.replace(/\s+/g, " ").trim();
     // ESC-018: la invocación de una skill al comienzo del compositor no es texto distinto. La misma regla que
-    // sin_invocaciones_de_skill en crates/nucleo/src/puerta.rs: «/» o «@» y un nombre, seguidos de espacio o salto.
+    // sinInvocaciones en pagina.js: «/» o «@» y un nombre, seguidos de espacio o salto.
     const sinSkill = (t) => {
         let r = t.replace(/^\s+/, "");
         for (let m = /^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u.exec(r); m; m = /^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u.exec(r))
@@ -21,7 +21,7 @@
     async function enviar(spec, texto) {
         if (typeof leerCompositor !== "function" || typeof chatVacio !== "function" || typeof buscar !== "function"
             || typeof buscarTodos !== "function" || typeof dormir !== "function")
-            throw new Error("pagina.js no está cargado: no se envía");
+            throw new Error("send-without-page-script");
         const actual = leerCompositor(spec);
         if (actual === null || normal(actual) === "")
             return { estado: "compositor-vacio" };
@@ -89,7 +89,7 @@
                 p = JSON.parse(json);
             }
             catch (e) {
-                return `error: el pedido no es JSON (${e instanceof Error ? e.message : String(e)})`;
+                return `error:not-json:${e instanceof Error ? e.message : String(e)}`;
             }
             // Un pedido que Rust dejó de consultar (venció a los 40 s) no se acumula.
             pedidos.clear();
@@ -100,7 +100,7 @@
         consultar(id) {
             const e = pedidos.get(id);
             if (!e)
-                return JSON.stringify({ estado: "error", error: `pedido desconocido: ${id}` });
+                return JSON.stringify({ estado: "error", error: `unknown-request:${id}` });
             if (e.estado !== "pendiente")
                 pedidos.delete(id);
             return JSON.stringify(e);

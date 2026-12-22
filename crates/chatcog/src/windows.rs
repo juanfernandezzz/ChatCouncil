@@ -56,6 +56,7 @@ use wry::{
     NewWindowFeatures, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
+use crate::error::Error;
 use crate::panel::Navegaciones;
 use crate::reply::{Reply, channel};
 
@@ -63,7 +64,7 @@ use crate::reply::{Reply, channel};
 pub(crate) fn seguir_navegaciones(
     webview: &WebView,
     nav: &Rc<RefCell<Navegaciones>>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let vista = webview.webview();
     let mut token = 0i64;
     let n = nav.clone();
@@ -114,7 +115,7 @@ pub(crate) fn seguir_navegaciones(
             .add_NavigationStarting(&empieza, &mut token)
             .and_then(|()| vista.add_NavigationCompleted(&termina, &mut token))
     }
-    .map_err(|e| e.to_string())
+    .map_err(Error::system)
 }
 
 /// D27, A2: cada ProcessFailed se avisa con su tipo. Si cayó el proceso de la página, se recarga como
@@ -124,7 +125,7 @@ pub(crate) fn al_fallar(
     webview: &WebView,
     aviso: Option<crate::panel::AlFallar>,
     caidas: Rc<crate::panel::Caidas>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let manejador = ProcessFailedEventHandler::create(Box::new(move |vista, args| {
         let Some(args) = args else { return Ok(()) };
         let mut tipo = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
@@ -151,8 +152,7 @@ pub(crate) fn al_fallar(
     let mut token = 0i64;
     // SAFETY: la vista vive tanto como el webview, que es dueño del manejador; la vista llega como
     // argumento del evento, así el manejador no la retiene.
-    unsafe { webview.webview().add_ProcessFailed(&manejador, &mut token) }
-        .map_err(|e| e.to_string())
+    unsafe { webview.webview().add_ProcessFailed(&manejador, &mut token) }.map_err(Error::system)
 }
 
 /// PART-051 (CAP-017, AC8): durante una captura, cada descarga va a la carpeta .parcial y se sigue hasta que
@@ -160,8 +160,8 @@ pub(crate) fn al_fallar(
 pub(crate) fn seguir_descargas(
     webview: &WebView,
     descargas: Rc<RefCell<crate::panel::Descargas>>,
-) -> Result<(), String> {
-    let vista: ICoreWebView2_4 = webview.webview().cast().map_err(|e| e.to_string())?;
+) -> Result<(), Error> {
+    let vista: ICoreWebView2_4 = webview.webview().cast().map_err(Error::system)?;
     let manejador = DownloadStartingEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut sugerida = PWSTR::null();
@@ -232,7 +232,7 @@ pub(crate) fn seguir_descargas(
     }));
     let mut token = 0i64;
     // SAFETY: la vista vive tanto como el webview, que es dueño del manejador.
-    unsafe { vista.add_DownloadStarting(&manejador, &mut token) }.map_err(|e| e.to_string())
+    unsafe { vista.add_DownloadStarting(&manejador, &mut token) }.map_err(Error::system)
 }
 
 /// PART-051 (CAP-017): durante una captura de binarios la página puede descargar varios archivos seguidos; el
@@ -240,7 +240,7 @@ pub(crate) fn seguir_descargas(
 pub(crate) fn permitir_descargas(
     webview: &WebView,
     descargas: Rc<RefCell<crate::panel::Descargas>>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let manejador = PermissionRequestedEventHandler::create(Box::new(move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut tipo = COREWEBVIEW2_PERMISSION_KIND::default();
@@ -265,11 +265,11 @@ pub(crate) fn permitir_descargas(
             .webview()
             .add_PermissionRequested(&manejador, &mut token)
     }
-    .map_err(|e| e.to_string())
+    .map_err(Error::system)
 }
 
-pub(crate) fn servir_carpeta(webview: &WebView, carpeta: &Path) -> Result<(), String> {
-    let wv: ICoreWebView2_3 = webview.webview().cast().map_err(|e| e.to_string())?;
+pub(crate) fn servir_carpeta(webview: &WebView, carpeta: &Path) -> Result<(), Error> {
+    let wv: ICoreWebView2_3 = webview.webview().cast().map_err(Error::system)?;
     for host in crate::panel::TEST_HOSTS {
         // SAFETY: los HSTRING viven durante la llamada; la vista es válida mientras viva el webview.
         unsafe {
@@ -279,26 +279,26 @@ pub(crate) fn servir_carpeta(webview: &WebView, carpeta: &Path) -> Result<(), St
                 COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW,
             )
         }
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::system)?;
     }
     Ok(())
 }
 
-pub(crate) fn version(webview: &WebView) -> Result<String, String> {
+pub(crate) fn version(webview: &WebView) -> Result<String, Error> {
     let mut v = PWSTR::null();
     // SAFETY: WebView2 escribe una cadena propia en v, que take_pwstr libera.
-    unsafe { webview.environment().BrowserVersionString(&mut v) }.map_err(|e| e.to_string())?;
+    unsafe { webview.environment().BrowserVersionString(&mut v) }.map_err(Error::system)?;
     Ok(webview2_com::take_pwstr(v))
 }
 
 /// Como LineaDeComandos de panel.cpp: NtQueryInformationProcess con ProcessCommandLineInformation.
-pub(crate) fn linea_de_comandos(webview: &WebView) -> Result<String, String> {
+pub(crate) fn linea_de_comandos(webview: &WebView) -> Result<String, Error> {
     let mut pid = 0u32;
     // SAFETY: el puntero es una variable local.
-    unsafe { webview.webview().BrowserProcessId(&mut pid) }.map_err(|e| e.to_string())?;
+    unsafe { webview.webview().BrowserProcessId(&mut pid) }.map_err(Error::system)?;
     // SAFETY: OpenProcess no toma punteros; el handle se cierra abajo.
     let proceso = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::system)?;
     // u64 para que UNICODE_STRING quede alineado al principio del búfer.
     let mut bufer = vec![0u64; 8192];
     let mut largo = 0u32;
@@ -325,10 +325,7 @@ pub(crate) fn linea_de_comandos(webview: &WebView) -> Result<String, String> {
             Ok(String::from_utf16_lossy(unidades))
         }
     } else {
-        Err(format!(
-            "NtQueryInformationProcess devolvió {:#x}",
-            estado.0
-        ))
+        Err(Error::CommandLine { status: estado.0 })
     };
     // SAFETY: el handle es el que abrió OpenProcess y no se usa después.
     unsafe {
@@ -337,20 +334,20 @@ pub(crate) fn linea_de_comandos(webview: &WebView) -> Result<String, String> {
     linea
 }
 
-pub(crate) fn perfil(webview: &WebView) -> Result<String, String> {
+pub(crate) fn perfil(webview: &WebView) -> Result<String, Error> {
     let mut nombre = PWSTR::null();
     // SAFETY: la vista es válida mientras viva el webview; WebView2 escribe una cadena propia en nombre.
     unsafe {
-        let vista: ICoreWebView2_13 = webview.webview().cast().map_err(|e| e.to_string())?;
+        let vista: ICoreWebView2_13 = webview.webview().cast().map_err(Error::system)?;
         vista
             .Profile()
             .and_then(|p| p.ProfileName(&mut nombre))
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::system)?;
     }
     Ok(webview2_com::take_pwstr(nombre))
 }
 
-pub(crate) fn zoom_con_teclas(webview: &WebView) -> Result<bool, String> {
+pub(crate) fn zoom_con_teclas(webview: &WebView) -> Result<bool, Error> {
     let mut si = BOOL::default();
     // SAFETY: la vista es válida mientras viva el webview; WebView2 escribe en si; se llama en el hilo que creó la vista.
     unsafe {
@@ -358,15 +355,15 @@ pub(crate) fn zoom_con_teclas(webview: &WebView) -> Result<bool, String> {
             .webview()
             .Settings()
             .and_then(|c| c.IsZoomControlEnabled(&mut si))
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::system)?;
     }
     Ok(si.as_bool())
 }
 
-pub(crate) fn contenedor(webview: &WebView) -> Result<isize, String> {
+pub(crate) fn contenedor(webview: &WebView) -> Result<isize, Error> {
     let mut hwnd = HWND::default();
     // SAFETY: el puntero es una variable local.
-    unsafe { webview.controller().ParentWindow(&mut hwnd) }.map_err(|e| e.to_string())?;
+    unsafe { webview.controller().ParentWindow(&mut hwnd) }.map_err(Error::system)?;
     Ok(hwnd.0 as isize)
 }
 
@@ -453,7 +450,7 @@ pub(crate) fn teclado(
     padre: isize,
     a_la_vista: Rc<Cell<bool>>,
     teclas: Vec<u16>,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let controlador = webview.controller();
     // PART-046: una página que no se ve y toma el foco (al cargar o por script) lo devuelve a la app.
     let toma = FocusChangedEventHandler::create(Box::new(move |_, _| {
@@ -505,7 +502,7 @@ pub(crate) fn teclado(
                 let _ = SetFocus(Some(hwnd(padre)));
                 // Sin rojo posible: SendInput solo falla si otra app bloquea la entrada (UIPI).
                 if SendInput(&[tecla(false), tecla(true)], size_of::<INPUT>() as i32) != 2 {
-                    eprintln!("No se pudo reenviar la tecla {vk} a la app.");
+                    eprintln!("Key {vk} could not be passed on to the program.");
                 }
                 args.SetHandled(true)?;
             }
@@ -516,7 +513,7 @@ pub(crate) fn teclado(
     // SAFETY: padre es la ventana viva de la app, de este hilo; con el mismo id, la segunda vez no
     // agrega otro gancho.
     if !unsafe { SetWindowSubclass(hwnd(padre), Some(clic_devuelve_el_foco), 1, 0) }.as_bool() {
-        eprintln!("No se pudo enganchar el clic que devuelve el teclado a la app.");
+        eprintln!("The click that gives the keyboard back to the program could not be hooked.");
     }
     // SAFETY: el controlador vive tanto como el webview, que es dueño de los manejadores.
     unsafe {
@@ -525,7 +522,7 @@ pub(crate) fn teclado(
             .and_then(|()| controlador.add_GotFocus(&toma, &mut token))
             .and_then(|()| controlador.add_AcceleratorKeyPressed(&tecla, &mut token))
     }
-    .map_err(|e| e.to_string())
+    .map_err(Error::system)
 }
 
 /// Un clic en la app, fuera de la página, le devuelve el teclado: Windows no lo hace solo y la
@@ -602,11 +599,11 @@ unsafe extern "system" fn proc_emergente(h: HWND, m: u32, w: WPARAM, l: LPARAM) 
 pub(crate) fn abrir_emergente(
     comun: &Rc<crate::panel::Comun>,
     pedido: NewWindowFeatures,
-) -> Result<crate::panel::Panel, String> {
+) -> Result<crate::panel::Panel, Error> {
     static CLASE: OnceLock<()> = OnceLock::new();
     let clase = w!("ChatCogPopup");
     // SAFETY: GetModuleHandleW(None) es este ejecutable; la clase se registra una sola vez.
-    let instancia = unsafe { GetModuleHandleW(None) }.map_err(|e| e.to_string())?;
+    let instancia = unsafe { GetModuleHandleW(None) }.map_err(Error::system)?;
     CLASE.get_or_init(|| {
         let wc = WNDCLASSW {
             lpfnWndProc: Some(proc_emergente),
@@ -640,14 +637,14 @@ pub(crate) fn abrir_emergente(
             None,
         )
     }
-    .map_err(|e| e.to_string())?;
+    .map_err(Error::system)?;
     let ventana = VentanaPropia(ventana.0 as isize);
     let emergente = Rc::default();
     let constructor = WebViewBuilder::new().with_environment(pedido.opener.environment);
     // Sin with_bounds: wry llena la ventana propia y la sigue al cambiar de tamaño.
     let webview = crate::panel::preparar(constructor, comun, &emergente)
         .build(&ventana)
-        .map_err(|e| e.to_string())?;
+        .map_err(Error::system)?;
     crate::panel::enganchar(webview, comun, emergente, Some(ventana))
 }
 
@@ -655,7 +652,7 @@ pub(crate) fn abrir_emergente(
 pub(crate) fn cerrar_con_la_pagina(
     webview: &WebView,
     ventana: &VentanaPropia,
-) -> Result<(), String> {
+) -> Result<(), Error> {
     let v = ventana.0;
     let cierra = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
         // SAFETY: PostMessageW no toma punteros; si la ventana ya no existe, solo falla.
@@ -671,7 +668,7 @@ pub(crate) fn cerrar_con_la_pagina(
             .webview()
             .add_WindowCloseRequested(&cierra, &mut token)
     }
-    .map_err(|e| e.to_string())
+    .map_err(Error::system)
 }
 
 /// Un iframe del marco principal con la última URL a la que navegó (struct Marco de panel.cpp).
@@ -684,8 +681,8 @@ pub(crate) struct Marco {
 pub(crate) type Marcos = Rc<RefCell<Vec<Rc<Marco>>>>;
 
 /// FrameCreated de panel.cpp: cada iframe nuevo del marco principal, con su URL y si sigue vivo.
-pub(crate) fn seguir_marcos(webview: &WebView) -> Result<Marcos, String> {
-    let vista: ICoreWebView2_4 = webview.webview().cast().map_err(|e| e.to_string())?;
+pub(crate) fn seguir_marcos(webview: &WebView) -> Result<Marcos, Error> {
+    let vista: ICoreWebView2_4 = webview.webview().cast().map_err(Error::system)?;
     let marcos = Marcos::default();
     let m = marcos.clone();
     let creado = FrameCreatedEventHandler::create(Box::new(move |_, args| {
@@ -733,7 +730,7 @@ pub(crate) fn seguir_marcos(webview: &WebView) -> Result<Marcos, String> {
     }));
     let mut token = 0i64;
     // SAFETY: la vista vive tanto como el webview, que es dueño del manejador.
-    unsafe { vista.add_FrameCreated(&creado, &mut token) }.map_err(|e| e.to_string())?;
+    unsafe { vista.add_FrameCreated(&creado, &mut token) }.map_err(Error::system)?;
     Ok(marcos)
 }
 
@@ -742,7 +739,7 @@ pub(crate) fn ejecutar_en_iframe(
     marcos: &Marcos,
     url_contiene: &str,
     js: &str,
-) -> Result<Option<Reply<String>>, String> {
+) -> Result<Option<Reply<String>>, Error> {
     // Los iframes destruidos sueltan aquí su referencia COM, no solo al crearse otro.
     marcos.borrow_mut().retain(|m| m.vivo.get());
     let marco = marcos
@@ -756,13 +753,18 @@ pub(crate) fn ejecutar_en_iframe(
     let listo = ExecuteScriptCompletedHandler::create(Box::new(move |r, json| {
         match r {
             Ok(()) => enviar.send(json),
-            Err(e) => enviar.fail(format!("ExecuteScript en el iframe falló: {e}")),
+            Err(e) => enviar.fail(Error::FrameScript {
+                message: e.to_string(),
+            }),
         }
         Ok(())
     }));
     // SAFETY: el HSTRING vive durante la llamada; el iframe vive mientras lo tenga su Marco.
-    unsafe { m.marco.ExecuteScript(&HSTRING::from(js), &listo) }
-        .map_err(|e| format!("ExecuteScript en el iframe falló: {e}"))?;
+    unsafe { m.marco.ExecuteScript(&HSTRING::from(js), &listo) }.map_err(|e| {
+        Error::FrameScript {
+            message: e.to_string(),
+        }
+    })?;
     Ok(Some(respuesta))
 }
 
@@ -770,12 +772,14 @@ pub(crate) fn devtools(
     webview: &WebView,
     metodo: &str,
     parametros: &str,
-) -> Result<Reply<String>, String> {
+) -> Result<Reply<String>, Error> {
     let (enviar, respuesta) = channel();
     let listo = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |r, json| {
         match r {
             Ok(()) => enviar.send(json),
-            Err(e) => enviar.fail(format!("DevTools falló: {e}")),
+            Err(e) => enviar.fail(Error::DevTools {
+                message: e.to_string(),
+            }),
         }
         Ok(())
     }));
@@ -787,19 +791,23 @@ pub(crate) fn devtools(
             &listo,
         )
     }
-    .map_err(|e| format!("CallDevToolsProtocolMethod falló: {e}"))?;
+    .map_err(|e| Error::DevToolsCall {
+        message: e.to_string(),
+    })?;
     Ok(respuesta)
 }
 
-pub(crate) fn capturar_vista(webview: &WebView) -> Result<Reply<Vec<u8>>, String> {
+pub(crate) fn capturar_vista(webview: &WebView) -> Result<Reply<Vec<u8>>, Error> {
     // SAFETY: sin datos iniciales; el flujo es nuestro y vive en el manejador hasta leerlo.
-    let flujo = unsafe { SHCreateMemStream(None) }.ok_or("SHCreateMemStream no dio un flujo")?;
+    let flujo = unsafe { SHCreateMemStream(None) }.ok_or(Error::PreviewStream)?;
     let (enviar, respuesta) = channel();
     let leer = flujo.clone();
     let listo = CapturePreviewCompletedHandler::create(Box::new(move |r| {
         match r.and_then(|()| bytes_del_flujo(&leer)) {
             Ok(png) => enviar.send(png),
-            Err(e) => enviar.fail(format!("CapturePreview falló: {e}")),
+            Err(e) => enviar.fail(Error::Preview {
+                message: e.to_string(),
+            }),
         }
         Ok(())
     }));
@@ -811,7 +819,9 @@ pub(crate) fn capturar_vista(webview: &WebView) -> Result<Reply<Vec<u8>>, String
             &listo,
         )
     }
-    .map_err(|e| format!("CapturePreview falló: {e}"))?;
+    .map_err(|e| Error::Preview {
+        message: e.to_string(),
+    })?;
     Ok(respuesta)
 }
 
@@ -832,24 +842,28 @@ fn bytes_del_flujo(flujo: &IStream) -> ::windows::core::Result<Vec<u8>> {
     }
 }
 
-pub(crate) fn borrar_datos(webview: &WebView) -> Result<Reply<()>, String> {
+pub(crate) fn borrar_datos(webview: &WebView) -> Result<Reply<()>, Error> {
     let (enviar, respuesta) = channel();
     let listo = ClearBrowsingDataCompletedHandler::create(Box::new(move |r| {
         match r {
             Ok(()) => enviar.send(()),
-            Err(e) => enviar.fail(format!("ClearBrowsingDataAll falló: {e}")),
+            Err(e) => enviar.fail(Error::Forget {
+                message: e.to_string(),
+            }),
         }
         Ok(())
     }));
     // SAFETY: la vista es válida mientras viva el webview; el manejador vive hasta que WebView2 lo suelta.
     unsafe {
-        let vista: ICoreWebView2_13 = webview.webview().cast().map_err(|e| e.to_string())?;
+        let vista: ICoreWebView2_13 = webview.webview().cast().map_err(Error::system)?;
         let perfil: ICoreWebView2Profile2 = vista
             .Profile()
             .and_then(|p| p.cast())
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::system)?;
         perfil.ClearBrowsingDataAll(&listo)
     }
-    .map_err(|e| format!("ClearBrowsingDataAll falló: {e}"))?;
+    .map_err(|e| Error::Forget {
+        message: e.to_string(),
+    })?;
     Ok(respuesta)
 }

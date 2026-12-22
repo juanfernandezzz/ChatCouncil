@@ -17,6 +17,7 @@ use nucleo::registro::{self, Hecho};
 use slint::{ComponentHandle, Model};
 
 use crate::autoprueba::Anotador;
+use crate::del_motor::EnTexto;
 use crate::interfaz::Interfaz;
 use crate::lector;
 
@@ -106,7 +107,7 @@ async fn en(i: &Interfaz, id: &str, js: &str) -> Result<String, String> {
     let p = i
         .panel_de(id)
         .ok_or_else(|| format!("no está el panel de {id}"))?;
-    p.run_script(js).await
+    p.run_script(js).await.en_texto()
 }
 
 async fn compositor(i: &Interfaz, id: &str) -> String {
@@ -1580,7 +1581,8 @@ async fn abrir_conversacion_nueva(a: &mut Anotador, i: &Interfaz, id: &str) -> R
         .panel_de(id)
         .ok_or_else(|| format!("no está el panel de {id}"))?;
     p.navigate(&format!("https://chatcog.test/ronda.html?p={id}"))
-        .await?;
+        .await
+        .en_texto()?;
     let limite = Instant::now() + Duration::from_secs(20);
     while !(chat_vacio(i, id).await && compositor(i, id).await.is_empty()) {
         if Instant::now() > limite {

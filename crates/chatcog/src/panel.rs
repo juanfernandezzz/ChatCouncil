@@ -13,6 +13,7 @@ use wry::dpi::{LogicalPosition, LogicalSize};
 use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use wry::{Rect, WebContext, WebView, WebViewBuilder};
 
+use crate::error::Error;
 use crate::json::{self, Value};
 use crate::reply::{Reply, ReplySender, channel, sleep};
 use crate::{Text, windows};
@@ -92,9 +93,9 @@ pub struct EstadoPagina {
     pub zoom: Option<i64>,
 }
 
-fn fallida<T>(error: impl ToString) -> Reply<T> {
+fn fallida<T>(error: Error) -> Reply<T> {
     let (enviar, respuesta) = channel();
-    enviar.fail(error.to_string());
+    enviar.fail(error);
     respuesta
 }
 
@@ -154,8 +155,8 @@ impl Browser {
         ventana: &impl HasWindowHandle,
         perfil: &str,
         (x, y, ancho, alto): (f64, f64, f64, f64),
-    ) -> Result<Panel, String> {
-        let padre = match ventana.window_handle().map_err(|e| e.to_string())?.as_raw() {
+    ) -> Result<Panel, Error> {
+        let padre = match ventana.window_handle().map_err(Error::system)?.as_raw() {
             RawWindowHandle::Win32(h) => h.hwnd.get(),
             _ => 0,
         };
@@ -181,7 +182,7 @@ impl Browser {
             .with_focused(false);
         let webview = preparar(constructor, &comun, &emergente)
             .build_as_child(ventana)
-            .map_err(|e| e.to_string())?;
+            .map_err(Error::system)?;
         drop(contexto);
         enganchar(webview, &comun, emergente, None)
     }
@@ -321,7 +322,7 @@ pub(crate) fn preparar<'a>(
                         NewWindowResponse::Create { webview }
                     }
                     Err(e) => {
-                        eprintln!("No se pudo abrir la ventana emergente: {e}");
+                        eprintln!("The window the page asked for could not be opened: {e}");
                         NewWindowResponse::Deny
                     }
                 }
@@ -335,7 +336,7 @@ pub(crate) fn enganchar(
     comun: &Rc<Comun>,
     emergente: Emergente,
     ventana: Option<windows::VentanaPropia>,
-) -> Result<Panel, String> {
+) -> Result<Panel, Error> {
     let nav = Rc::<RefCell<Navegaciones>>::default();
     let caidas = Rc::<Caidas>::default();
     // Una emergente vive en su ventana propia y siempre está a la vista; un panel, solo desde que pasa al frente.
@@ -489,7 +490,7 @@ impl Navegaciones {
 /// del pedido (panel sin abrir, guarda de pruebas, script que no cargó) se sabe que no se pulsó nada.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorEnvio {
-    pub mensaje: String,
+    pub error: Error,
     pub tras_el_pedido: bool,
 }
 
@@ -538,8 +539,10 @@ pub struct Reading {
     pub user_text: Option<Text>,
     /// How many links the answer has.
     pub source_links: Option<i64>,
+    /// The files the answer shows in cards: title and content, or None if it could not be read in 15 s.
+    pub files: Vec<(String, Option<Text>)>,
     /// Why the reading is not good.
-    pub problem: Option<Text>,
+    pub problem: Option<Error>,
 }
 
 /// Where a file of an answer comes from.
@@ -582,28 +585,46 @@ pub struct AnswerFile {
 /// The most files taken from one answer.
 pub const MAX_FILES: usize = 12;
 
-/// Un pegado que no asentó, con lo que la página devolvió (pagina.js escribir).
-#[derive(Debug, Default, Clone)]
-pub struct FalloEscritura {
-    pub error: String,
-    /// Lo que quedó en el compositor al terminar.
-    pub texto_final: String,
-    pub escritos: i64,
-    pub presentes: i64,
+/// What was left in the composer after pasting, in UTF-16 units.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Pasted {
+    /// How long the text to paste was.
+    pub written: i64,
+    /// How long the text in the composer is.
+    pub present: i64,
+    /// The text in the composer.
+    pub found: Text,
+}
+
+/// Why a paste is not good. Nothing was sent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PasteError {
+    /// The page has no composer.
+    NoComposer,
+    /// The composer already had text; it was left as it was.
+    Draft { found: Text },
+    /// The page changed the text.
+    Changed {
+        written: i64,
+        present: i64,
+        found: Text,
+    },
+    /// The page did not get to write.
+    Failed(Error),
 }
 
 impl Panel {
-    pub fn set_rect(&self, x: f64, y: f64, ancho: f64, alto: f64) -> Result<(), String> {
+    pub fn set_rect(&self, x: f64, y: f64, ancho: f64, alto: f64) -> Result<(), Error> {
         self.webview
             .set_bounds(rectangulo(x, y, ancho, alto))
-            .map_err(|e| e.to_string())
+            .map_err(Error::system)
     }
 
     /// Navega y termina cuando esta navegación terminó de cargar (Paneles.Navegar, 30 s). Un cierre de
     /// sesión se bloquea antes de navegar, porque WebView2 cuenta Navigate como iniciada por la persona.
     /// La navegación empieza al llamar, aunque no se espere el resultado.
-    pub fn navigate(&self, url: &str) -> impl Future<Output = Result<(), String>> + use<> {
-        let bloqueada = format!("La navegación a {url} se bloqueó: es un cierre de sesión.");
+    pub fn navigate(&self, url: &str) -> impl Future<Output = Result<(), Error>> + use<> {
+        let bloqueada = Error::SignOutBlocked { url: url.into() };
         let (nav, antes) = (self.nav.clone(), self.blocked());
         let carga = if es_cierre_de_sesion(url) {
             let mut n = self.nav.borrow_mut();
@@ -616,14 +637,14 @@ impl Panel {
             match self.webview.load_url(url) {
                 Ok(()) => respuesta.with_timeout(
                     ESPERA,
-                    format!(
-                        "No se pudo navegar a {url}: sin respuesta en {} s.",
-                        segundos(ESPERA)
-                    ),
+                    Error::NavigateTimeout {
+                        url: url.into(),
+                        wait: ESPERA,
+                    },
                 ),
                 Err(e) => {
                     self.nav.borrow_mut().espera.take();
-                    fallida(e)
+                    fallida(Error::system(e))
                 }
             }
         };
@@ -643,15 +664,9 @@ impl Panel {
         self.nav.borrow_mut().esperar(None, enviar);
         if let Err(e) = self.webview.reload() {
             self.nav.borrow_mut().espera.take();
-            return fallida(e);
+            return fallida(Error::system(e));
         }
-        respuesta.with_timeout(
-            ESPERA,
-            format!(
-                "No se pudo recargar: sin respuesta en {} s.",
-                segundos(ESPERA)
-            ),
-        )
+        respuesta.with_timeout(ESPERA, Error::ReloadTimeout { wait: ESPERA })
     }
 
     /// Espera la primera carga de un panel que abrió la página (una emergente). Si pasa la espera,
@@ -693,8 +708,8 @@ impl Panel {
     }
 
     /// Pone el foco del teclado dentro de la página (WCAG 2.1.1).
-    pub fn focus(&self) -> Result<(), String> {
-        self.webview.focus().map_err(|e| e.to_string())
+    pub fn focus(&self) -> Result<(), Error> {
+        self.webview.focus().map_err(Error::system)
     }
     /// Ejecuta un script en la página; responde el resultado como JSON. Un panel colgado corta a los 90 s.
     pub fn run_script(&self, js: &str) -> Reply<String> {
@@ -703,15 +718,11 @@ impl Panel {
 
     /// Como `ejecutar`, con otro techo (Paneles.Ejecutar con techoMs).
     pub fn run_script_for(&self, js: &str, techo: Duration) -> Reply<String> {
-        let error = format!(
-            "No se pudo ejecutar un script: sin respuesta en {} s.",
-            segundos(techo)
-        );
-        self.ejecutar_o(js, techo, error)
+        self.ejecutar_o(js, techo, Error::ScriptTimeout { wait: techo })
     }
 
     /// Ejecuta con `techo`; si vence, responde `error`.
-    fn ejecutar_o(&self, js: &str, techo: Duration, error: String) -> Reply<String> {
+    fn ejecutar_o(&self, js: &str, techo: Duration, error: Error) -> Reply<String> {
         let (enviar, respuesta) = channel();
         let enviar = Mutex::new(Some(enviar));
         let r = self
@@ -724,7 +735,7 @@ impl Panel {
         match r {
             Ok(()) => respuesta.with_timeout(techo, error),
 
-            Err(e) => fallida(e),
+            Err(e) => fallida(Error::system(e)),
         }
     }
 
@@ -736,11 +747,11 @@ impl Panel {
         spec: &str,
         texto: Option<&Text>,
         espera: Duration,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, Error> {
         if !OPERACIONES.contains(&op) {
-            return Err(format!(
-                "{op} no es una operación permitida del script de página."
-            ));
+            return Err(Error::UnknownOperation {
+                operation: op.into(),
+            });
         }
         self.pedir_al_script(None, op, spec, texto, espera, &Cell::new(false))
             .await
@@ -755,19 +766,17 @@ impl Panel {
         texto: &Text,
     ) -> Result<(String, bool), ErrorEnvio> {
         let pedido_hecho = Cell::new(false);
-        let error = |mensaje: String| ErrorEnvio {
-            mensaje,
+        let error = |error: Error| ErrorEnvio {
+            error,
             tras_el_pedido: pedido_hecho.get(),
         };
         if self.de_prueba {
             let host = self
-                .ejecutar_o("location.hostname", ESPERA_CORTA, "sin host".into())
+                .ejecutar_o("location.hostname", ESPERA_CORTA, Error::NoHost)
                 .await
                 .map_err(error)?;
             if !TEST_HOSTS.iter().any(|h| host == format!("\"{h}\"")) {
-                return Err(error(format!(
-                    "en las pruebas solo se envía en las páginas de prueba, no en {host}"
-                )));
+                return Err(error(Error::SendOnTestPagesOnly { host }));
             }
         }
         let r = self
@@ -796,11 +805,14 @@ impl Panel {
         texto: Option<&Text>,
         espera: Duration,
         pedido_hecho: &Cell<bool>,
-    ) -> Result<Value, String> {
+    ) -> Result<Value, Error> {
         // Revisión PART-011, hallazgo 3: cada script de adentro corta en lo que le queda a la operación,
         // así una página colgada no estira la espera hasta el techo de 90 s de cada ejecutar.
         let limite = Instant::now() + espera;
-        let vencida = format!("pagina.js, {op}: sin resultado en {} s.", espera.as_secs());
+        let vencida = Error::OperationTimeout {
+            operation: op.into(),
+            wait: espera,
+        };
         let ejecutar = |js: &str| {
             let resta = limite.saturating_duration_since(Instant::now());
             self.ejecutar_o(js, resta.min(SCRIPT_TIMEOUT), vencida.clone())
@@ -813,7 +825,7 @@ impl Panel {
                 continue;
             }
             if r != "\"ok\"" {
-                return Err(format!("el script de página no cargó: {r}"));
+                return Err(Error::PageScriptNotLoaded { answer: r });
             }
         }
         let objeto = extra.map_or("__chatcog", |(o, _, _)| o);
@@ -822,7 +834,10 @@ impl Panel {
         {
             let r = ejecutar(&format!("{js}\n;'ok'")).await?;
             if r != "\"ok\"" {
-                return Err(format!("{o} no cargó: {r}"));
+                return Err(Error::ScriptNotLoaded {
+                    script: o.into(),
+                    answer: r,
+                });
             }
         }
         let id = format!("pedido-{}", self.siguiente_id.get());
@@ -844,7 +859,8 @@ impl Panel {
         let pedir = llamada("pedir", &String::from_utf8_lossy(&pedido), objeto);
         let r = ejecutar(&pedir).await?;
         if r != "\"ok\"" {
-            return Err(format!("el script de página no tomó el pedido: {r}"));
+            let codigo = json::parse(&r).and_then(|v| texto_de(Some(&v)));
+            return Err(Error::from_request(codigo.as_deref(), r));
         }
         let consultar = llamada("consultar", &id, objeto);
         loop {
@@ -854,13 +870,15 @@ impl Panel {
                     Value::Text(t) => t.as_str().and_then(json::parse),
                     _ => None,
                 })
-                .ok_or_else(|| format!("consultar respondió algo que no es JSON: {crudo}"))?;
+                .ok_or(Error::AnswerNotJson { answer: crudo })?;
             match texto_de(campo(&estado, "estado")).as_deref() {
                 Some("listo") => {
                     return Ok(campo(&estado, "resultado").cloned().unwrap_or(Value::Null));
                 }
                 Some("error") => {
-                    return Err(texto_de(campo(&estado, "error")).unwrap_or_default());
+                    return Err(Error::from_page(
+                        texto_de(campo(&estado, "error")).unwrap_or_default(),
+                    ));
                 }
                 _ => {}
             }
@@ -878,7 +896,7 @@ impl Panel {
         &self,
         spec: &str,
         parcial: &Path,
-    ) -> Result<Vec<AnswerFile>, String> {
+    ) -> Result<Vec<AnswerFile>, Error> {
         let (empezar, terminar, respuesta, cuarentena) = if self.de_prueba {
             (
                 TECHO_EMPEZAR_PRUEBA,
@@ -926,8 +944,10 @@ impl Panel {
         if candidatos.is_empty() {
             return Ok(Vec::new());
         }
-        std::fs::create_dir_all(parcial)
-            .map_err(|e| format!("no se pudo crear {}: {e}", parcial.display()))?;
+        std::fs::create_dir_all(parcial).map_err(|e| Error::Folder {
+            path: parcial.into(),
+            message: e.to_string(),
+        })?;
         {
             let mut d = self.descargas.borrow_mut();
             d.carpeta = Some(parcial.to_path_buf());
@@ -994,7 +1014,7 @@ impl Panel {
                 while Instant::now() < hasta {
                     esperar(hasta).await?;
                 }
-                Ok::<(), String>(())
+                Ok::<(), Error>(())
             };
             if let Some(m) = motivo {
                 self.descargas.borrow_mut().espera = None;
@@ -1067,22 +1087,22 @@ impl Panel {
     }
 
     /// La versión del navegador, como la informa WebView2.
-    pub fn browser_version(&self) -> Result<String, String> {
+    pub fn browser_version(&self) -> Result<String, Error> {
         windows::version(&self.webview)
     }
 
     /// La línea de comandos del proceso del navegador, leída del sistema operativo.
-    pub fn browser_command_line(&self) -> Result<String, String> {
+    pub fn browser_command_line(&self) -> Result<String, Error> {
         windows::linea_de_comandos(&self.webview)
     }
 
     /// El perfil según WebView2, no el nombre que se pidió.
-    pub fn profile(&self) -> Result<String, String> {
+    pub fn profile(&self) -> Result<String, Error> {
         windows::perfil(&self.webview)
     }
 
     /// IFZ-005: si Ctrl + rueda (y Ctrl + y Ctrl -) cambian el zoom de la página, según WebView2.
-    pub fn zoom_keys_enabled(&self) -> Result<bool, String> {
+    pub fn zoom_keys_enabled(&self) -> Result<bool, Error> {
         windows::zoom_con_teclas(&self.webview)
     }
 
@@ -1093,13 +1113,13 @@ impl Panel {
     }
 
     /// Saca la página fuera de la ventana con ese tamaño; si tenía el teclado, vuelve a la app.
-    pub fn move_out(&self, ancho: f64, alto: f64) -> Result<(), String> {
+    pub fn move_out(&self, ancho: f64, alto: f64) -> Result<(), Error> {
         self.a_la_vista.set(false);
         let tenia = windows::con_teclado(self.contenedor);
         // El teclado vuelve aunque no se haya podido mover: ya no está a la vista.
         let movido = self.set_rect(-ancho - 100.0, 0.0, ancho, alto);
         if tenia {
-            self.webview.focus_parent().map_err(|e| e.to_string())?;
+            self.webview.focus_parent().map_err(Error::system)?;
         }
         movido
     }
@@ -1132,10 +1152,10 @@ impl Panel {
         match windows::devtools(&self.webview, metodo, parametros) {
             Ok(r) => r.with_timeout(
                 SCRIPT_TIMEOUT,
-                format!(
-                    "No se pudo llamar a DevTools {metodo}: sin respuesta en {} s.",
-                    segundos(SCRIPT_TIMEOUT)
-                ),
+                Error::DevToolsTimeout {
+                    method: metodo.into(),
+                    wait: SCRIPT_TIMEOUT,
+                },
             ),
             Err(e) => fallida(e),
         }
@@ -1146,10 +1166,9 @@ impl Panel {
         match windows::capturar_vista(&self.webview) {
             Ok(r) => r.with_timeout(
                 SCRIPT_TIMEOUT,
-                format!(
-                    "No se pudo capturar la página: sin respuesta en {} s.",
-                    segundos(SCRIPT_TIMEOUT)
-                ),
+                Error::PreviewTimeout {
+                    wait: SCRIPT_TIMEOUT,
+                },
             ),
             Err(e) => fallida(e),
         }
@@ -1158,17 +1177,14 @@ impl Panel {
     /// Borra todos los datos de navegación del perfil de este panel (cookies, almacenamiento, caché).
     pub fn forget_everything(&self) -> Reply<()> {
         if !self.de_prueba {
-            return fallida(
-                "Borrar todos los datos del perfil solo se permite en las pruebas: en el perfil real cerraría todas las sesiones.",
-            );
+            return fallida(Error::TestPagesOnly);
         }
         match windows::borrar_datos(&self.webview) {
             Ok(r) => r.with_timeout(
                 SCRIPT_TIMEOUT,
-                format!(
-                    "No se pudo borrar los datos del perfil: sin respuesta en {} s.",
-                    segundos(SCRIPT_TIMEOUT)
-                ),
+                Error::ForgetTimeout {
+                    wait: SCRIPT_TIMEOUT,
+                },
             ),
             Err(e) => fallida(e),
         }
@@ -1190,13 +1206,12 @@ impl Panel {
     /// PAN-013 (D25): suelta el archivo sobre el compositor con un arrastre simulado de DevTools
     /// (dragEnter, dragOver, drop), como Paneles.Adjuntar: Gemini y Mistral no tienen `<input type=file>`
     /// hasta abrir su menú y Qwen ignora el suyo. Un solo camino.
-    pub async fn adjuntar(&self, spec: &str, rutas: &[PathBuf]) -> Result<(), String> {
+    pub async fn adjuntar(&self, spec: &str, rutas: &[PathBuf]) -> Result<(), Error> {
         // PART-053: varios archivos en un solo arrastre, como los suelta una persona.
         if let Some(falta) = rutas.iter().find(|r| !r.is_file()) {
-            return Err(format!(
-                "No existe el archivo {}: no se puede adjuntar.",
-                falta.display()
-            ));
+            return Err(Error::FileMissing {
+                path: falta.clone(),
+            });
         }
         let selector = json::parse(spec)
             .and_then(|s| texto_de(campo(&s, "composer").and_then(|c| campo(c, "selector"))))
@@ -1218,11 +1233,11 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             _ => None,
         };
         let (Some(x), Some(y)) = (xy("x"), xy("y")) else {
-            return Err("No está el compositor: no hay dónde soltar el archivo.".into());
+            return Err(Error::NoComposer);
         };
         let mut datos = b"{\"items\":[],\"files\":[".to_vec();
         for (i, ruta) in rutas.iter().enumerate() {
-            let ruta = std::path::absolute(ruta).map_err(|e| e.to_string())?;
+            let ruta = std::path::absolute(ruta).map_err(Error::system)?;
             if i > 0 {
                 datos.push(b',');
             }
@@ -1239,48 +1254,58 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// ESC-001 a ESC-004: escribe sin enviar. El script no pisa un borrador y verifica que el texto asentó.
-    pub async fn escribir(&self, spec: &str, texto: &Text, espera: Duration) -> Result<(), String> {
+    pub async fn escribir(
+        &self,
+        spec: &str,
+        texto: &Text,
+        espera: Duration,
+    ) -> Result<(), PasteError> {
         self.escribir_detallado(spec, texto, espera)
             .await
             .map(|_| ())
-            .map_err(|f| f.error)
     }
 
-    /// Lo mismo que `escribir`, con lo que el script devolvió: PART-040 usa el texto que quedó para decir dónde
-    /// cambió. Con éxito: (caracteres escritos, presentes).
+    /// Lo mismo que `escribir`, con lo que quedó en el compositor.
     pub async fn escribir_detallado(
         &self,
         spec: &str,
         texto: &Text,
         espera: Duration,
-    ) -> Result<(i64, i64), FalloEscritura> {
+    ) -> Result<Pasted, PasteError> {
         let r = self
             .correr("escribir", spec, Some(texto), espera)
             .await
-            .map_err(|error| FalloEscritura {
-                error,
-                ..Default::default()
-            })?;
-        let (escritos, presentes) = (
-            entero_de(campo(&r, "caracteresEscritos")).unwrap_or(0),
-            entero_de(campo(&r, "caracteresPresentes")).unwrap_or(0),
-        );
-        // El script no lanza: responde ok:false con su error (compositor ausente, borrador, texto que no asentó).
+            .map_err(PasteError::Failed)?;
+        let entero = |k| entero_de(campo(&r, k)).unwrap_or(0);
+        let (written, present) = (entero("caracteresEscritos"), entero("caracteresPresentes"));
+        let found = match campo(&r, "textoFinal") {
+            Some(Value::Text(t)) => t.clone(),
+            _ => Text::default(),
+        };
+        // El script no lanza: responde ok:false con su código (compositor ausente, borrador, texto que no asentó).
         if campo(&r, "ok") == Some(&Value::Bool(true)) {
-            Ok((escritos, presentes))
-        } else {
-            Err(FalloEscritura {
-                error: texto_de(campo(&r, "error"))
-                    .unwrap_or_else(|| format!("escribir no dijo ok: {r:?}")),
-                texto_final: texto_de(campo(&r, "textoFinal")).unwrap_or_default(),
-                escritos,
-                presentes,
-            })
+            return Ok(Pasted {
+                written,
+                present,
+                found,
+            });
         }
+        Err(match texto_de(campo(&r, "error")).as_deref() {
+            Some("no-composer") => PasteError::NoComposer,
+            Some("draft") => PasteError::Draft { found },
+            Some("text-changed") => PasteError::Changed {
+                written,
+                present,
+                found,
+            },
+            _ => PasteError::Failed(Error::WriteUnconfirmed {
+                answer: format!("{r:?}"),
+            }),
+        })
     }
 
     /// El texto del compositor, sin pérdida; None si no está.
-    pub async fn leer_compositor(&self, spec: &str) -> Result<Option<Text>, String> {
+    pub async fn leer_compositor(&self, spec: &str) -> Result<Option<Text>, Error> {
         Ok(
             match self.correr("leerCompositor", spec, None, ESPERA).await? {
                 Value::Text(t) => Some(t),
@@ -1290,7 +1315,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// Si el chat no tiene mensajes; None si la página no lo puede decir.
-    pub async fn chat_vacio(&self, spec: &str) -> Result<Option<bool>, String> {
+    pub async fn chat_vacio(&self, spec: &str) -> Result<Option<bool>, Error> {
         Ok(
             match self.correr("chatVacio", spec, None, ESPERA_CORTA).await? {
                 Value::Bool(b) => Some(b),
@@ -1300,7 +1325,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// CAP-014: generando, fin y zoom, como los da la página.
-    pub async fn estado(&self, spec: &str) -> Result<EstadoPagina, String> {
+    pub async fn estado(&self, spec: &str) -> Result<EstadoPagina, Error> {
         let e = self.correr("estado", spec, None, ESPERA_CORTA).await?;
         Ok(EstadoPagina {
             generando: bool_de(campo(&e, "generando")),
@@ -1310,13 +1335,13 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// DIA-001: el diagnóstico de selectores, de solo lectura, tal como lo arma el script.
-    pub async fn diagnostico(&self, spec: &str) -> Result<Value, String> {
+    pub async fn diagnostico(&self, spec: &str) -> Result<Value, Error> {
         self.correr("diagnostico", spec, None, ESPERA_DIAGNOSTICO)
             .await
     }
 
     /// La operación leer de pagina.js o, con assistantMessage.pick = «todosDesdeUsuario», la de leer-todos.js (PART-030).
-    async fn leer_crudo(&self, spec: &str) -> Result<Value, String> {
+    async fn leer_crudo(&self, spec: &str) -> Result<Value, Error> {
         if pick_del_asistente(spec).as_deref() != Some("todosDesdeUsuario") {
             return self.correr("leer", spec, None, ESPERA_LEER).await;
         }
@@ -1335,9 +1360,9 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     /// CAP-001 y CAP-002, como PantallaRonda.Leer: la respuesta con su html crudo y, si el informe está en un
     /// iframe, el informe a continuación. Un fallo queda en el error de la lectura.
     pub async fn leer(&self, id: &str, spec: &str) -> Reading {
-        let con_fallo = |e: String| Reading {
+        let con_fallo = |e: Error| Reading {
             generating: Some(false),
-            problem: Some(e.into()),
+            problem: Some(e),
             ..Default::default()
         };
         let j = match self.leer_crudo(spec).await {
@@ -1357,12 +1382,13 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             user_text: t("userText"),
             source_links: entero_de(campo(&j, "fuentesHref")),
             html: t("html"),
-            problem: t("error"),
+            files: archivos_de(&j),
+            problem: texto_de(campo(&j, "error")).map(Error::from_page),
             ..Default::default()
         };
         // PART-051 (CAP-018): las fuentes que la página muestra aparte, en cualquier etapa.
-        let sin_error = !l.problem.as_ref().is_some_and(|e| e.len_utf16() > 0);
-        if sin_error && json::parse(spec).is_some_and(|s| campo(&s, "fuentes").is_some()) {
+        if l.problem.is_none() && json::parse(spec).is_some_and(|s| campo(&s, "fuentes").is_some())
+        {
             match self
                 .pedir_al_script(
                     Some(BINARIOS),
@@ -1380,7 +1406,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                 }
                 Ok(_) => {}
                 // Las fuentes son un agregado: si la página no las da, la respuesta se captura igual.
-                Err(e) => eprintln!("No se pudieron leer las fuentes: {e}"),
+                Err(e) => eprintln!("The sources could not be read: {e}"),
             }
         }
         if campo(&j, "informeEnIframe") != Some(&Value::Bool(true)) {
@@ -1402,11 +1428,10 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                 let frame = json::parse(spec)
                     .and_then(|s| texto_de(campo(campo(&s, "informeEnIframe")?, "frameUrl")))
                     .unwrap_or_default();
-                l.problem = Some(
-                    format!(
-                    "el informe de {} está en un iframe ({frame}) que no se pudo leer: la burbuja sola no es la respuesta",
-                    crate::specs::provider_name(id)
-                ).into());
+                l.problem = Some(Error::ReportUnreadable {
+                    id: id.into(),
+                    frame,
+                });
                 l
             }
         }
@@ -1414,7 +1439,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
 
     /// CAP-002, como LeerInformeEnIframe de Paneles.cs: el lector corre en el último iframe vivo cuya URL
     /// contiene frameUrl, también de otro origen. Solo lee. None si la spec no lo pide o no hay ese iframe.
-    pub async fn leer_informe_en_iframe(&self, spec: &str) -> Result<Option<(Text, Text)>, String> {
+    pub async fn leer_informe_en_iframe(&self, spec: &str) -> Result<Option<(Text, Text)>, Error> {
         let Some(cfg) = json::parse(spec).and_then(|s| campo(&s, "informeEnIframe").cloned())
         else {
             return Ok(None);
@@ -1435,10 +1460,9 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
         let crudo = r
             .with_timeout(
                 SCRIPT_TIMEOUT,
-                format!(
-                    "No se pudo leer el iframe: sin respuesta en {} s.",
-                    segundos(SCRIPT_TIMEOUT)
-                ),
+                Error::FrameTimeout {
+                    wait: SCRIPT_TIMEOUT,
+                },
             )
             .await?;
         let v = json::parse(&crudo)
@@ -1446,7 +1470,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                 Value::Text(t) => t.as_str().and_then(json::parse),
                 _ => None,
             })
-            .ok_or_else(|| format!("el iframe respondió algo que no es JSON: {crudo}"))?;
+            .ok_or(Error::FrameNotJson { answer: crudo })?;
         let t = |k: &str| match campo(&v, k) {
             Some(Value::Text(t)) => t.clone(),
             _ => Text::default(),
@@ -1475,6 +1499,23 @@ pub async fn sondear(
                 estados.remove(*id);
             }
         }
+    }
+}
+
+/// Las tarjetas de archivo de la respuesta (`archivos.partes` de pagina.js).
+fn archivos_de(lectura: &Value) -> Vec<(String, Option<Text>)> {
+    match campo(lectura, "archivos").and_then(|a| campo(a, "partes")) {
+        Some(Value::List(l)) => l
+            .iter()
+            .map(|x| {
+                let texto = match campo(x, "texto") {
+                    Some(Value::Text(t)) => Some(t.clone()),
+                    _ => None,
+                };
+                (texto_de(campo(x, "titulo")).unwrap_or_default(), texto)
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -1513,8 +1554,8 @@ fn unir(partes: &[&Text]) -> Text {
 
 /// El origen de una URL (esquema y autoridad), como Uri.GetLeftPart(UriPartial.Authority).
 /// Sin usuario ni clave y sin el puerto por defecto, que Uri también quita; sin esquema o sin host, error.
-fn origen(url: &str) -> Result<String, String> {
-    let error = || format!("La URL {url} no tiene esquema y host: no se puede borrar su sitio.");
+fn origen(url: &str) -> Result<String, Error> {
+    let error = || Error::BadAddress { url: url.into() };
     let (esquema, resto) = url.split_once("://").ok_or_else(error)?;
     let autoridad = resto.split(['/', '?', '#']).next().unwrap_or_default();
     let host = autoridad.rsplit_once('@').map_or(autoridad, |(_, h)| h);
@@ -1529,12 +1570,6 @@ fn origen(url: &str) -> Result<String, String> {
         return Err(error());
     }
     Ok(format!("{esquema}://{host}"))
-}
-
-/// Los segundos como `{ms / 1000.0:0.#}` de C#: «3», «0.5», «90».
-fn segundos(d: Duration) -> String {
-    let s = format!("{:.1}", d.as_secs_f64());
-    s.strip_suffix(".0").map(str::to_string).unwrap_or(s)
 }
 
 /// `window.<objeto>.<funcion>("<argumento>")`, con el argumento escapado como JSON.stringify.
@@ -1747,12 +1782,5 @@ mod pruebas {
         assert_eq!(origen("http://x.test:80").as_deref(), Ok("http://x.test"));
         assert!(origen("x.test/p").is_err());
         assert!(origen("https:///p").is_err());
-    }
-
-    #[test]
-    fn los_segundos_se_escriben_como_en_la_unity() {
-        assert_eq!(segundos(Duration::from_secs(3)), "3");
-        assert_eq!(segundos(Duration::from_millis(500)), "0.5");
-        assert_eq!(segundos(Duration::from_secs(90)), "90");
     }
 }

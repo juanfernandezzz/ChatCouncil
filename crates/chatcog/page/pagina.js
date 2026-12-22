@@ -63,8 +63,7 @@ function tramosDePegado(texto, max) {
         tramos.push(actual);
     return tramos;
 }
-// PART-043 (B1): la misma regla que sin_invocaciones_de_skill de crates/nucleo/src/puerta.rs: «/» o «@» y un nombre,
-// seguidos de espacio o salto, solo al comienzo.
+// PART-043 (B1): la invocación de una skill: «/» o «@» y un nombre, seguidos de espacio o salto, solo al comienzo.
 function sinInvocaciones(t) {
     let r = t.replace(/^\s+/, "");
     for (let m = /^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u.exec(r); m; m = /^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u.exec(r))
@@ -137,12 +136,12 @@ async function escribir(spec, texto) {
     texto = texto.replace(/\r\n?/g, "\n");
     const compositor = await esperarElemento(spec.composer.selector, spec.timeouts?.composerMs ?? 15000);
     if (!compositor)
-        return { ok: false, error: "compositor no encontrado: no se escribió nada", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
+        return { ok: false, error: "no-composer", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
     const leer = () => leerTexto(compositor, spec.composer.kind);
     const previo = leer();
     const conservar = previo.trim().length > 0 && sinInvocaciones(previo + " ").trim().length === 0;
     if (previo.trim().length > 0 && !conservar) {
-        return { ok: false, error: "el compositor ya tenía texto: no se escribe encima de un borrador", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
+        return { ok: false, error: "draft", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
     }
     const t0 = performance.now();
     await escribirEnCompositor(compositor, spec.composer.kind, texto, spec.escritura, conservar ? previo.trim() : "");
@@ -163,7 +162,7 @@ async function escribir(spec, texto) {
     const textoFinal = leer();
     const ms = Math.round(performance.now() - t0);
     if (normal(textoFinal) !== normal(conservar ? previo.trim() + " " + texto : texto)) {
-        return { ok: false, error: `el texto no quedó en el compositor (${textoFinal.length} de ${texto.length} caracteres): revisa el panel y vuelve a pegar`, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
+        return { ok: false, error: "text-changed", ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
     }
     return { ok: true, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
 }
@@ -267,7 +266,7 @@ async function leerArchivos(spec, nodo) {
     let anterior = "";
     let leidos = 0;
     for (const t of tarjetas) {
-        const titulo = (t.querySelector(a.titulo)?.textContent ?? "").trim() || "(archivo sin nombre)";
+        const titulo = (t.querySelector(a.titulo)?.textContent ?? "").trim();
         t.click();
         const hasta = Date.now() + 15000;
         let el = contenido();
@@ -277,15 +276,15 @@ async function leerArchivos(spec, nodo) {
         }
         if (el && texto(el).length > 0 && texto(el) !== anterior) {
             anterior = texto(el);
-            partes.push(`=== ARCHIVO: ${titulo} ===\n${anterior}`);
+            partes.push({ titulo, texto: anterior });
             htmls.push(el.outerHTML);
             leidos++;
         }
         else {
-            partes.push(`=== ARCHIVO: ${titulo} ===\n(no se pudo leer el contenido de este archivo en 15 s)`);
+            partes.push({ titulo, texto: null });
         }
     }
-    return { texto: partes.join("\n\n"), html: htmls.join("\n"), leidos, total: tarjetas.length };
+    return { partes, html: htmls.join("\n"), leidos, total: tarjetas.length };
 }
 function leerMensajeUsuario(spec) {
     const nodos = buscarTodos(spec.userMessage?.selector);
@@ -315,9 +314,9 @@ async function leer(spec) {
     const base = canvas ? `${mensaje}\n\n${canvas.texto}` : mensaje;
     const falla = spec.fallaDeCarga ? nodo?.querySelector(spec.fallaDeCarga) : null;
     return {
-        error: falla ? `la página mostró «${(falla.innerText ?? "").trim()}» en lugar de la respuesta: recárgala y vuelve a capturar` : null,
-        text: archivos ? `${base}\n\n${archivos.texto}` : base,
-        archivos: archivos ? { leidos: archivos.leidos, total: archivos.total } : null,
+        error: falla ? `page-failure:${(falla.innerText ?? "").trim()}` : null,
+        text: base,
+        archivos: archivos ? { leidos: archivos.leidos, total: archivos.total, partes: archivos.partes } : null,
         userText: leerMensajeUsuario(spec),
         fuentesHref: contarEnlacesDeFuente(nodo),
         html: nodo ? nodo.outerHTML + (canvas ? "\n" + canvas.html : "") + (archivos ? "\n" + archivos.html : "") : null,
@@ -423,7 +422,7 @@ function diagnostico(spec) {
             origen = u.origin + u.pathname;
         }
         catch {
-            origen = "(src no legible)";
+            origen = "unreadable-src";
         }
         return { ...describir(f), origen, titulo: recortar(f.getAttribute("title") ?? "") };
     });
@@ -468,7 +467,7 @@ function inputArchivo(spec) {
             case "inputArchivo":
                 return Promise.resolve(inputArchivo(p.spec));
             default:
-                return Promise.reject(new Error(`operacion desconocida: ${String(p.op)}`));
+                return Promise.reject(new Error(`unknown-operation:${String(p.op)}`));
         }
     };
     w.__chatcog = {
@@ -479,7 +478,7 @@ function inputArchivo(spec) {
                 p = JSON.parse(json);
             }
             catch (e) {
-                return `error: el pedido no es JSON (${e instanceof Error ? e.message : String(e)})`;
+                return `error:not-json:${e instanceof Error ? e.message : String(e)}`;
             }
             pedidos.set(p.id, { estado: "pendiente" });
             correr(p).then((resultado) => pedidos.set(p.id, { estado: "listo", resultado }), (e) => pedidos.set(p.id, { estado: "error", error: e instanceof Error ? e.message : String(e) }));
@@ -488,7 +487,7 @@ function inputArchivo(spec) {
         consultar(id) {
             const e = pedidos.get(id);
             if (!e)
-                return JSON.stringify({ estado: "error", error: `pedido desconocido: ${id}` });
+                return JSON.stringify({ estado: "error", error: `unknown-request:${id}` });
             if (e.estado !== "pendiente")
                 pedidos.delete(id);
             return JSON.stringify(e);

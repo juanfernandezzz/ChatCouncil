@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 use chatcog::{Browser, BrowserOptions, Panel, TEST_HOSTS};
 use slint::ComponentHandle;
 
+use crate::del_motor::EnTexto;
 use crate::ventana::Lienzo;
 
 /// Las páginas de prueba viajan dentro del ejecutable (ADR-0010, consecuencias) y se escriben en la
@@ -327,9 +328,9 @@ async fn crear_panel(
     for _ in 0..200 {
         match navegador.create_panel(&ventana.window_handle(), perfil, rect) {
             Ok(p) => return Ok(p),
-            Err(e) => ultimo = e,
+            Err(e) => ultimo = del_motor::error(&e),
         }
-        chatcog::sleep(Duration::from_millis(10)).await?;
+        chatcog::sleep(Duration::from_millis(10)).await.en_texto()?;
     }
     Err(ultimo)
 }

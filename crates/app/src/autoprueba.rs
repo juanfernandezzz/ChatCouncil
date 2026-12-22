@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use chatcog::json::Value;
 use chatcog::{BROWSER_SWITCHES, Browser, Panel, Text};
 
-use crate::del_motor;
+use crate::del_motor::{self, EnTexto};
 use crate::hilo::HiloNucleo;
 
 /// Los techos de las pruebas para una operación de la página y para escribir.
@@ -130,7 +130,7 @@ async fn cuerpo(
     crate::registrar_panicos(datos);
     let panel =
         crate::crear_panel(&navegador, ventana, "prueba-a", (0.0, 0.0, 800.0, 600.0)).await?;
-    let version = panel.browser_version()?;
+    let version = panel.browser_version().en_texto()?;
     a.anotar(true, "entorno", &format!("WebView2 {version}"));
     // ARR-006: la escala de la ventana de Slint es la que Windows da a su monitor; no se toca la configuración.
     let escala = ventana.scale_factor();
@@ -140,7 +140,10 @@ async fn cuerpo(
         "escala de la ventana",
         &format!("Slint {escala}, Windows {ppp} ppp"),
     );
-    panel.navigate("https://chatcog.test/textarea.html").await?;
+    panel
+        .navigate("https://chatcog.test/textarea.html")
+        .await
+        .en_texto()?;
     a.medido(&format!(
         "panel con su página {} ms después del arranque",
         arranque.elapsed().as_millis()
@@ -327,7 +330,7 @@ async fn abrir(
     pagina: &str,
 ) -> Result<Panel, String> {
     let p = crate::crear_panel(navegador, ventana, perfil, (0.0, 0.0, 800.0, 600.0)).await?;
-    p.navigate(&format!("{ORIGEN}{pagina}")).await?;
+    p.navigate(&format!("{ORIGEN}{pagina}")).await.en_texto()?;
     Ok(p)
 }
 
@@ -355,7 +358,7 @@ async fn escritura(
         let p = abrir(navegador, ventana, perfil, &format!("{proveedor}.html")).await?;
         let s = spec(proveedor)?;
         let e = p.escribir(&s, &texto, ESPERA_CORRER).await;
-        let leido = p.leer_compositor(&s).await?;
+        let leido = p.leer_compositor(&s).await.en_texto()?;
         let igual = leido.as_ref() == Some(&texto);
         let detalle = if igual {
             format!("{} caracteres, idénticos", largo(&texto))
@@ -379,7 +382,7 @@ async fn escritura(
         .await?;
         let s = spec(proveedor)?;
         let e = p.escribir(&s, &con_crlf, ESPERA_CORRER).await;
-        let leido = p.leer_compositor(&s).await?;
+        let leido = p.leer_compositor(&s).await.en_texto()?;
         let l = leido.clone().unwrap_or_default();
         let verificado = nucleo::revision_pares::verificar_igualdad(&con_crlf, &l);
         let sin_cr = leido.is_some() && !l.to_string_lossy().contains('\r');
@@ -402,12 +405,13 @@ async fn escritura(
         "document.querySelector({}).innerHTML = '<p><span contenteditable=\"false\">deep-research</span> </p>'; 'ok'",
         json(&selector)
     ))
-    .await?;
+    .await.en_texto()?;
     let e = p.escribir(&s, &texto, ESPERA_CORRER).await;
-    let leido = p.leer_compositor(&s).await?;
+    let leido = p.leer_compositor(&s).await.en_texto()?;
     let pildora = p
         .run_script("!!document.querySelector('[contenteditable=\"false\"]')")
-        .await?
+        .await
+        .en_texto()?
         == "true";
     let recortado = leido
         .as_ref()
@@ -444,7 +448,7 @@ async fn escritura(
     );
     let reloj = Instant::now();
     let e = p.escribir(&s, &con_marcas, Duration::from_secs(120)).await;
-    let leido = p.leer_compositor(&s).await?.unwrap_or_default();
+    let leido = p.leer_compositor(&s).await.en_texto()?.unwrap_or_default();
     let integridad = nucleo::revision_pares::evaluar_integridad(&leido, &marcas);
     a.anotar(
         e.is_ok() && leido == con_marcas && integridad.estado == "completo",
@@ -465,11 +469,12 @@ async fn escritura(
     // ESC-002: con un borrador en el compositor, escribir avisa y no lo toca.
     let p = abrir(navegador, ventana, "prueba-e4", "textarea.html").await?;
     p.run_script("document.getElementById('compositor').value = 'Borrador de Juan'; 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     let e = p.escribir(SPEC_TEXTAREA, &texto, ESPERA_ESCRIBIR).await;
-    let queda = p.leer_compositor(SPEC_TEXTAREA).await?;
+    let queda = p.leer_compositor(SPEC_TEXTAREA).await.en_texto()?;
     a.anotar(
-        e.as_ref().err().map(String::as_str)
+        e.as_ref().err().map(del_motor::al_pegar).as_deref()
             == Some("el compositor ya tenía texto: no se escribe encima de un borrador")
             && queda == Some(Text::from("Borrador de Juan")),
         "escribir no pisa un borrador",
@@ -490,13 +495,13 @@ async fn lectura(
     // chatgpt: mensaje de usuario, enlaces de fuente, informe en iframe, generando (está el botón de detener).
     let c = abrir(navegador, ventana, "prueba-l1", "chatgpt.html").await?;
     let s = spec("chatgpt")?;
-    let vacio = c.chat_vacio(&s).await?;
+    let vacio = c.chat_vacio(&s).await.en_texto()?;
     a.anotar(
         vacio == Some(false),
         "chat con mensajes no está vacío",
         &format!("chatVacio = {vacio:?}"),
     );
-    let l = c.correr("leer", &s, None, ESPERA_CORRER).await?;
+    let l = c.correr("leer", &s, None, ESPERA_CORRER).await.en_texto()?;
     let verdad = |k| en(&l, &[k]) == Some(&Value::Bool(true));
     a.anotar(
         txt(en(&l, &["userText"])) == "Pregunta de prueba"
@@ -518,7 +523,7 @@ async fn lectura(
     let ultimo = v.leer("varios", &spec_varios("last")).await;
     let t = |l: &chatcog::Reading| l.text.to_string_lossy().into_owned();
     v.run_script("document.querySelectorAll('.respuesta')[1].remove(); document.querySelectorAll('.respuesta')[1].remove(); 'ok'")
-        .await?;
+        .await.en_texto()?;
     let sin_respuesta = v.leer("varios", &spec_varios("todosDesdeUsuario")).await;
     a.anotar(
         todos.problem.is_none()
@@ -543,11 +548,15 @@ async fn lectura(
         ),
     );
     // Estado de generación en el tiempo: con el botón de detener, generando; sin él y con texto, fin observado.
-    let antes = c.estado(&s).await?;
+    let antes = c.estado(&s).await.en_texto()?;
     c.run_script("document.querySelector('[data-testid=\"stop-button\"]').remove(); 'ok'")
-        .await?;
-    let despues = c.estado(&s).await?;
-    let crudo = c.correr("estado", &s, None, ESPERA_CORRER).await?;
+        .await
+        .en_texto()?;
+    let despues = c.estado(&s).await.en_texto()?;
+    let crudo = c
+        .correr("estado", &s, None, ESPERA_CORRER)
+        .await
+        .en_texto()?;
     a.anotar(
         antes.generando == Some(true)
             && antes.fin.is_none()
@@ -557,7 +566,7 @@ async fn lectura(
         &format!("antes {antes:?}, después {}", json(&crudo)),
     );
     // Diagnóstico de selectores, de solo lectura.
-    let d = c.diagnostico(&s).await?;
+    let d = c.diagnostico(&s).await.en_texto()?;
     let sel = |k| num(en(&d, &["selectores", k]));
     let iframes: Vec<String> = match en(&d, &["iframes"]) {
         Some(Value::List(l)) => l.iter().map(|f| txt(en(f, &["origen"]))).collect(),
@@ -582,7 +591,7 @@ async fn lectura(
         &["composer", "selector"],
         Value::Text("[[no es un selector".into()),
     )?;
-    let dm = c.diagnostico(&malo).await?;
+    let dm = c.diagnostico(&malo).await.en_texto()?;
     let invalido = txt(en(&dm, &["selectores", "composer.selector"]));
     a.anotar(
         invalido == "invalido",
@@ -594,7 +603,8 @@ async fn lectura(
     let k = abrir(navegador, ventana, "prueba-l2", "kimi.html").await?;
     let l = k
         .correr("leer", &spec("kimi")?, None, Duration::from_secs(60))
-        .await?;
+        .await
+        .en_texto()?;
     let (texto, html) = (txt(en(&l, &["text"])), txt(en(&l, &["html"])));
     a.anotar(
         !texto.contains("Copiar y compartir")
@@ -607,6 +617,10 @@ async fn lectura(
             html.contains("Copiar y compartir")
         ),
     );
+    let con_archivos = del_motor::lectura("kimi", k.leer("kimi", &spec("kimi")?).await)
+        .text
+        .to_string_lossy()
+        .into_owned();
     let (leidos, total) = (
         num(en(&l, &["archivos", "leidos"])),
         num(en(&l, &["archivos", "total"])),
@@ -614,9 +628,9 @@ async fn lectura(
     a.anotar(
         leidos == Some(2)
             && total == Some(2)
-            && texto.contains("CONTENIDO DEL ARCHIVO 1")
-            && texto.contains("CONTENIDO DEL ARCHIVO 2")
-            && texto.contains("=== ARCHIVO: dos.md ==="),
+            && con_archivos.contains("CONTENIDO DEL ARCHIVO 1")
+            && con_archivos.contains("CONTENIDO DEL ARCHIVO 2")
+            && con_archivos.contains("=== ARCHIVO: dos.md ==="),
         "archivos de kimi",
         &format!("leídos {leidos:?}/{total:?}"),
     );
@@ -625,10 +639,12 @@ async fn lectura(
     let m = abrir(navegador, ventana, "prueba-l3", "mistral.html").await?;
     let l = m
         .correr("leer", &spec("mistral")?, None, ESPERA_CORRER)
-        .await?;
+        .await
+        .en_texto()?;
     let cerrado = cadena(
         &m.run_script("document.getElementById('chat-side-panel').innerHTML")
-            .await?,
+            .await
+            .en_texto()?,
     );
     let (texto, html) = (txt(en(&l, &["text"])), txt(en(&l, &["html"])));
     a.anotar(
@@ -664,7 +680,7 @@ async fn iframe_de_otro_origen(
     )?;
     // El iframe carga después que la página.
     let _ = chatcog::sleep(Duration::from_millis(500)).await;
-    let informe = c.leer_informe_en_iframe(&s).await?;
+    let informe = c.leer_informe_en_iframe(&s).await.en_texto()?;
     let ok = informe.as_ref().is_some_and(|(t, h)| {
         t.to_string_lossy().starts_with("INFORME DE PRUEBA")
             && h.to_string_lossy().contains("_reportPage_")
@@ -713,10 +729,10 @@ async fn compositor_recortado(
     let mut estado = None;
     // Uno por llamada: la tercera ya no cambia nada.
     for _ in 0..3 {
-        estado = Some(c.estado(&s).await?);
+        estado = Some(c.estado(&s).await.en_texto()?);
     }
-    let overflow = cadena(&c.run_script("JSON.stringify([getComputedStyle(document.getElementById('contenedor')).overflowY, getComputedStyle(document.getElementById('afuera')).overflowY])").await?).unwrap_or_default();
-    let alcanzable = c.run_script("(() => { const c = document.getElementById('contenedor'); c.scrollTop = c.scrollHeight; const b = document.getElementById('enviar').getBoundingClientRect(); return b.bottom <= c.getBoundingClientRect().bottom; })()").await? == "true";
+    let overflow = cadena(&c.run_script("JSON.stringify([getComputedStyle(document.getElementById('contenedor')).overflowY, getComputedStyle(document.getElementById('afuera')).overflowY])").await.en_texto()?).unwrap_or_default();
+    let alcanzable = c.run_script("(() => { const c = document.getElementById('contenedor'); c.scrollTop = c.scrollHeight; const b = document.getElementById('enviar').getBoundingClientRect(); return b.bottom <= c.getBoundingClientRect().bottom; })()").await.en_texto()? == "true";
     a.anotar(
         overflow == "[\"auto\",\"hidden\"]" && alcanzable,
         "el contenedor que recorta el compositor gana scroll; el que no recorta, no",
@@ -755,7 +771,9 @@ fn pdf(a: &mut Anotador, datos: &Path) -> Result<(), String> {
 
 /// Como Autoprueba.SurrogateSuelto: un surrogate suelto de la página llega intacto por el puente.
 async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
-    p.navigate(&format!("{ORIGEN}textarea.html")).await?;
+    p.navigate(&format!("{ORIGEN}textarea.html"))
+        .await
+        .en_texto()?;
     // Se arma en la página con fromCharCode y aquí por unidades UTF-16: ningún literal lo lleva.
     const EN_PAGINA: &str =
         "'a' + String.fromCharCode(0xD800) + 'b' + String.fromCharCode(0xDC00) + 'c'";
@@ -773,8 +791,9 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
     p.run_script(&format!(
         "document.getElementById('compositor').value = {EN_PAGINA}; 'ok'"
     ))
-    .await?;
-    let por_script = p.leer_compositor(SPEC_TEXTAREA).await?;
+    .await
+    .en_texto()?;
+    let por_script = p.leer_compositor(SPEC_TEXTAREA).await.en_texto()?;
     a.anotar(
         por_script.as_ref() == Some(&esperado),
         "surrogate suelto llega intacto por pagina.js",
@@ -790,7 +809,8 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
             &format!("JSON.stringify({EN_PAGINA})"),
             Duration::from_secs(10),
         )
-        .await?;
+        .await
+        .en_texto()?;
     let envuelto = match chatcog::json::parse(&crudo) {
         Some(Value::Text(t)) => match t.as_str().and_then(chatcog::json::parse) {
             Some(Value::Text(t)) => Some(t),
@@ -811,9 +831,10 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
     let con_emoji = Text::from("antes \u{1F600} después");
     // escribir no pisa un compositor con texto.
     p.run_script("document.getElementById('compositor').value = ''; 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     let escrito = p.escribir(SPEC_TEXTAREA, &con_emoji, ESPERA_CORRER).await;
-    let emoji = p.leer_compositor(SPEC_TEXTAREA).await?;
+    let emoji = p.leer_compositor(SPEC_TEXTAREA).await.en_texto()?;
     a.anotar(
         escrito.is_ok() && emoji.as_ref() == Some(&con_emoji),
         "texto fuera del plano básico llega intacto",
@@ -913,7 +934,7 @@ async fn panel_basico(
     escala: f64,
 ) -> Result<(), String> {
     // El perfil lo informa WebView2, no se repite el que se pidió.
-    let perfil = p.profile()?;
+    let perfil = p.profile().en_texto()?;
     a.anotar(
         perfil == "prueba-a",
         "perfil",
@@ -921,7 +942,7 @@ async fn panel_basico(
     );
 
     // PAN-001: los tres switches, leídos por el sistema operativo en el proceso del navegador.
-    let linea = p.browser_command_line()?;
+    let linea = p.browser_command_line().en_texto()?;
     let faltan: Vec<&str> = BROWSER_SWITCHES
         .into_iter()
         .filter(|s| !linea.contains(s))
@@ -935,7 +956,7 @@ async fn panel_basico(
 
     // INV-PAN-002: el user agent es el de Edge de este navegador. Chromium lo reduce: la versión va
     // como «Edg/<mayor>.0.0.0» (medido: WebView2 157.0.4341.46 informa Edg/157.0.0.0).
-    let ua = match chatcog::json::parse(&p.run_script("navigator.userAgent").await?) {
+    let ua = match chatcog::json::parse(&p.run_script("navigator.userAgent").await.en_texto()?) {
         Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         otro => return Err(format!("navigator.userAgent no es texto: {otro:?}")),
     };
@@ -952,7 +973,8 @@ async fn panel_basico(
     drop(anterior);
     let donde = p
         .run_script("location.pathname + '|' + document.readyState")
-        .await?;
+        .await
+        .en_texto()?;
     a.anotar(
         propia.is_ok() && donde == "\"/textarea.html|complete\"",
         "una navegación espera su propia carga",
@@ -969,12 +991,14 @@ async fn panel_basico(
             Some(&texto.into()),
             ESPERA_CORRER,
         )
-        .await?;
+        .await
+        .en_texto()?;
     let ok = matches!(&escrito, Value::Object(o) if o.iter().any(|(k, v)| k.as_str() == Some("ok") && *v == Value::Bool(true)));
     a.anotar(ok, "escribir", &format!("{escrito:?}"));
     let leido = match p
         .correr("leerCompositor", SPEC_TEXTAREA, None, ESPERA_CORRER)
-        .await?
+        .await
+        .en_texto()?
     {
         Value::Text(t) => t.to_string_lossy().into_owned(),
         otro => format!("{otro:?}"),
@@ -987,7 +1011,8 @@ async fn panel_basico(
     a.anotar(leido == texto, "leer el compositor", &detalle);
     let vacio = p
         .correr("chatVacio", SPEC_TEXTAREA, None, ESPERA_CORRER)
-        .await?;
+        .await
+        .en_texto()?;
     a.anotar(
         vacio == Value::Bool(true),
         "chat vacío",
@@ -1005,7 +1030,8 @@ async fn panel_basico(
     // El zoom que informa el estado de la página, sin tocar: 100.
     let estado = p
         .correr("estado", SPEC_TEXTAREA, None, ESPERA_CORRER)
-        .await?;
+        .await
+        .en_texto()?;
     let zoom = match &estado {
         Value::Object(o) => o
             .iter()
@@ -1028,7 +1054,9 @@ async fn panel_basico(
     );
 
     // Contador de navegaciones: una navegación de verdad suma una.
-    p.navigate(&format!("{ORIGEN}cierre.html")).await?;
+    p.navigate(&format!("{ORIGEN}cierre.html"))
+        .await
+        .en_texto()?;
     a.anotar(
         p.navigations() == nav_antes + 1,
         "contador de navegaciones",
@@ -1043,8 +1071,10 @@ async fn panel_basico(
         let _ = p
             .navigate(&format!("{ORIGEN}cierre.html?ir={}", escapar_url(destino)))
             .await;
-        chatcog::sleep(Duration::from_millis(1500)).await?;
-        let url = cadena(&p.run_script("location.pathname").await?).unwrap_or_default();
+        chatcog::sleep(Duration::from_millis(1500))
+            .await
+            .en_texto()?;
+        let url = cadena(&p.run_script("location.pathname").await.en_texto()?).unwrap_or_default();
         let ok =
             p.blocked() == bloqueadas + 1 && p.navigations() == nav + 1 && url == "/cierre.html";
         a.anotar(
@@ -1065,13 +1095,16 @@ async fn panel_basico(
         aviso.is_err(),
         "navegar a un cierre de sesión avisa",
         &aviso
+            .en_texto()
             .err()
             .unwrap_or_else(|| "navegar devolvió éxito".into()),
     );
 
     // Frente y detrás: dos paneles en el mismo rectángulo, medido con el orden real de las ventanas.
     let b = crate::crear_panel(navegador, ventana, "prueba-b", (0.0, 0.0, 800.0, 600.0)).await?;
-    b.navigate(&format!("{ORIGEN}textarea.html")).await?;
+    b.navigate(&format!("{ORIGEN}textarea.html"))
+        .await
+        .en_texto()?;
     b.bring_to_front();
     a.anotar(
         b.is_front() && !p.is_front(),
@@ -1103,9 +1136,9 @@ async fn panel_basico(
     );
 
     // PAN-011: un panel oculto se va fuera de la ventana con su tamaño, nunca a 0x0, y sigue respondiendo.
-    b.set_rect(-900.0, 0.0, 800.0, 600.0)?;
+    b.set_rect(-900.0, 0.0, 800.0, 600.0).en_texto()?;
     let fuera = b.real_rect();
-    let responde = b.run_script("'sigue'").await?;
+    let responde = b.run_script("'sigue'").await.en_texto()?;
     a.anotar(
         fuera.0 < 0 && (fuera.2, fuera.3) == (esperado.2, esperado.3) && responde == "\"sigue\"",
         "panel oculto fuera de la ventana",
@@ -1123,13 +1156,16 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
     let esperado = format!("adjunto.txt|{}", contenido.len());
 
     // Portada de Autoprueba.Adjunto: la página tipo ChatGPT con la spec real.
-    p.navigate(&format!("{ORIGEN}chatgpt.html")).await?;
+    p.navigate(&format!("{ORIGEN}chatgpt.html"))
+        .await
+        .en_texto()?;
     let r = p
         .adjuntar(&spec("chatgpt")?, std::slice::from_ref(&archivo))
         .await;
     let visto = cadena(
         &p.run_script("document.getElementById('archivo').textContent")
-            .await?,
+            .await
+            .en_texto()?,
     )
     .unwrap_or_default();
     a.anotar(
@@ -1138,13 +1174,16 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
         &format!("{r:?}, la página recibió \"{visto}\", se esperaba \"{esperado}\""),
     );
 
-    p.navigate(&format!("{ORIGEN}adjuntar.html")).await?;
+    p.navigate(&format!("{ORIGEN}adjuntar.html"))
+        .await
+        .en_texto()?;
     let r = p
         .adjuntar(SPEC_TEXTAREA, std::slice::from_ref(&archivo))
         .await;
     let visto = cadena(
         &p.run_script("document.getElementById('adjunto').textContent")
-            .await?,
+            .await
+            .en_texto()?,
     )
     .unwrap_or_default();
     a.anotar(
@@ -1155,7 +1194,7 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
 
     // Revisión PART-012, hallazgo 8: un archivo que no existe no se adjunta en silencio.
     let falta = datos.join("no-existe.txt");
-    let r = p.adjuntar(SPEC_TEXTAREA, &[falta]).await;
+    let r = p.adjuntar(SPEC_TEXTAREA, &[falta]).await.en_texto();
     a.anotar(
         r.as_ref()
             .err()
@@ -1174,7 +1213,8 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
             )?,
             &[archivo],
         )
-        .await;
+        .await
+        .en_texto();
     a.anotar(
         sin.as_ref().err().map(String::as_str)
             == Some("No está el compositor: no hay dónde soltar el archivo."),
@@ -1200,7 +1240,9 @@ async fn esperar_emergente(
             e.wait_loaded().await;
             return Ok(Some(Rc::downgrade(&e)));
         }
-        chatcog::sleep(Duration::from_millis(100)).await?;
+        chatcog::sleep(Duration::from_millis(100))
+            .await
+            .en_texto()?;
     }
     Ok(None)
 }
@@ -1212,17 +1254,23 @@ async fn perfiles(
     ventana: &slint::Window,
     datos: &Path,
 ) -> Result<(), String> {
-    p.navigate(&format!("{ORIGEN}emergente.html")).await?;
+    p.navigate(&format!("{ORIGEN}emergente.html"))
+        .await
+        .en_texto()?;
     p.run_script("localStorage.setItem('cc-marca', 'perfil-a'); 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
 
     // PAN-004: la emergente, en el mismo perfil, con window.opener, y se cierra con window.close().
     p.run_script("document.getElementById('abrir').click(); 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     let reloj = Instant::now();
     let mut e = p.popup();
     while e.is_none() && reloj.elapsed() < Duration::from_secs(15) {
-        chatcog::sleep(Duration::from_millis(100)).await?;
+        chatcog::sleep(Duration::from_millis(100))
+            .await
+            .en_texto()?;
         e = p.popup();
     }
     let Some(e) = e else {
@@ -1232,10 +1280,11 @@ async fn perfiles(
     e.wait_loaded().await;
     let opener = cadena(
         &e.run_script("window.opener ? window.opener.location.origin : null")
-            .await?,
+            .await
+            .en_texto()?,
     );
-    let marca = cadena(&e.run_script(LEER_MARCA).await?);
-    let perfil = e.profile()?;
+    let marca = cadena(&e.run_script(LEER_MARCA).await.en_texto()?);
+    let perfil = e.profile().en_texto()?;
     a.anotar(
         opener.as_deref() == Some("https://chatcog.test")
             && marca.as_deref() == Some("perfil-a")
@@ -1248,10 +1297,13 @@ async fn perfiles(
         ),
     );
     e.run_script("document.getElementById('cerrar').click(); 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     let reloj = Instant::now();
     while e.is_open() && reloj.elapsed() < Duration::from_secs(5) {
-        chatcog::sleep(Duration::from_millis(100)).await?;
+        chatcog::sleep(Duration::from_millis(100))
+            .await
+            .en_texto()?;
     }
     a.anotar(
         !e.is_open(),
@@ -1268,10 +1320,12 @@ async fn perfiles(
     // Dos window.open seguidas: la segunda no cierra la primera (panel.cpp guarda cada una hasta que se cierra).
     // Se guardan débiles: solo el panel decide cuánto viven.
     p.run_script("document.getElementById('abrir').click(); 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     let primera = esperar_emergente(p, None).await?;
     p.run_script("document.getElementById('abrir').click(); 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     let segunda = esperar_emergente(p, primera.as_ref()).await?;
     let abierta = |w: &Option<Weak<Panel>>| {
         w.as_ref()
@@ -1289,14 +1343,16 @@ async fn perfiles(
     );
     for w in [primera, segunda].into_iter().flatten() {
         if let Some(x) = w.upgrade() {
-            x.run_script("window.close(); 'ok'").await?;
+            x.run_script("window.close(); 'ok'").await.en_texto()?;
         }
     }
 
     // Aislamiento: otro perfil, mismo origen, no ve la marca.
     let b = crate::crear_panel(navegador, ventana, "prueba-b", (-900.0, 0.0, 800.0, 600.0)).await?;
-    b.navigate(&format!("{ORIGEN}textarea.html")).await?;
-    let otra = cadena(&b.run_script(LEER_MARCA).await?);
+    b.navigate(&format!("{ORIGEN}textarea.html"))
+        .await
+        .en_texto()?;
+    let otra = cadena(&b.run_script(LEER_MARCA).await.en_texto()?);
     a.anotar(
         otra.is_none(),
         "aislamiento entre dos perfiles",
@@ -1311,15 +1367,21 @@ async fn perfiles(
     const MARCA_Y_GALLETA: &str =
         "(localStorage.getItem('cc-marca') || '') + '|' + document.cookie";
     p.run_script("document.cookie = 'cc-galleta=a; max-age=3600; path=/'; 'ok'")
-        .await?;
+        .await
+        .en_texto()?;
     p.navigate("https://chatcog-other.test/textarea.html")
-        .await?;
+        .await
+        .en_texto()?;
     p.run_script("localStorage.setItem('cc-marca', 'otro'); document.cookie = 'cc-galleta=b; max-age=3600; path=/'; 'ok'")
-        .await?;
-    p.borrar_sitio(&format!("{ORIGEN}textarea.html")).await?;
-    let del_otro = cadena(&p.run_script(MARCA_Y_GALLETA).await?).unwrap_or_default();
-    p.navigate(&format!("{ORIGEN}textarea.html")).await?;
-    let del_propio = cadena(&p.run_script(MARCA_Y_GALLETA).await?).unwrap_or_default();
+        .await.en_texto()?;
+    p.borrar_sitio(&format!("{ORIGEN}textarea.html"))
+        .await
+        .en_texto()?;
+    let del_otro = cadena(&p.run_script(MARCA_Y_GALLETA).await.en_texto()?).unwrap_or_default();
+    p.navigate(&format!("{ORIGEN}textarea.html"))
+        .await
+        .en_texto()?;
+    let del_propio = cadena(&p.run_script(MARCA_Y_GALLETA).await.en_texto()?).unwrap_or_default();
     a.anotar(
         del_propio == "|" && del_otro == "otro|cc-galleta=b",
         "borrado de un solo sitio",
@@ -1345,11 +1407,11 @@ async fn perfiles(
 
     // ESC-016 (ADR-0011): en las pruebas solo se envía en las páginas de prueba; en otro host se niega antes de
     // tocar la página.
-    p.navigate("about:blank").await?;
+    p.navigate("about:blank").await.en_texto()?;
     let envio = p.pulsar_enviar("{}", &"x".into()).await;
     a.anotar(
         envio.as_ref().is_err_and(|e| {
-            e.mensaje
+            del_motor::error(&e.error)
                     .starts_with("en las pruebas solo se envía en las páginas de prueba")
                     // Negado antes del pedido: no pulsó nada, así que no se marca como pulsado (hallazgo 6).
                     && !e.tras_el_pedido
@@ -1359,9 +1421,11 @@ async fn perfiles(
     );
 
     // Borrado de los datos del perfil.
-    p.forget_everything().await?;
-    p.navigate(&format!("{ORIGEN}textarea.html")).await?;
-    let despues = cadena(&p.run_script(LEER_MARCA).await?);
+    p.forget_everything().await.en_texto()?;
+    p.navigate(&format!("{ORIGEN}textarea.html"))
+        .await
+        .en_texto()?;
+    let despues = cadena(&p.run_script(LEER_MARCA).await.en_texto()?);
     a.anotar(
         despues.is_none(),
         "borrado de los datos del perfil",
@@ -1381,15 +1445,19 @@ async fn techo_externo(
     ventana: &slint::Window,
 ) -> Result<(), String> {
     let c = crate::crear_panel(navegador, ventana, "prueba-c", (0.0, 0.0, 800.0, 600.0)).await?;
-    c.navigate("https://chatcog.test/textarea.html").await?;
+    c.navigate("https://chatcog.test/textarea.html")
+        .await
+        .en_texto()?;
     let reloj = Instant::now();
     let colgada = c.run_script_for(
         "const hasta = Date.now() + 15000; while (Date.now() < hasta) {} 'fin'",
         Duration::from_secs(3),
     );
-    chatcog::sleep(Duration::from_millis(300)).await?;
+    chatcog::sleep(Duration::from_millis(300))
+        .await
+        .en_texto()?;
     let otro = Instant::now();
-    let respuesta = p.run_script("'responde'").await?;
+    let respuesta = p.run_script("'responde'").await.en_texto()?;
     let ms_otro = otro.elapsed().as_millis();
     let corte = colgada.await;
     let ms_techo = reloj.elapsed().as_millis();
@@ -1398,7 +1466,7 @@ async fn techo_externo(
         "techo externo sobre una página colgada",
         &format!(
             "cortó a los {ms_techo} ms: {}",
-            corte.err().unwrap_or_else(|| "no cortó".into())
+            corte.en_texto().err().unwrap_or_else(|| "no cortó".into())
         ),
     );
     a.anotar(

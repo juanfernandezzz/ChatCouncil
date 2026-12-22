@@ -9,7 +9,7 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use chatcog::specs::provider_name;
-use chatcog::{Browser, ErrorEnvio, EstadoPagina, Panel, Text};
+use chatcog::{Browser, EstadoPagina, Panel, PasteError, Pasted, Text};
 use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
@@ -21,7 +21,7 @@ use slint::{
 };
 
 use crate::actualizador;
-use crate::del_motor;
+use crate::del_motor::{self, EnTexto};
 use crate::diagnostico::J;
 use crate::hilo::HiloNucleo;
 use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Plaza, Renglon, Ventana};
@@ -488,7 +488,7 @@ fn no_se_pego_en(nombre: &str, e: &str) -> String {
 fn diagnosticar_pegado_ok(
     id: &str,
     etapa: &str,
-    (escritos, presentes): (i64, i64),
+    n: &Pasted,
     ms_texto: u128,
     ms_adjuntos: Option<u128>,
 ) {
@@ -498,8 +498,8 @@ fn diagnosticar_pegado_ok(
             ("panel", J::t(id)),
             ("etapa", J::t(etapa)),
             ("ok", J::B(true)),
-            ("caracteresEscritos", J::N(escritos)),
-            ("caracteresPresentes", J::N(presentes)),
+            ("caracteresEscritos", J::N(n.written)),
+            ("caracteresPresentes", J::N(n.present)),
             ("ms_texto", ms(ms_texto)),
             ("ms_adjuntos", ms_adjuntos.map_or(J::Nulo, ms)),
         ]
@@ -1135,7 +1135,7 @@ impl Interfaz {
         if r.is_err() {
             self.paginas_cuenta.borrow_mut().remove(id);
         }
-        r
+        r.en_texto()
     }
 
     /// PAN-006: con sesión si la página muestra el compositor de su spec; se le da un margen para montarlo.
@@ -1155,7 +1155,7 @@ impl Interfaz {
         let spec = chatcog::specs::page(&self.specs, id).unwrap_or_default();
         let limite = Instant::now() + Duration::from_millis(ajustes::ESPERA_COMPOSITOR_MS);
         loop {
-            let leido = p.leer_compositor(&spec).await;
+            let leido = p.leer_compositor(&spec).await.en_texto();
             if !vigente() {
                 return;
             }
@@ -1204,7 +1204,9 @@ impl Interfaz {
             && w > 0.0;
         for (id, p) in self.paginas_cuenta.borrow().iter() {
             let r = if mostrar && visible.as_deref() == Some(id) {
-                p.set_rect(x, y, w, h).map(|()| p.bring_to_front())
+                p.set_rect(x, y, w, h)
+                    .map(|()| p.bring_to_front())
+                    .en_texto()
             } else {
                 apartar(p)
             };
@@ -2191,7 +2193,7 @@ impl Interfaz {
         let t0 = Instant::now();
         match p.escribir_detallado(&spec, pregunta, ESPERA_ESCRIBIR).await {
             Ok(n) => {
-                diagnosticar_pegado_ok(id, "La pregunta", n, t0.elapsed().as_millis(), None);
+                diagnosticar_pegado_ok(id, "La pregunta", &n, t0.elapsed().as_millis(), None);
                 r.anotar_pegado(id, pregunta);
                 Ok(())
             }
@@ -2211,13 +2213,23 @@ impl Interfaz {
         id: &str,
         etapa: &str,
         texto: &Text,
-        f: chatcog::FalloEscritura,
+        f: PasteError,
         con_archivo: bool,
     ) -> String {
         let pegado = texto.to_string_lossy();
-        let cambio = f.error.starts_with("el texto no quedó");
-        let ocupado = f.error.starts_with("el compositor ya tenía texto");
-        let leido = if ocupado {
+        let error = del_motor::al_pegar(&f);
+        let (escritos, presentes) = match &f {
+            PasteError::Changed {
+                written, present, ..
+            } => (*written, *present),
+            PasteError::NoComposer | PasteError::Draft { .. } => (texto.len_utf16() as i64, 0),
+            PasteError::Failed(_) => (0, 0),
+        };
+        let cambio = match &f {
+            PasteError::Changed { found, .. } => Some(found.to_string_lossy()),
+            _ => None,
+        };
+        let leido = if matches!(f, PasteError::Draft { .. }) {
             p.leer_compositor(spec)
                 .await
                 .ok()
@@ -2231,17 +2243,19 @@ impl Interfaz {
                 ("panel", J::t(id)),
                 ("etapa", J::t(etapa)),
                 ("ok", J::B(false)),
-                ("error", J::t(f.error.clone())),
-                ("caracteresEscritos", J::N(f.escritos)),
-                ("caracteresPresentes", J::N(f.presentes)),
+                ("error", J::t(error.clone())),
+                ("caracteresEscritos", J::N(escritos)),
+                ("caracteresPresentes", J::N(presentes)),
             ];
-            if cambio && let Some(d) = puerta::primera_diferencia(&pegado, &f.texto_final, 40) {
+            if let Some(quedo) = &cambio
+                && let Some(d) = puerta::primera_diferencia(&pegado, quedo, 40)
+            {
                 c.extend([
                     ("posicion", J::N(d.posicion as i64)),
                     ("esperado", J::T(d.esperado)),
                     ("quedo", J::T(d.quedo)),
                     ("texto_pegado", J::t(pegado.to_string())),
-                    ("texto_final", J::t(f.texto_final.clone())),
+                    ("texto_final", J::t(quedo.to_string())),
                 ]);
             }
             c
@@ -2255,13 +2269,15 @@ impl Interfaz {
                 ]
             });
         }
-        if cambio && let Some(d) = puerta::primera_diferencia(&pegado, &f.texto_final, 20) {
-            return puerta::aviso_texto_cambiado(etapa, f.escritos, f.presentes, &d, con_archivo);
+        if let Some(quedo) = &cambio
+            && let Some(d) = puerta::primera_diferencia(&pegado, quedo, 20)
+        {
+            return puerta::aviso_texto_cambiado(etapa, escritos, presentes, &d, con_archivo);
         }
         if let Some(l) = leido {
             return puerta::aviso_compositor_ocupado(&l);
         }
-        f.error
+        error
     }
 
     /// Pega en todos a la vez (techo de 60 s cada uno); un fallo no tumba a los demás. Después abre la ronda
@@ -2480,17 +2496,14 @@ impl Interfaz {
                 let spec = self.spec_de(id);
                 slint::spawn_local(async move {
                     match (panel, texto) {
-                        (Some(p), Some(t)) => p.pulsar_enviar(&spec, &t).await,
-                        (None, _) => Err(ErrorEnvio {
-                            mensaje: "el panel no está abierto".into(),
-                            tras_el_pedido: false,
-                        }),
+                        (Some(p), Some(t)) => p
+                            .pulsar_enviar(&spec, &t)
+                            .await
+                            .map_err(|e| (del_motor::error(&e.error), e.tras_el_pedido)),
+                        (None, _) => Err(("el panel no está abierto".into(), false)),
                         // Sin saber qué se pegó no se puede comprobar que el compositor sigue igual.
                         (_, None) => {
-                            Err(ErrorEnvio {
-                                mensaje: "la app no tiene registrado qué pegó en este panel: no se envía. Envíalo a mano.".into(),
-                                tras_el_pedido: false,
-                            })
+                            Err(("la app no tiene registrado qué pegó en este panel: no se envía. Envíalo a mano.".into(), false))
                         }
                     }
                 })
@@ -2500,10 +2513,7 @@ impl Interfaz {
         for (tarea, id) in tareas.into_iter().zip(&ids) {
             let res = match tarea {
                 Ok(t) => t.await,
-                Err(e) => Err(ErrorEnvio {
-                    mensaje: e.to_string(),
-                    tras_el_pedido: false,
-                }),
+                Err(e) => Err((e.to_string(), false)),
             };
             let falla = match res {
                 Ok((estado, comprobado)) => {
@@ -2521,11 +2531,11 @@ impl Interfaz {
                 // Solo un error posterior al pedido pudo llegar después del clic (la página se recargó y perdió el
                 // script): ese se cuenta como pulsado para no ofrecerlo otra vez. Uno anterior no pulsó nada y el
                 // panel sigue ofreciéndose (revisión PART-021, hallazgo 6).
-                Err(e) => {
-                    if e.tras_el_pedido {
+                Err((mensaje, tras_el_pedido)) => {
+                    if tras_el_pedido {
                         r.pulsados.borrow_mut().insert(id.clone());
                     }
-                    Some(Err(e.mensaje))
+                    Some(Err(mensaje))
                 }
             };
             match falla {
@@ -3149,14 +3159,16 @@ impl Interfaz {
         {
             Ok(n) => n,
             // PART-054 (AC2): la misma regla que verificar_igualdad; lo que la tolera no es un fallo.
-            Err(f)
-                if f.error.starts_with("el texto no quedó")
-                    && nucleo::revision_pares::solo_espacios_junto_a_puntuacion(
-                        texto_,
-                        &f.texto_final.as_str().into(),
-                    ) =>
-            {
-                (f.escritos, f.presentes)
+            Err(PasteError::Changed {
+                written,
+                present,
+                found,
+            }) if nucleo::revision_pares::solo_espacios_junto_a_puntuacion(texto_, &found) => {
+                Pasted {
+                    written,
+                    present,
+                    found,
+                }
             }
             Err(f) => {
                 return Some(
@@ -3168,12 +3180,12 @@ impl Interfaz {
         let ms_texto = t0.elapsed().as_millis();
         // PART-060 (AC4): el evento sale después de los adjuntos, con sus ms; si algo corta antes, sale sin ellos.
         let diagnosticar =
-            |ms_adjuntos| diagnosticar_pegado_ok(id, etapa, n, ms_texto, ms_adjuntos);
+            |ms_adjuntos| diagnosticar_pegado_ok(id, etapa, &n, ms_texto, ms_adjuntos);
         let leido = match p.leer_compositor(&spec).await {
             Ok(t) => t.unwrap_or_default(),
             Err(e) => {
                 diagnosticar(None);
-                return Some(e);
+                return Some(del_motor::error(&e));
             }
         };
         let error = if es_revision_pares {
@@ -3475,7 +3487,7 @@ impl Interfaz {
         let carga = p.navigate(&url);
         r.paneles.borrow_mut().insert(id.into(), Rc::new(p));
         self.ui.invoke_area_cambio();
-        carga.await
+        carga.await.en_texto()
     }
 
     fn mostrar_roles(&self, r: &Rc<Ronda>, al_frente: bool) {
@@ -3884,7 +3896,7 @@ impl Interfaz {
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             // La página existe pero su primera carga falló: si ahora carga bien, el aviso viejo se borra.
-            Some(p) => p.reload().await.map(|()| {
+            Some(p) => p.reload().await.en_texto().map(|()| {
                 r.falla_al_abrir.borrow_mut().remove(&id);
             }),
             // La primera carga no respondió a tiempo: se vuelve a abrir sin reiniciar la app.
@@ -3906,7 +3918,7 @@ impl Interfaz {
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             None => Err("el panel no está abierto".to_string()),
-            Some(p) => p.diagnostico(&self.spec_de(&id)).await,
+            Some(p) => p.diagnostico(&self.spec_de(&id)).await.en_texto(),
         }
         .and_then(|d| {
             let dir = self.datos.join("diagnosticos");
@@ -3928,7 +3940,10 @@ impl Interfaz {
             ]);
             let mut bytes = Vec::new();
             chatcog::json::write(&v, &mut bytes);
-            std::fs::write(&ruta, bytes).map_err(|e| e.to_string())?;
+            // El motor da un código donde el archivo siempre dijo esto.
+            let texto = String::from_utf8_lossy(&bytes)
+                .replace("\"unreadable-src\"", "\"(src no legible)\"");
+            std::fs::write(&ruta, texto).map_err(|e| e.to_string())?;
             Ok((dir, ruta))
         });
         match res {
@@ -3962,7 +3977,8 @@ impl Interfaz {
                         Some(p) => match p.borrar_sitio(&url).await {
                             Ok(_) => p.navigate(&url).await,
                             Err(e) => Err(e),
-                        },
+                        }
+                        .en_texto(),
                     };
                     match res {
                         Ok(()) => x.resultado(&format!("Sesión de {nombre} cerrada. Entra con la cuenta que quieras en su página."), false),
@@ -3980,7 +3996,10 @@ impl Interfaz {
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             None => Err("el panel no está abierto".to_string()),
-            Some(p) => p.navigate("https://accounts.google.com/AddSession").await,
+            Some(p) => p
+                .navigate("https://accounts.google.com/AddSession")
+                .await
+                .en_texto(),
         };
         match res {
             Ok(()) => self.resultado(&format!("Entra con la otra cuenta de Google en este panel. Después usa «Cerrar la sesión de este panel…» para volver a {nombre} y, en «Continuar con Google», elige la cuenta."), false),
@@ -4883,7 +4902,7 @@ fn apartar(p: &Panel) -> Result<(), String> {
         if ancho > 0 { f64::from(ancho) } else { 1000.0 },
         if alto > 0 { f64::from(alto) } else { 700.0 },
     );
-    p.move_out(ancho, alto)
+    p.move_out(ancho, alto).en_texto()
 }
 
 /// PantallaRonda.Refrescar: la etapa, el paso, los contadores y las filas, todo de la Puerta.

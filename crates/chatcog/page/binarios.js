@@ -107,7 +107,7 @@
             const url = URL.createObjectURL(blob);
             const a = document.createElement("a");
             a.href = url;
-            a.download = c.nombre || "imagen";
+            a.download = c.nombre || "image";
             a.style.display = "none";
             document.body.append(a);
             a.click();
@@ -176,11 +176,11 @@
                 p = JSON.parse(json);
             }
             catch (e) {
-                return `error: el pedido no es JSON (${e instanceof Error ? e.message : String(e)})`;
+                return `error:not-json:${e instanceof Error ? e.message : String(e)}`;
             }
             const op = p.op === "listar" ? listar(p.spec) : p.op === "entregar" ? entregar(p.texto) : p.op === "fuentes" ? fuentes(p.spec) : null;
             if (!op)
-                return `error: operación desconocida: ${p.op}`;
+                return `error:unknown-operation:${p.op}`;
             pedidos.clear();
             pedidos.set(p.id, { estado: "pendiente" });
             op.then((resultado) => pedidos.set(p.id, { estado: "listo", resultado }), (e) => pedidos.set(p.id, { estado: "error", error: e instanceof Error ? e.message : String(e) }));
@@ -189,7 +189,7 @@
         consultar(id) {
             const e = pedidos.get(id);
             if (!e)
-                return JSON.stringify({ estado: "error", error: `pedido desconocido: ${id}` });
+                return JSON.stringify({ estado: "error", error: `unknown-request:${id}` });
             if (e.estado !== "pendiente")
                 pedidos.delete(id);
             return JSON.stringify(e);

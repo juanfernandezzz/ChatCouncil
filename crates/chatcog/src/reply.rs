@@ -7,14 +7,16 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
+use crate::error::Error;
+
 struct Estado<T> {
-    valor: Option<Result<T, String>>,
+    valor: Option<Result<T, Error>>,
     waker: Option<Waker>,
     /// Ya se entregó el valor: lo que llegue después (un techo vencido) se descarta.
     entregada: bool,
 }
 
-fn completar<T>(estado: &Mutex<Estado<T>>, valor: Result<T, String>) {
+fn completar<T>(estado: &Mutex<Estado<T>>, valor: Result<T, Error>) {
     let mut e = estado.lock().unwrap_or_else(|p| p.into_inner());
     if e.valor.is_none() && !e.entregada {
         e.valor = Some(valor);
@@ -47,25 +49,25 @@ impl<T> ReplySender<T> {
     }
 
     /// Answers with an error.
-    pub fn fail(self, error: impl Into<String>) {
-        completar(&self.0, Err(error.into()));
+    pub fn fail(self, error: Error) {
+        completar(&self.0, Err(error));
     }
 }
 
 impl<T> Drop for ReplySender<T> {
     fn drop(&mut self) {
-        completar(&self.0, Err("se cortó sin respuesta".into()));
+        completar(&self.0, Err(Error::Dropped));
     }
 }
 
 impl<T> Future for Reply<T> {
-    type Output = Result<T, String>;
+    type Output = Result<T, Error>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let mut e = self.0.lock().unwrap_or_else(|p| p.into_inner());
         if e.entregada {
             // Revisión PART-011, hallazgo 7: sondear de nuevo no deja la espera colgada.
-            return Poll::Ready(Err("la respuesta ya se entregó".into()));
+            return Poll::Ready(Err(Error::AlreadyTaken));
         }
         match e.valor.take() {
             Some(v) => {
@@ -82,7 +84,7 @@ impl<T> Future for Reply<T> {
 
 impl<T: Send + 'static> Reply<T> {
     /// Ends in `error` if nothing arrives in time.
-    pub fn with_timeout(self, techo: Duration, error: String) -> Reply<T> {
+    pub fn with_timeout(self, techo: Duration, error: Error) -> Reply<T> {
         let estado = self.0.clone();
         programar(techo, move || completar(&estado, Err(error)));
         self
@@ -135,7 +137,7 @@ fn programar(en: Duration, accion: impl FnOnce() + Send + 'static) {
         std::thread::Builder::new()
             .name("temporizador".into())
             .spawn(|| sonar(reloj))
-            .expect("no se pudo crear el hilo del temporizador");
+            .expect("the timer thread could not start");
     }
     let (alarmas, aviso) = reloj;
     let mut g = alarmas.lock().unwrap_or_else(|p| p.into_inner());
@@ -185,7 +187,7 @@ mod pruebas {
     }
 
     /// Espera una Respuesta en el hilo de la prueba, como lo haría el bucle de la interfaz.
-    fn esperar_en_el_hilo<T>(mut r: Reply<T>) -> Result<T, String> {
+    fn esperar_en_el_hilo<T>(mut r: Reply<T>) -> Result<T, Error> {
         let waker = Waker::from(Arc::new(Despertador(std::thread::current())));
         let mut cx = Context::from_waker(&waker);
         loop {
@@ -248,7 +250,7 @@ mod pruebas {
             .map(|_| {
                 channel::<()>()
                     .1
-                    .with_timeout(Duration::from_secs(5), "techo".into())
+                    .with_timeout(Duration::from_secs(5), Error::NoHost)
             })
             .collect();
         let despues = hilos_del_proceso();
@@ -263,7 +265,7 @@ mod pruebas {
     fn una_espera_corta_vence_antes_que_una_larga_anotada_primero() {
         let _larga = channel::<()>()
             .1
-            .with_timeout(Duration::from_secs(20), "larga".into());
+            .with_timeout(Duration::from_secs(20), Error::NoHost);
         let inicio = Instant::now();
         assert_eq!(esperar_en_el_hilo(sleep(Duration::from_millis(50))), Ok(()));
         let ms = inicio.elapsed().as_millis();
@@ -289,8 +291,8 @@ mod pruebas {
         let (enviar, respuesta) = channel::<u32>();
         let inicio = Instant::now();
         let r =
-            esperar_en_el_hilo(respuesta.with_timeout(Duration::from_millis(100), "venció".into()));
-        assert_eq!(r, Err("venció".into()));
+            esperar_en_el_hilo(respuesta.with_timeout(Duration::from_millis(100), Error::NoHost));
+        assert_eq!(r, Err(Error::NoHost));
         assert!(inicio.elapsed() < Duration::from_secs(2));
         drop(enviar);
     }

@@ -1,13 +1,13 @@
 //! Lo que se deriva de los hechos del registro, sin guardarlo nunca como campo (Dominio.cs de la Unity).
 
-use crate::json::Valor;
 use crate::registro::Hecho;
-use crate::texto::Texto;
+use chatcog::Text;
+use chatcog::json::Value;
 
 fn de_ronda<'a: 'b, 'b>(
     hechos: &'a [Hecho],
     tipo: &'b str,
-    ronda_id: &'b Texto,
+    ronda_id: &'b Text,
 ) -> impl DoubleEndedIterator<Item = &'a Hecho> + 'b {
     hechos
         .iter()
@@ -18,7 +18,7 @@ fn de_ronda<'a: 'b, 'b>(
 /// recapturado no cuenta dos veces.
 pub fn etapa_de_ronda(
     hechos: &[Hecho],
-    ronda_id: &Texto,
+    ronda_id: &Text,
     total_investigadores: usize,
 ) -> &'static str {
     if de_ronda(hechos, "salida-verificador", ronda_id)
@@ -33,7 +33,7 @@ pub fn etapa_de_ronda(
     {
         return "verificacion";
     }
-    let mut investigadores: Vec<Option<&Texto>> = de_ronda(hechos, "salida-investigador", ronda_id)
+    let mut investigadores: Vec<Option<&Text>> = de_ronda(hechos, "salida-investigador", ronda_id)
         .map(|h| h.texto("investigadorId"))
         .collect();
     investigadores.sort();
@@ -61,17 +61,17 @@ pub fn tipo_captura_de_etapa(etapa: &str) -> Option<&'static str> {
 
 #[derive(Debug, PartialEq)]
 pub struct SalidaVigente<'a> {
-    pub investigador_id: Option<&'a Texto>,
-    pub salida_id: Option<&'a Texto>,
+    pub investigador_id: Option<&'a Text>,
+    pub salida_id: Option<&'a Text>,
     pub hallazgos: Vec<&'a Hecho>,
 }
 
 /// REG-013: la última salida de cada investigador, en el orden de su primera captura, con sus hallazgos.
 pub fn salidas_vigentes_de_ronda<'a>(
     hechos: &'a [Hecho],
-    ronda_id: &Texto,
+    ronda_id: &Text,
 ) -> Vec<SalidaVigente<'a>> {
-    let mut ultima: Vec<(Option<&Texto>, &Hecho)> = Vec::new();
+    let mut ultima: Vec<(Option<&Text>, &Hecho)> = Vec::new();
     for s in de_ronda(hechos, "salida-investigador", ronda_id) {
         let op = s.texto("investigadorId");
         match ultima.iter_mut().find(|(o, _)| *o == op) {
@@ -96,7 +96,7 @@ pub fn salidas_vigentes_de_ronda<'a>(
 }
 
 /// El informe vigente de la ronda: el último capturado.
-pub fn ultimo_informe_integrador<'a>(hechos: &'a [Hecho], ronda_id: &Texto) -> Option<&'a Hecho> {
+pub fn ultimo_informe_integrador<'a>(hechos: &'a [Hecho], ronda_id: &Text) -> Option<&'a Hecho> {
     de_ronda(hechos, "informe-integrador", ronda_id).next_back()
 }
 
@@ -104,11 +104,11 @@ pub fn ultimo_informe_integrador<'a>(hechos: &'a [Hecho], ronda_id: &Texto) -> O
 /// de los verificadores; la de un proveedor que ya no verifica va al final.
 pub fn verificaciones_vigentes<'a>(
     hechos: &'a [Hecho],
-    ronda_id: &Texto,
+    ronda_id: &Text,
     verificadores: &[&str],
 ) -> Vec<&'a Hecho> {
     // GroupBy: los grupos en el orden de su primera aparición, y de cada uno el último.
-    let mut ultima: Vec<(Option<&Texto>, &Hecho)> = Vec::new();
+    let mut ultima: Vec<(Option<&Text>, &Hecho)> = Vec::new();
     for s in de_ronda(hechos, "salida-verificador", ronda_id) {
         let v = s.texto("verificadorId");
         match ultima.iter_mut().find(|(x, _)| *x == v) {
@@ -116,10 +116,10 @@ pub fn verificaciones_vigentes<'a>(
             None => ultima.push((v, s)),
         }
     }
-    let posicion = |v: Option<&Texto>| {
+    let posicion = |v: Option<&Text>| {
         verificadores
             .iter()
-            .position(|id| v.and_then(Texto::como_str) == Some(*id))
+            .position(|id| v.and_then(Text::as_str) == Some(*id))
             .unwrap_or(verificadores.len())
     };
     // OrderBy es estable, como sort_by_key.
@@ -127,22 +127,22 @@ pub fn verificaciones_vigentes<'a>(
     ultima.into_iter().map(|(_, s)| s).collect()
 }
 
-fn ultima_condicion<'a>(hechos: &'a [Hecho], ronda_id: &Texto) -> Option<&'a Hecho> {
+fn ultima_condicion<'a>(hechos: &'a [Hecho], ronda_id: &Text) -> Option<&'a Hecho> {
     de_ronda(hechos, "condicion-proveedores-cargados", ronda_id).next_back()
 }
 
 /// El integrador registrado al abrir la ronda (REG-010), o None si la ronda es anterior a ese dato.
-pub fn integrador_de_ronda<'a>(hechos: &'a [Hecho], ronda_id: &Texto) -> Option<&'a Texto> {
+pub fn integrador_de_ronda<'a>(hechos: &'a [Hecho], ronda_id: &Text) -> Option<&'a Text> {
     ultima_condicion(hechos, ronda_id)?.texto("integrador")
 }
 
 /// Los proveedores cargados al abrir la ronda (REG-010), o None si la ronda es anterior a ese hecho.
 pub fn proveedores_cargados_de_ronda<'a>(
     hechos: &'a [Hecho],
-    ronda_id: &Texto,
-) -> Option<&'a crate::json::Valor> {
+    ronda_id: &Text,
+) -> Option<&'a chatcog::json::Value> {
     let v = ultima_condicion(hechos, ronda_id)?.valor("proveedores");
-    (*v != crate::json::Valor::Nulo).then_some(v)
+    (*v != chatcog::json::Value::Null).then_some(v)
 }
 
 /// El nombre de un proveedor como lo ve Juan; un id desconocido sale con la inicial en mayúscula.
@@ -173,7 +173,7 @@ pub fn nombre_proveedor(id: &str) -> String {
 
 /// PAN-006: hay sesión si la página muestra el compositor de su spec (leerCompositor devuelve texto,
 /// aunque esté vacío); nunca se miran cookies.
-pub fn estado_de_sesion(compositor: Option<&Texto>) -> &'static str {
+pub fn estado_de_sesion(compositor: Option<&Text>) -> &'static str {
     if compositor.is_some() {
         "con-sesion"
     } else {
@@ -182,10 +182,10 @@ pub fn estado_de_sesion(compositor: Option<&Texto>) -> &'static str {
 }
 
 /// El marcador interno de una ronda capturada sin envío es texto no vacío y no es una pregunta.
-pub fn es_pregunta_valida(texto: Option<&Texto>) -> bool {
+pub fn es_pregunta_valida(texto: Option<&Text>) -> bool {
     // Un surrogate suelto (U+FFFD en la vista) no es blanco ni "(" y corta la frase igual que en la Unity.
     let Some(texto) = texto else { return false };
-    let vista = texto.para_mostrar();
+    let vista = texto.to_string_lossy();
     let t = vista.trim_matches(crate::registro::es_blanco);
     if t.is_empty() || t.starts_with('(') {
         return false;
@@ -205,7 +205,7 @@ pub fn es_pregunta_valida(texto: Option<&Texto>) -> bool {
 }
 
 /// La pregunta de la ronda: su prompt si es válido; si no, la última pregunta declarada válida.
-pub fn pregunta_efectiva_de_ronda<'a>(hechos: &'a [Hecho], ronda: &'a Hecho) -> Option<&'a Texto> {
+pub fn pregunta_efectiva_de_ronda<'a>(hechos: &'a [Hecho], ronda: &'a Hecho) -> Option<&'a Text> {
     let prompt = ronda.texto("prompt");
     if es_pregunta_valida(prompt) {
         return prompt;
@@ -237,11 +237,11 @@ pub fn etiquetas_validas_del_investigador(
             sello
                 .iter()
                 .rev()
-                .find(|s| s.texto("panelSourceId").and_then(Texto::como_str) == Some(id))
+                .find(|s| s.texto("panelSourceId").and_then(Text::as_str) == Some(id))
                 .and_then(|s| s.texto("codigoEstable"))
-                .filter(|c| !c.bytes().is_empty())
+                .filter(|c| !c.as_bytes().is_empty())
                 // Los códigos los genera la revisión de pares ("P1"…), nunca con surrogates.
-                .map(|c| c.para_mostrar().into_owned())
+                .map(|c| c.to_string_lossy().into_owned())
                 .ok_or_else(|| format!("no hay codigo estable de sello para el proveedor {id}"))
         })
         .collect()
@@ -251,7 +251,7 @@ pub fn etiquetas_validas_del_investigador(
 /// terminó, el fin es INFERIDO: el valor por defecto es el conservador a propósito.
 #[allow(clippy::too_many_arguments)]
 pub fn derivar_procedencia(
-    model_label: Option<&Texto>,
+    model_label: Option<&Text>,
     completion_kind: Option<&str>,
     quiescence_ms: Option<i64>,
     generando: Option<bool>,
@@ -259,30 +259,30 @@ pub fn derivar_procedencia(
     continuidad: Option<&str>,
     metodo_escritura: Option<&str>,
     panel: Option<&str>,
-) -> Valor {
-    let texto = |t: Option<&str>| t.map_or(Valor::Nulo, |t| Valor::Texto(t.into()));
+) -> Value {
+    let texto = |t: Option<&str>| t.map_or(Value::Null, |t| Value::Text(t.into()));
     let fin = if completion_kind == Some("element-gone") {
         "observado"
     } else {
         "inferido"
     };
-    Valor::Objeto(vec![
+    Value::Object(vec![
         (
             "modelLabel".into(),
-            model_label.map_or(Valor::Nulo, |t| Valor::Texto(t.clone())),
+            model_label.map_or(Value::Null, |t| Value::Text(t.clone())),
         ),
         (
             "modelLabelLeidaEn".into(),
             texto(model_label.map(|_| ahora)),
         ),
-        ("finDe".into(), Valor::Texto(fin.into())),
+        ("finDe".into(), Value::Text(fin.into())),
         (
             "quiescenceMs".into(),
-            quiescence_ms.map_or(Valor::Nulo, Valor::Entero),
+            quiescence_ms.map_or(Value::Null, Value::Integer),
         ),
         (
             "generandoAlLeer".into(),
-            generando.map_or(Valor::Nulo, Valor::Bool),
+            generando.map_or(Value::Null, Value::Bool),
         ),
         ("continuidad".into(), texto(continuidad)),
         ("metodoEscritura".into(), texto(metodo_escritura)),
@@ -341,24 +341,24 @@ mod pruebas {
     #[test]
     fn la_sesion_se_deduce_del_compositor() {
         // PAN-006, vector LaSesionSeDeduceDelCompositor (motor/Tests/RondaPruebas.cs:157).
-        assert_eq!(estado_de_sesion(Some(&Texto::from(""))), "con-sesion");
+        assert_eq!(estado_de_sesion(Some(&Text::from(""))), "con-sesion");
         assert_eq!(
-            estado_de_sesion(Some(&Texto::from("borrador"))),
+            estado_de_sesion(Some(&Text::from("borrador"))),
             "con-sesion"
         );
         assert_eq!(estado_de_sesion(None), "sin-sesion");
     }
-    use crate::json::vector;
     use crate::registro::leer;
     use crate::registro::pruebas::{campo, lista, str_de};
+    use crate::vector;
 
-    fn r() -> Texto {
+    fn r() -> Text {
         "R".into()
     }
 
-    fn opcion(v: &Valor) -> Option<&str> {
+    fn opcion(v: &Value) -> Option<&str> {
         match v {
-            Valor::Nulo => None,
+            Value::Null => None,
             v => Some(str_de(v)),
         }
     }
@@ -382,7 +382,7 @@ mod pruebas {
                 &["qwen", "grok", "glm"],
                 "kimi",
             );
-            fn ids(v: &Valor) -> Vec<&str> {
+            fn ids(v: &Value) -> Vec<&str> {
                 lista(v).iter().map(str_de).collect()
             }
             fn de<'a>(v: Vec<&&'a str>) -> Vec<&'a str> {
@@ -414,33 +414,33 @@ mod pruebas {
     fn ronda_la_procedencia_distingue_fin_observado_de_inferido() {
         let casos = vector("Procedencias");
         assert_eq!(lista(&casos).len(), 3);
-        let busca = |o: &Valor, k: &str| match o {
-            Valor::Objeto(o) => o
+        let busca = |o: &Value, k: &str| match o {
+            Value::Object(o) => o
                 .iter()
-                .find(|(n, _)| n.como_str() == Some(k))
-                .map_or(Valor::Nulo, |(_, v)| v.clone()),
-            _ => Valor::Nulo,
+                .find(|(n, _)| n.as_str() == Some(k))
+                .map_or(Value::Null, |(_, v)| v.clone()),
+            _ => Value::Null,
         };
-        let s = |o: &Valor, k: &str| match busca(o, k) {
-            Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+        let s = |o: &Value, k: &str| match busca(o, k) {
+            Value::Text(t) => Some(t.to_string_lossy().into_owned()),
             _ => None,
         };
         for caso in lista(&casos) {
-            let l = crate::json::leer(str_de(campo(caso, "lectura"))).unwrap();
-            let x = crate::json::leer(str_de(campo(caso, "contexto"))).unwrap();
+            let l = chatcog::json::parse(str_de(campo(caso, "lectura"))).unwrap();
+            let x = chatcog::json::parse(str_de(campo(caso, "contexto"))).unwrap();
             let modelo = busca(&l, "modelLabel");
             let p = derivar_procedencia(
                 match &modelo {
-                    Valor::Texto(t) => Some(t),
+                    Value::Text(t) => Some(t),
                     _ => None,
                 },
                 s(&l, "completionKind").as_deref(),
                 match busca(&l, "quiescenceMs") {
-                    Valor::Entero(n) => Some(n),
+                    Value::Integer(n) => Some(n),
                     _ => None,
                 },
                 match busca(&l, "generating") {
-                    Valor::Bool(b) => Some(b),
+                    Value::Bool(b) => Some(b),
                     _ => None,
                 },
                 &s(&x, "ahora").unwrap(),
@@ -448,7 +448,7 @@ mod pruebas {
                 s(&x, "metodoEscritura").as_deref(),
                 s(&x, "panel").as_deref(),
             );
-            let esperado = crate::json::leer(str_de(campo(caso, "esperado"))).unwrap();
+            let esperado = chatcog::json::parse(str_de(campo(caso, "esperado"))).unwrap();
             assert_eq!(p, esperado);
         }
     }
@@ -477,9 +477,9 @@ mod pruebas {
             Hecho::nuevo(
                 "salida-verificador",
                 &[
-                    ("id", Valor::Texto(id.into())),
-                    ("rondaId", Valor::Texto(ronda.into())),
-                    ("verificadorId", Valor::Texto(verificador.into())),
+                    ("id", Value::Text(id.into())),
+                    ("rondaId", Value::Text(ronda.into())),
+                    ("verificadorId", Value::Text(verificador.into())),
                 ],
             )
             .unwrap()
@@ -495,7 +495,7 @@ mod pruebas {
             .iter()
             .map(|h| h.texto("id").unwrap().clone())
             .collect();
-        assert_eq!(ids, ["c", "d", "a"].map(Texto::from));
+        assert_eq!(ids, ["c", "d", "a"].map(Text::from));
         assert!(verificaciones_vigentes(&hechos, &"nada".into(), &["glm", "qwen"]).is_empty());
     }
 
@@ -510,9 +510,9 @@ mod pruebas {
                 json.push(b',');
             }
             json.extend_from_slice(b"{\"investigadorId\":");
-            crate::json::escapar(s.investigador_id.unwrap(), &mut json);
+            chatcog::json::escape(s.investigador_id.unwrap(), &mut json);
             json.extend_from_slice(b",\"salidaId\":");
-            crate::json::escapar(s.salida_id.unwrap(), &mut json);
+            chatcog::json::escape(s.salida_id.unwrap(), &mut json);
             json.extend_from_slice(b",\"hallazgos\":[");
             for (j, h) in s.hallazgos.iter().enumerate() {
                 if j > 0 {
@@ -529,7 +529,7 @@ mod pruebas {
         );
         let ultimo = ultimo_informe_integrador(&hechos, &r()).unwrap();
         assert_eq!(
-            ultimo.texto("id").unwrap().como_str(),
+            ultimo.texto("id").unwrap().as_str(),
             Some(str_de(&vector("UltimoIntegrador")))
         );
     }
@@ -542,11 +542,11 @@ mod pruebas {
             let registro = str_de(campo(caso, "registro"));
             let hechos = leer(registro).hechos;
             let integrador = integrador_de_ronda(&hechos, &r())
-                .map(|t| Valor::Texto(t.clone()))
-                .unwrap_or(Valor::Nulo);
+                .map(|t| Value::Text(t.clone()))
+                .unwrap_or(Value::Null);
             assert_eq!(integrador, *campo(caso, "integrador"), "{registro}");
             assert_eq!(
-                proveedores_cargados_de_ronda(&hechos, &r()).unwrap_or(&Valor::Nulo),
+                proveedores_cargados_de_ronda(&hechos, &r()).unwrap_or(&Value::Null),
                 campo(caso, "cargados"),
                 "{registro}"
             );
@@ -562,7 +562,7 @@ mod pruebas {
             let hechos = leer(registro).hechos;
             let ronda = hechos.iter().find(|h| h.tipo() == "ronda").unwrap();
             let esperado = match campo(caso, "esperado") {
-                Valor::Nulo => None,
+                Value::Null => None,
                 v => Some(crate::registro::pruebas::texto_de(v)),
             };
             assert_eq!(
@@ -576,7 +576,7 @@ mod pruebas {
         for caso in lista(&casos) {
             let t = crate::registro::pruebas::texto_de(campo(caso, "texto"));
             assert_eq!(
-                Valor::Bool(es_pregunta_valida(Some(t))),
+                Value::Bool(es_pregunta_valida(Some(t))),
                 *campo(caso, "valida"),
                 "{t:?}"
             );
@@ -594,8 +594,8 @@ mod pruebas {
                 Hecho::nuevo(
                     "sello",
                     &[
-                        ("panelSourceId", Valor::Texto((*p).into())),
-                        ("codigoEstable", Valor::Texto(format!("P{}", i + 1).into())),
+                        ("panelSourceId", Value::Text((*p).into())),
+                        ("codigoEstable", Value::Text(format!("P{}", i + 1).into())),
                     ],
                 )
                 .unwrap()

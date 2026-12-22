@@ -13,10 +13,10 @@ use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::task::{Context, Poll, Waker};
 use std::time::{Duration, Instant};
 
+use chatcog::Text;
+use chatcog::json::{self, Value};
 use nucleo::archivos::{self, Entrega};
-use nucleo::json::{self, Valor};
 use nucleo::puerta::Lectura;
-use nucleo::texto::Texto;
 use wry::dpi::{LogicalPosition, LogicalSize};
 pub use wry::raw_window_handle;
 use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -836,9 +836,9 @@ impl Panel {
         &self,
         op: &str,
         spec: &str,
-        texto: Option<&Texto>,
+        texto: Option<&Text>,
         espera: Duration,
-    ) -> Result<Valor, String> {
+    ) -> Result<Value, String> {
         if !OPERACIONES.contains(&op) {
             return Err(format!(
                 "{op} no es una operación permitida del script de página."
@@ -854,7 +854,7 @@ impl Panel {
     pub async fn pulsar_enviar(
         &self,
         spec: &str,
-        texto: &Texto,
+        texto: &Text,
     ) -> Result<(String, bool), ErrorEnvio> {
         let pedido_hecho = Cell::new(false);
         let error = |mensaje: String| ErrorEnvio {
@@ -885,7 +885,7 @@ impl Panel {
             .map_err(error)?;
         Ok((
             texto_de(campo(&r, "estado")).unwrap_or_default(),
-            campo(&r, "comprobado") == Some(&Valor::Bool(true)),
+            campo(&r, "comprobado") == Some(&Value::Bool(true)),
         ))
     }
 
@@ -895,10 +895,10 @@ impl Panel {
         extra: Option<(&str, &str, &str)>,
         op: &str,
         spec: &str,
-        texto: Option<&Texto>,
+        texto: Option<&Text>,
         espera: Duration,
         pedido_hecho: &Cell<bool>,
-    ) -> Result<Valor, String> {
+    ) -> Result<Value, String> {
         // Revisión PART-011, hallazgo 3: cada script de adentro corta en lo que le queda a la operación,
         // así una página colgada no estira la espera hasta el techo de 90 s de cada ejecutar.
         let limite = Instant::now() + espera;
@@ -930,15 +930,15 @@ impl Panel {
         let id = format!("pedido-{}", self.siguiente_id.get());
         self.siguiente_id.set(self.siguiente_id.get() + 1);
         let mut pedido = b"{\"id\":".to_vec();
-        json::escapar(&id.as_str().into(), &mut pedido);
+        json::escape(&id.as_str().into(), &mut pedido);
         pedido.extend_from_slice(b",\"op\":");
-        json::escapar(&op.into(), &mut pedido);
+        json::escape(&op.into(), &mut pedido);
         pedido.extend_from_slice(b",\"spec\":");
         pedido.extend_from_slice(spec.as_bytes());
         if let Some(t) = texto {
             pedido.extend_from_slice(b",\"texto\":");
             // escapar deja cada surrogate suelto como \uXXXX: el pedido es UTF-8 válido y nada se pierde.
-            json::escapar(t, &mut pedido);
+            json::escape(t, &mut pedido);
         }
         pedido.push(b'}');
         // Desde aquí el clic pudo ocurrir aunque la respuesta falle (revisión PART-021, hallazgo 6).
@@ -951,15 +951,15 @@ impl Panel {
         let consultar = llamada("consultar", &id, objeto);
         loop {
             let crudo = ejecutar(&consultar).await?;
-            let estado = json::leer(&crudo)
+            let estado = json::parse(&crudo)
                 .and_then(|v| match v {
-                    Valor::Texto(t) => t.como_str().and_then(json::leer),
+                    Value::Text(t) => t.as_str().and_then(json::parse),
                     _ => None,
                 })
                 .ok_or_else(|| format!("consultar respondió algo que no es JSON: {crudo}"))?;
             match texto_de(campo(&estado, "estado")).as_deref() {
                 Some("listo") => {
-                    return Ok(campo(&estado, "resultado").cloned().unwrap_or(Valor::Nulo));
+                    return Ok(campo(&estado, "resultado").cloned().unwrap_or(Value::Null));
                 }
                 Some("error") => {
                     return Err(texto_de(campo(&estado, "error")).unwrap_or_default());
@@ -1001,7 +1001,7 @@ impl Panel {
                 m
             }
         };
-        let pedir = |op: &'static str, k: Option<Texto>| async move {
+        let pedir = |op: &'static str, k: Option<Text>| async move {
             self.pedir_al_script(
                 Some(BINARIOS),
                 op,
@@ -1013,7 +1013,7 @@ impl Panel {
             .await
         };
         let candidatos: Vec<(&'static str, String)> = match pedir("listar", None).await? {
-            Valor::Lista(l) => l
+            Value::List(l) => l
                 .iter()
                 .map(|c| {
                     let origen = match texto_de(campo(c, "origen")).as_deref() {
@@ -1080,7 +1080,7 @@ impl Panel {
             let pedido = pedir("entregar", Some(k.to_string().into())).await;
             let motivo = match &pedido {
                 Err(_) => Some(o_vencido(archivos::MOTIVO_NO_ENTREGO)),
-                Ok(v) if matches!(campo(v, "omitir"), Some(Valor::Bool(true))) => {
+                Ok(v) if matches!(campo(v, "omitir"), Some(Value::Bool(true))) => {
                     self.descargas.borrow_mut().espera = None;
                     continue;
                 }
@@ -1296,7 +1296,7 @@ impl Panel {
             Err(e) => return fallida(e),
         };
         let mut p = b"{\"origin\":".to_vec();
-        json::escapar(&origen.as_str().into(), &mut p);
+        json::escape(&origen.as_str().into(), &mut p);
         p.extend_from_slice(b",\"storageTypes\":\"all\"}");
         self.devtools("Storage.clearDataForOrigin", &String::from_utf8_lossy(&p))
     }
@@ -1313,23 +1313,23 @@ impl Panel {
                 falta.display()
             ));
         }
-        let selector = json::leer(spec)
+        let selector = json::parse(spec)
             .and_then(|s| texto_de(campo(&s, "composer").and_then(|c| campo(c, "selector"))))
             .unwrap_or_default();
         let mut js = b"JSON.stringify((() => { const el = document.querySelector(".to_vec();
-        json::escapar(&selector.as_str().into(), &mut js);
+        json::escape(&selector.as_str().into(), &mut js);
         js.extend_from_slice(
             b"); if (!el) return null; const r = el.getBoundingClientRect(); \
 const arriba = Math.max(r.top, 0), abajo = Math.min(r.bottom, innerHeight); \
 return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2) }; })())",
         );
         let crudo = self.ejecutar(&String::from_utf8_lossy(&js)).await?;
-        let punto = json::leer(&crudo).and_then(|v| match v {
-            Valor::Texto(t) => t.como_str().and_then(json::leer),
+        let punto = json::parse(&crudo).and_then(|v| match v {
+            Value::Text(t) => t.as_str().and_then(json::parse),
             _ => None,
         });
         let xy = |k| match punto.as_ref().and_then(|p| campo(p, k)) {
-            Some(Valor::Entero(n)) => Some(*n),
+            Some(Value::Integer(n)) => Some(*n),
             _ => None,
         };
         let (Some(x), Some(y)) = (xy("x"), xy("y")) else {
@@ -1341,7 +1341,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             if i > 0 {
                 datos.push(b',');
             }
-            json::escapar(&ruta.to_string_lossy().as_ref().into(), &mut datos);
+            json::escape(&ruta.to_string_lossy().as_ref().into(), &mut datos);
         }
         datos.extend_from_slice(b"],\"dragOperationsMask\":1}");
         let datos = String::from_utf8_lossy(&datos);
@@ -1354,12 +1354,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// ESC-001 a ESC-004: escribe sin enviar. El script no pisa un borrador y verifica que el texto asentó.
-    pub async fn escribir(
-        &self,
-        spec: &str,
-        texto: &Texto,
-        espera: Duration,
-    ) -> Result<(), String> {
+    pub async fn escribir(&self, spec: &str, texto: &Text, espera: Duration) -> Result<(), String> {
         self.escribir_detallado(spec, texto, espera)
             .await
             .map(|_| ())
@@ -1371,7 +1366,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     pub async fn escribir_detallado(
         &self,
         spec: &str,
-        texto: &Texto,
+        texto: &Text,
         espera: Duration,
     ) -> Result<(i64, i64), FalloEscritura> {
         let r = self
@@ -1386,7 +1381,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             entero_de(campo(&r, "caracteresPresentes")).unwrap_or(0),
         );
         // El script no lanza: responde ok:false con su error (compositor ausente, borrador, texto que no asentó).
-        if campo(&r, "ok") == Some(&Valor::Bool(true)) {
+        if campo(&r, "ok") == Some(&Value::Bool(true)) {
             Ok((escritos, presentes))
         } else {
             Err(FalloEscritura {
@@ -1400,10 +1395,10 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// El texto del compositor, sin pérdida; None si no está.
-    pub async fn leer_compositor(&self, spec: &str) -> Result<Option<Texto>, String> {
+    pub async fn leer_compositor(&self, spec: &str) -> Result<Option<Text>, String> {
         Ok(
             match self.correr("leerCompositor", spec, None, ESPERA).await? {
-                Valor::Texto(t) => Some(t),
+                Value::Text(t) => Some(t),
                 _ => None,
             },
         )
@@ -1413,7 +1408,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     pub async fn chat_vacio(&self, spec: &str) -> Result<Option<bool>, String> {
         Ok(
             match self.correr("chatVacio", spec, None, ESPERA_CORTA).await? {
-                Valor::Bool(b) => Some(b),
+                Value::Bool(b) => Some(b),
                 _ => None,
             },
         )
@@ -1430,14 +1425,14 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// DIA-001: el diagnóstico de selectores, de solo lectura, tal como lo arma el script.
-    pub async fn diagnostico(&self, spec: &str) -> Result<Valor, String> {
+    pub async fn diagnostico(&self, spec: &str) -> Result<Value, String> {
         self.correr("diagnostico", spec, None, ESPERA_DIAGNOSTICO)
             .await
     }
 
     /// La operación leer de pagina.js o, con assistantMessage.pick = «todosDesdeUsuario», la de leer-todos.js (PART-030).
     #[cfg(windows)]
-    async fn leer_crudo(&self, spec: &str) -> Result<Valor, String> {
+    async fn leer_crudo(&self, spec: &str) -> Result<Value, String> {
         if pick_del_asistente(spec).as_deref() != Some("todosDesdeUsuario") {
             return self.correr("leer", spec, None, ESPERA_LEER).await;
         }
@@ -1468,7 +1463,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             Err(e) => return con_fallo(e),
         };
         let t = |k: &str| match campo(&j, k) {
-            Some(Valor::Texto(t)) => Some(t.clone()),
+            Some(Value::Text(t)) => Some(t.clone()),
             _ => None,
         };
         let mut l = Lectura {
@@ -1484,8 +1479,8 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             error: t("error"),
         };
         // PART-051 (CAP-018): las fuentes que la página muestra aparte, al final del texto, en cualquier etapa.
-        let sin_error = !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0);
-        if sin_error && json::leer(spec).is_some_and(|s| campo(&s, "fuentes").is_some()) {
+        let sin_error = !l.error.as_ref().is_some_and(|e| e.len_utf16() > 0);
+        if sin_error && json::parse(spec).is_some_and(|s| campo(&s, "fuentes").is_some()) {
             match self
                 .pedir_al_script(
                     Some(BINARIOS),
@@ -1497,7 +1492,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                 )
                 .await
             {
-                Ok(Valor::Lista(f)) if !f.is_empty() => {
+                Ok(Value::List(f)) if !f.is_empty() => {
                     let mut bloque = String::from("\n\nFuentes que la página muestra aparte:");
                     for x in &f {
                         bloque.push_str(&format!(
@@ -1506,14 +1501,14 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                             texto_de(campo(x, "url")).unwrap_or_default()
                         ));
                     }
-                    l.text = unir(&[&l.text, &Texto::from(bloque)]);
+                    l.text = unir(&[&l.text, &Text::from(bloque)]);
                 }
                 Ok(_) => {}
                 // Las fuentes son un agregado: si la página no las da, la respuesta se captura igual.
                 Err(e) => eprintln!("No se pudieron leer las fuentes: {e}"),
             }
         }
-        if campo(&j, "informeEnIframe") != Some(&Valor::Bool(true)) {
+        if campo(&j, "informeEnIframe") != Some(&Value::Bool(true)) {
             return l;
         }
         match self.leer_informe_en_iframe(spec).await {
@@ -1522,14 +1517,14 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                 l.text = if en_blanco(&l.text) {
                     texto
                 } else {
-                    unir(&[&l.text, &Texto::from("\n\n"), &texto])
+                    unir(&[&l.text, &Text::from("\n\n"), &texto])
                 };
                 let antes = l.html.take().unwrap_or_default();
-                l.html = Some(unir(&[&antes, &Texto::from("\n"), &html]));
+                l.html = Some(unir(&[&antes, &Text::from("\n"), &html]));
                 l
             }
             Ok(_) => {
-                let frame = json::leer(spec)
+                let frame = json::parse(spec)
                     .and_then(|s| texto_de(campo(campo(&s, "informeEnIframe")?, "frameUrl")))
                     .unwrap_or_default();
                 l.con_error(format!(
@@ -1543,20 +1538,18 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     /// CAP-002, como LeerInformeEnIframe de Paneles.cs: el lector corre en el último iframe vivo cuya URL
     /// contiene frameUrl, también de otro origen. Solo lee. None si la spec no lo pide o no hay ese iframe.
     #[cfg(windows)]
-    pub async fn leer_informe_en_iframe(
-        &self,
-        spec: &str,
-    ) -> Result<Option<(Texto, Texto)>, String> {
-        let Some(cfg) = json::leer(spec).and_then(|s| campo(&s, "informeEnIframe").cloned()) else {
+    pub async fn leer_informe_en_iframe(&self, spec: &str) -> Result<Option<(Text, Text)>, String> {
+        let Some(cfg) = json::parse(spec).and_then(|s| campo(&s, "informeEnIframe").cloned())
+        else {
             return Ok(None);
         };
         let frame = texto_de(campo(&cfg, "frameUrl")).unwrap_or_default();
         let contenido = match campo(&cfg, "contenido") {
-            Some(Valor::Texto(t)) => t.clone(),
-            _ => Texto::default(),
+            Some(Value::Text(t)) => t.clone(),
+            _ => Text::default(),
         };
         let mut js = format!("JSON.stringify(({LECTOR_INFORME})(").into_bytes();
-        json::escapar(&contenido, &mut js);
+        json::escape(&contenido, &mut js);
         js.extend_from_slice(b"))");
         let Some(r) =
             windows::ejecutar_en_iframe(&self.marcos, &frame, &String::from_utf8_lossy(&js))?
@@ -1572,17 +1565,17 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                 ),
             )
             .await?;
-        let v = json::leer(&crudo)
+        let v = json::parse(&crudo)
             .and_then(|v| match v {
-                Valor::Texto(t) => t.como_str().and_then(json::leer),
+                Value::Text(t) => t.as_str().and_then(json::parse),
                 _ => None,
             })
             .ok_or_else(|| format!("el iframe respondió algo que no es JSON: {crudo}"))?;
         let t = |k: &str| match campo(&v, k) {
-            Some(Valor::Texto(t)) => t.clone(),
-            _ => Texto::default(),
+            Some(Value::Text(t)) => t.clone(),
+            _ => Text::default(),
         };
-        Ok((v != Valor::Nulo).then(|| (t("texto"), t("html"))))
+        Ok((v != Value::Null).then(|| (t("texto"), t("html"))))
     }
 
     #[cfg(windows)]
@@ -1610,18 +1603,18 @@ pub async fn sondear(
     }
 }
 
-fn bool_de(v: Option<&Valor>) -> Option<bool> {
+fn bool_de(v: Option<&Value>) -> Option<bool> {
     match v {
-        Some(Valor::Bool(b)) => Some(*b),
+        Some(Value::Bool(b)) => Some(*b),
         _ => None,
     }
 }
 
 /// Como (int?) de Newtonsoft: un real se redondea.
-fn entero_de(v: Option<&Valor>) -> Option<i64> {
+fn entero_de(v: Option<&Value>) -> Option<i64> {
     match v {
-        Some(Valor::Entero(n)) => Some(*n),
-        Some(Valor::Real(r)) => Some(r.round() as i64),
+        Some(Value::Integer(n)) => Some(*n),
+        Some(Value::Real(r)) => Some(r.round() as i64),
         _ => None,
     }
 }
@@ -1635,15 +1628,15 @@ fn marco_sirve(vivo: bool, url: &str, patron: &str) -> bool {
 
 /// string.IsNullOrWhiteSpace.
 #[cfg(windows)]
-fn en_blanco(t: &Texto) -> bool {
-    t.para_mostrar().trim().is_empty()
+fn en_blanco(t: &Text) -> bool {
+    t.to_string_lossy().trim().is_empty()
 }
 
 /// La concatenación de string de C#, por unidades UTF-16: un surrogate suelto se conserva.
 #[cfg(windows)]
-fn unir(partes: &[&Texto]) -> Texto {
-    let u: Vec<u16> = partes.iter().flat_map(|t| t.a_utf16()).collect();
-    Texto::desde_utf16(&u)
+fn unir(partes: &[&Text]) -> Text {
+    let u: Vec<u16> = partes.iter().flat_map(|t| t.to_utf16()).collect();
+    Text::from_utf16(&u)
 }
 
 /// El origen de una URL (esquema y autoridad), como Uri.GetLeftPart(UriPartial.Authority).
@@ -1675,16 +1668,16 @@ fn segundos(d: Duration) -> String {
 /// `window.<objeto>.<funcion>("<argumento>")`, con el argumento escapado como JSON.stringify.
 fn llamada(funcion: &str, argumento: &str, objeto: &str) -> String {
     let mut js = format!("window.{objeto}.{funcion}(").into_bytes();
-    json::escapar(&Texto::from(argumento), &mut js);
+    json::escape(&Text::from(argumento), &mut js);
     js.push(b')');
     String::from_utf8_lossy(&js).into_owned()
 }
 
-fn campo<'a>(objeto: &'a Valor, nombre: &str) -> Option<&'a Valor> {
+fn campo<'a>(objeto: &'a Value, nombre: &str) -> Option<&'a Value> {
     match objeto {
-        Valor::Objeto(campos) => campos
+        Value::Object(campos) => campos
             .iter()
-            .find(|(k, _)| k.como_str() == Some(nombre))
+            .find(|(k, _)| k.as_str() == Some(nombre))
             .map(|(_, v)| v),
         _ => None,
     }
@@ -1692,13 +1685,13 @@ fn campo<'a>(objeto: &'a Valor, nombre: &str) -> Option<&'a Valor> {
 
 /// assistantMessage.pick de una spec («last» por defecto; «todosDesdeUsuario» para los que responden en varios mensajes).
 fn pick_del_asistente(spec: &str) -> Option<String> {
-    let spec = json::leer(spec)?;
+    let spec = json::parse(spec)?;
     texto_de(campo(campo(&spec, "assistantMessage")?, "pick"))
 }
 
-fn texto_de(v: Option<&Valor>) -> Option<String> {
+fn texto_de(v: Option<&Value>) -> Option<String> {
     match v {
-        Some(Valor::Texto(t)) => Some(t.para_mostrar().into_owned()),
+        Some(Value::Text(t)) => Some(t.to_string_lossy().into_owned()),
         _ => None,
     }
 }

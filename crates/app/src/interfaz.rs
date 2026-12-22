@@ -8,13 +8,13 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
+use chatcog::Text;
 use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
 use nucleo::dominio::{estado_de_sesion, nombre_proveedor};
 use nucleo::puerta::{self, Lectura, Paso, RevisionPares, Situacion};
 use nucleo::ronda::{self, RolesElegidos};
-use nucleo::texto::Texto;
 use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
@@ -142,7 +142,7 @@ pub struct Ronda {
     /// Lo pegado en cada investigador en esta ronda (PantallaRonda.revisiones_pares).
     pub revisiones_pares: RefCell<HashMap<String, RevisionPares>>,
     /// ESC-016: lo que quedó escrito en cada compositor, tal como se escribió (no el prompt registrado).
-    pegados: RefCell<HashMap<String, Texto>>,
+    pegados: RefCell<HashMap<String, Text>>,
     /// INV-ESC-001: los paneles en que «Enviar a todos» ya pulsó, comprobado o no; un pegado nuevo los quita.
     pulsados: RefCell<HashSet<String>>,
     /// ESC-016 y ESC-017: por qué no se envió; la cabecera lo dice mientras el panel siga pegado sin enviar.
@@ -198,7 +198,7 @@ impl Ronda {
     }
 
     /// ESC-016: lo escrito en ese compositor; un pegado nuevo lo vuelve a habilitar para enviar.
-    fn anotar_pegado(&self, id: &str, t: &Texto) {
+    fn anotar_pegado(&self, id: &str, t: &Text) {
         self.pegados.borrow_mut().insert(id.into(), t.clone());
         self.pulsados.borrow_mut().remove(id);
         self.falla_envio.borrow_mut().remove(id);
@@ -388,15 +388,15 @@ fn sistema_oscuro() -> bool {
 /// Muse abre en «Chat principal»: su conversación nueva es un chat paralelo, que abre el botón
 /// `nuevaConversacion.boton` de su spec con la página ya cargada (hasta 10 s). Sin ese campo, nada.
 async fn abrir_con_boton(spec: &str, p: &Panel) {
-    use nucleo::json::{self, Valor};
-    let campo = |v: &Valor, k: &str| match v {
-        Valor::Objeto(o) => o
+    use chatcog::json::{self, Value};
+    let campo = |v: &Value, k: &str| match v {
+        Value::Object(o) => o
             .iter()
-            .find(|(n, _)| n.para_mostrar() == k)
+            .find(|(n, _)| n.to_string_lossy() == k)
             .map(|(_, v)| v.clone()),
         _ => None,
     };
-    let Some(boton @ Valor::Texto(_)) = json::leer(spec)
+    let Some(boton @ Value::Text(_)) = json::parse(spec)
         .and_then(|v| campo(&v, "nuevaConversacion"))
         .and_then(|v| campo(&v, "boton"))
     else {
@@ -404,7 +404,7 @@ async fn abrir_con_boton(spec: &str, p: &Panel) {
     };
     // El selector va como literal JSON (escapado), no la spec entera.
     let mut selector = Vec::new();
-    json::escribir(&boton, &mut selector);
+    json::write(&boton, &mut selector);
     let selector = String::from_utf8_lossy(&selector);
     let js = format!(
         "(()=>{{const b=document.querySelector({selector}); if(!b) return false; b.click(); return true;}})()"
@@ -1268,7 +1268,7 @@ impl Interfaz {
                         id: texto(
                             &a.ronda_id
                                 .as_ref()
-                                .map(|t| t.para_mostrar().into_owned())
+                                .map(|t| t.to_string_lossy().into_owned())
                                 .unwrap_or_default(),
                         ),
                         pregunta: texto(&pregunta),
@@ -1751,7 +1751,7 @@ impl Interfaz {
             let (sin_informe, sin_verificacion) = match &ronda_actual {
                 None => (true, true),
                 Some(id) => {
-                    let id = Texto::from(id.as_str());
+                    let id = Text::from(id.as_str());
                     let hechos = &p.leer_registro()?.hechos;
                     let sin = |tipo: &str| {
                         !hechos
@@ -1958,11 +1958,10 @@ impl Interfaz {
                 "deepseek" => {
                     let spec = datos::spec_de(&self.specs, "glm").unwrap_or_default();
                     let mut b = Vec::new();
-                    if let Some(nucleo::json::Valor::Objeto(o)) = nucleo::json::leer(&spec)
-                        && let Some((_, v)) =
-                            o.iter().find(|(k, _)| k.como_str() == Some("binarios"))
+                    if let Some(chatcog::json::Value::Object(o)) = chatcog::json::parse(&spec)
+                        && let Some((_, v)) = o.iter().find(|(k, _)| k.as_str() == Some("binarios"))
                     {
-                        nucleo::json::escribir(v, &mut b);
+                        chatcog::json::write(v, &mut b);
                     }
                     glm = if b.is_empty() {
                         String::new()
@@ -2182,7 +2181,7 @@ impl Interfaz {
     }
 
     /// Escribe sin enviar en un panel; un fallo dice por qué.
-    async fn escribir_en(&self, r: &Ronda, id: &str, pregunta: &Texto) -> Result<(), String> {
+    async fn escribir_en(&self, r: &Ronda, id: &str, pregunta: &Text) -> Result<(), String> {
         let Some(p) = r.paneles.borrow().get(id).cloned() else {
             return Err("el panel no está abierto".into());
         };
@@ -2212,11 +2211,11 @@ impl Interfaz {
         spec: &str,
         id: &str,
         etapa: &str,
-        texto: &Texto,
+        texto: &Text,
         f: paneles::FalloEscritura,
         con_archivo: bool,
     ) -> String {
-        let pegado = texto.para_mostrar();
+        let pegado = texto.to_string_lossy();
         let cambio = f.error.starts_with("el texto no quedó");
         let ocupado = f.error.starts_with("el compositor ya tenía texto");
         let leido = if ocupado {
@@ -2224,7 +2223,7 @@ impl Interfaz {
                 .await
                 .ok()
                 .flatten()
-                .map(|t| t.para_mostrar().into_owned())
+                .map(|t| t.to_string_lossy().into_owned())
         } else {
             None
         };
@@ -2276,7 +2275,7 @@ impl Interfaz {
         self.refrescar();
         // PART-053 (AC2): lo que se pega, se compara y se registra es la pregunta con la línea de formatos.
         let pregunta = nucleo::archivos::con_linea_de_formatos(&pregunta);
-        let t = Texto::from(pregunta.as_str());
+        let t = Text::from(pregunta.as_str());
         let tareas: Vec<_> = r
             .investigadores
             .iter()
@@ -2413,7 +2412,7 @@ impl Interfaz {
                         .await
                         .ok()
                         .flatten()
-                        .is_some_and(|t| t.para_mostrar().trim().is_empty()),
+                        .is_some_and(|t| t.to_string_lossy().trim().is_empty()),
                     None => false,
                 };
                 if !vacio {
@@ -2591,7 +2590,7 @@ impl Interfaz {
         let sondas: Vec<_> = ids
             .iter()
             .zip(&lecturas)
-            .filter(|(_, l)| !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0))
+            .filter(|(_, l)| !l.error.as_ref().is_some_and(|e| e.len_utf16() > 0))
             .filter_map(|(id, _)| {
                 let p = r.paneles.borrow().get(id).cloned()?;
                 let spec = self.spec_de(id);
@@ -2673,14 +2672,14 @@ impl Interfaz {
             let del_redactor = etapa == "redaccion";
             if de_la_investigacion || del_redactor {
                 for l in lecturas.iter().filter(|l| {
-                    !l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0)
+                    !l.error.as_ref().is_some_and(|e| e.len_utf16() > 0)
                         && (de_la_investigacion || l.id == r.roles.redactor)
                 }) {
                     let spec = self.spec_de(&l.id);
                     let con_binarios = matches!(
-                        nucleo::json::leer(&spec),
-                        Some(nucleo::json::Valor::Objeto(o))
-                            if o.iter().any(|(k, _)| k.como_str() == Some("binarios"))
+                        chatcog::json::parse(&spec),
+                        Some(chatcog::json::Value::Object(o))
+                            if o.iter().any(|(k, _)| k.as_str() == Some("binarios"))
                     );
                     if !con_binarios {
                         continue;
@@ -2768,8 +2767,8 @@ impl Interfaz {
                 let filas: Vec<(String, usize, bool)> = lecturas
                     .iter()
                     .map(|l| {
-                        let largo = l.text.largo_utf16();
-                        let fallida = l.error.as_ref().is_some_and(|e| e.largo_utf16() > 0)
+                        let largo = l.text.len_utf16();
+                        let fallida = l.error.as_ref().is_some_and(|e| e.len_utf16() > 0)
                             || largo < puerta::UMBRAL_LECTURA_MINIMO;
                         (nombre_proveedor(&l.id), largo, fallida)
                     })
@@ -3076,7 +3075,9 @@ impl Interfaz {
             let compositor = p.leer_compositor(&spec).await;
             let vacio = p.chat_vacio(&spec).await;
             vacias = match (compositor, vacio) {
-                (Ok(Some(t)), Ok(Some(true))) if t.para_mostrar().trim().is_empty() => vacias + 1,
+                (Ok(Some(t)), Ok(Some(true))) if t.to_string_lossy().trim().is_empty() => {
+                    vacias + 1
+                }
                 // La página todavía está cargando, o tiene algo: se vuelve a contar.
                 _ => 0,
             };
@@ -3099,9 +3100,9 @@ impl Interfaz {
         &self,
         r: &Rc<Ronda>,
         id: &str,
-        texto_: &Texto,
+        texto_: &Text,
         es_revision_pares: bool,
-        cuerpo: Option<&Texto>,
+        cuerpo: Option<&Text>,
         ruta: Option<&Path>,
         otra_via: &str,
         repetir: bool,
@@ -3193,7 +3194,7 @@ impl Interfaz {
             let escrito = ruta
                 .parent()
                 .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::write(ruta, cuerpo.para_mostrar().as_bytes()))
+                .and_then(|()| std::fs::write(ruta, cuerpo.to_string_lossy().as_bytes()))
                 .map_err(|e| e.to_string());
             if escrito.is_ok() && crate::diagnostico::activo() {
                 self.diagnosticar_adjunto(id, ruta, cuerpo);
@@ -3264,13 +3265,13 @@ impl Interfaz {
 
     /// PART-040: con el diagnóstico activo, el archivo adjunto de cada pegado con archivo se escribe también en
     /// `<datos>\adjuntos`, para poder abrirlo si la página no lo adjunta.
-    fn diagnosticar_adjunto(&self, id: &str, ruta: &Path, cuerpo: &Texto) {
+    fn diagnosticar_adjunto(&self, id: &str, ruta: &Path, cuerpo: &Text) {
         let nombre = ruta
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let escrito =
-            crate::diagnostico::escribir_adjunto(&self.datos, &nombre, &cuerpo.para_mostrar());
+            crate::diagnostico::escribir_adjunto(&self.datos, &nombre, &cuerpo.to_string_lossy());
         crate::diagnostico::evento("adjunto", || {
             let (ruta, error) = match &escrito {
                 Ok(r) => (J::t(r.display().to_string()), J::Nulo),
@@ -3279,7 +3280,7 @@ impl Interfaz {
             vec![
                 ("panel", J::t(id)),
                 ("nombre", J::t(nombre.clone())),
-                ("bytes", J::N(cuerpo.para_mostrar().len() as i64)),
+                ("bytes", J::N(cuerpo.to_string_lossy().len() as i64)),
                 ("ruta", ruta),
                 ("error", error),
             ]
@@ -3333,13 +3334,13 @@ impl Interfaz {
             return;
         };
         let nombre_panel = nombre_proveedor(id);
-        match crate::diagnostico::escribir_adjunto(&self.datos, nombre, &cuerpo.para_mostrar()) {
+        match crate::diagnostico::escribir_adjunto(&self.datos, nombre, &cuerpo.to_string_lossy()) {
             Ok(ruta) => {
                 crate::diagnostico::evento("adjunto", || {
                     vec![
                         ("panel", J::t(id)),
                         ("nombre", J::t(nombre)),
-                        ("bytes", J::N(cuerpo.para_mostrar().len() as i64)),
+                        ("bytes", J::N(cuerpo.to_string_lossy().len() as i64)),
                         ("ruta", J::t(ruta.display().to_string())),
                     ]
                 });
@@ -3369,8 +3370,8 @@ impl Interfaz {
         &self,
         r: &Ronda,
         id: &str,
-        texto_: &Texto,
-        archivo: Option<&Texto>,
+        texto_: &Text,
+        archivo: Option<&Text>,
         repetir: bool,
         adjuntos: Vec<(String, String)>,
         no_pasaron: Vec<(String, String)>,
@@ -3562,7 +3563,7 @@ impl Interfaz {
         let armado = r
             .nucleo
             .pedir(
-                move |p| -> std::io::Result<(Texto, Option<puerta::ArchivoRedactor>)> {
+                move |p| -> std::io::Result<(Text, Option<puerta::ArchivoRedactor>)> {
                     Ok(match etapa {
                         "verificacion" => (p.armar_prompt_verificador()?, None),
                         "integracion" => {
@@ -3629,7 +3630,7 @@ impl Interfaz {
         r: &Rc<Ronda>,
         etapa: &'static str,
         ids: Vec<String>,
-        prompt: Texto,
+        prompt: Text,
         archivo: Option<puerta::ArchivoRedactor>,
         repetir: bool,
     ) {
@@ -3915,19 +3916,19 @@ impl Interfaz {
                 "{id}-{}.json",
                 crate::ahora_local().replace(' ', "-").replace(':', "")
             ));
-            let v = nucleo::json::Valor::Objeto(vec![
+            let v = chatcog::json::Value::Object(vec![
                 (
                     "proveedor".into(),
-                    nucleo::json::Valor::Texto(id.as_str().into()),
+                    chatcog::json::Value::Text(id.as_str().into()),
                 ),
                 (
                     "app".into(),
-                    nucleo::json::Valor::Texto(env!("CARGO_PKG_VERSION").into()),
+                    chatcog::json::Value::Text(env!("CARGO_PKG_VERSION").into()),
                 ),
                 ("diagnostico".into(), d),
             ]);
             let mut bytes = Vec::new();
-            nucleo::json::escribir(&v, &mut bytes);
+            chatcog::json::write(&v, &mut bytes);
             std::fs::write(&ruta, bytes).map_err(|e| e.to_string())?;
             Ok((dir, ruta))
         });

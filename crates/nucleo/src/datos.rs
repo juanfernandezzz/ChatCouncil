@@ -29,30 +29,30 @@ pub fn specs_en_uso(carpeta_datos: &std::path::Path) -> Option<String> {
         .map(str::to_string)
         .unwrap_or(texto);
     matches!(
-        crate::json::leer(&texto),
-        Some(crate::json::Valor::Objeto(_))
+        chatcog::json::parse(&texto),
+        Some(chatcog::json::Value::Object(_))
     )
     .then_some(texto)
 }
 
-fn specs_de(specs: &str) -> Vec<(crate::texto::Texto, crate::json::Valor)> {
-    use crate::json::Valor;
-    let Some(Valor::Objeto(o)) = crate::json::leer(specs) else {
+fn specs_de(specs: &str) -> Vec<(chatcog::Text, chatcog::json::Value)> {
+    use chatcog::json::Value;
+    let Some(Value::Object(o)) = chatcog::json::parse(specs) else {
         return Vec::new();
     };
     o.into_iter()
-        .find(|(k, _)| k.como_str() == Some("specs"))
+        .find(|(k, _)| k.as_str() == Some("specs"))
         .and_then(|(_, v)| match v {
-            Valor::Objeto(s) => Some(s),
+            Value::Object(s) => Some(s),
             _ => None,
         })
         .unwrap_or_default()
 }
 
-fn spec(specs: &str, id: &str) -> Option<crate::json::Valor> {
+fn spec(specs: &str, id: &str) -> Option<chatcog::json::Value> {
     specs_de(specs)
         .into_iter()
-        .find(|(k, _)| k.como_str() == Some(id))
+        .find(|(k, _)| k.as_str() == Some(id))
         .map(|(_, v)| v)
 }
 
@@ -62,7 +62,7 @@ pub fn ids_de_specs(specs: &str) -> Vec<String> {
     use crate::revision_pares::CONOCIDOS;
     let ids: Vec<String> = specs_de(specs)
         .iter()
-        .filter_map(|(k, _)| k.como_str().map(str::to_string))
+        .filter_map(|(k, _)| k.as_str().map(str::to_string))
         .collect();
     let mut v: Vec<String> = CONOCIDOS
         .iter()
@@ -76,9 +76,9 @@ pub fn ids_de_specs(specs: &str) -> Vec<String> {
 /// PART-030: una spec con `"enLaRonda": false` es solo un panel (Muse): no entra en la selección, los roles
 /// ni el pool de la ronda.
 fn en_la_ronda(specs: &str, id: &str) -> bool {
-    use crate::json::Valor;
-    !matches!(spec(specs, id), Some(Valor::Objeto(o))
-        if o.iter().any(|(k, v)| k.como_str() == Some("enLaRonda") && *v == Valor::Bool(false)))
+    use chatcog::json::Value;
+    !matches!(spec(specs, id), Some(Value::Object(o))
+        if o.iter().any(|(k, v)| k.as_str() == Some("enLaRonda") && *v == Value::Bool(false)))
 }
 
 /// Los proveedores que pueden estar en una ronda: los de las specs menos los que son solo panel.
@@ -92,7 +92,7 @@ pub fn ids_de_la_ronda(specs: &str) -> Vec<String> {
 pub fn ids_en_orden_del_archivo(specs: &str) -> Vec<String> {
     specs_de(specs)
         .iter()
-        .filter_map(|(k, _)| k.como_str().map(str::to_string))
+        .filter_map(|(k, _)| k.as_str().map(str::to_string))
         .filter(|id| en_la_ronda(specs, id))
         .collect()
 }
@@ -100,11 +100,11 @@ pub fn ids_en_orden_del_archivo(specs: &str) -> Vec<String> {
 /// PART-055 (AC5): los de la ronda cuya «clase» en las specs es `clase` («investigador» u «operador»), en el orden
 /// del pool. Uno sin clase no está en ninguna de las dos: puede ir en cualquier lugar.
 pub fn ids_de_clase(specs: &str, clase: &str) -> Vec<String> {
-    use crate::json::Valor;
+    use chatcog::json::Value;
     let mut v = ids_de_la_ronda(specs);
     v.retain(|id| {
-        matches!(spec(specs, id), Some(Valor::Objeto(o)) if o.iter().any(|(k, v)| k.como_str() == Some("clase")
-            && matches!(v, Valor::Texto(t) if t.como_str() == Some(clase))))
+        matches!(spec(specs, id), Some(Value::Object(o)) if o.iter().any(|(k, v)| k.as_str() == Some("clase")
+            && matches!(v, Value::Text(t) if t.as_str() == Some(clase))))
     });
     v
 }
@@ -119,7 +119,7 @@ pub fn ids_solo_panel(specs: &str) -> Vec<String> {
 /// La spec de un proveedor, tal cual, en JSON compacto.
 pub fn spec_de(specs: &str, id: &str) -> Option<String> {
     let mut b = Vec::new();
-    crate::json::escribir(&spec(specs, id)?, &mut b);
+    chatcog::json::write(&spec(specs, id)?, &mut b);
     String::from_utf8(b).ok()
 }
 
@@ -127,11 +127,11 @@ pub fn spec_de(specs: &str, id: &str) -> Option<String> {
 /// su spec). Sin el campo: sin tope y sin rechazos. PART-058 (AC1): {con_busqueda} suma «rechazaConBusqueda», lo que
 /// la página rechaza con su búsqueda web activa.
 pub fn adjuntos_de(specs: &str, id: &str, con_busqueda: bool) -> (Option<usize>, Vec<String>) {
-    use crate::json::Valor;
-    let campo = |v: &Valor, k: &str| match v {
-        Valor::Objeto(o) => o
+    use chatcog::json::Value;
+    let campo = |v: &Value, k: &str| match v {
+        Value::Object(o) => o
             .iter()
-            .find(|(n, _)| n.como_str() == Some(k))
+            .find(|(n, _)| n.as_str() == Some(k))
             .map(|(_, v)| v.clone()),
         _ => None,
     };
@@ -139,14 +139,14 @@ pub fn adjuntos_de(specs: &str, id: &str, con_busqueda: bool) -> (Option<usize>,
         return (None, Vec::new());
     };
     let maximo = match campo(&a, "maximo") {
-        Some(Valor::Entero(n)) => usize::try_from(n).ok(),
+        Some(Value::Integer(n)) => usize::try_from(n).ok(),
         _ => None,
     };
     let lista = |k: &str| match campo(&a, k) {
-        Some(Valor::Lista(l)) => l
+        Some(Value::List(l)) => l
             .iter()
             .filter_map(|v| match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
+                Value::Text(t) => t.as_str().map(str::to_string),
                 _ => None,
             })
             .collect(),
@@ -161,11 +161,11 @@ pub fn adjuntos_de(specs: &str, id: &str, con_busqueda: bool) -> (Option<usize>,
 
 /// PART-056 (AC4): el «motivo» de `adjuntos` de su spec, el que el aviso muestra en lugar del tope.
 pub fn motivo_adjuntos_de(specs: &str, id: &str) -> Option<String> {
-    use crate::json::Valor;
-    let campo = |v: &Valor, k: &str| match v {
-        Valor::Objeto(o) => o
+    use chatcog::json::Value;
+    let campo = |v: &Value, k: &str| match v {
+        Value::Object(o) => o
             .iter()
-            .find(|(n, _)| n.como_str() == Some(k))
+            .find(|(n, _)| n.as_str() == Some(k))
             .map(|(_, v)| v.clone()),
         _ => None,
     };
@@ -173,7 +173,7 @@ pub fn motivo_adjuntos_de(specs: &str, id: &str) -> Option<String> {
         .and_then(|s| campo(&s, "adjuntos"))
         .and_then(|a| campo(&a, "motivo"))
     {
-        Some(Valor::Texto(t)) => t.como_str().map(str::to_string),
+        Some(Value::Text(t)) => t.as_str().map(str::to_string),
         _ => None,
     }
 }
@@ -189,16 +189,16 @@ pub fn dominios_de(specs: &str, id: &str) -> Vec<String> {
 }
 
 fn lista_de(specs: &str, id: &str, clave: &str) -> Vec<String> {
-    use crate::json::Valor;
+    use chatcog::json::Value;
     match spec(specs, id) {
-        Some(Valor::Objeto(o)) => o
+        Some(Value::Object(o)) => o
             .into_iter()
-            .find(|(k, _)| k.como_str() == Some(clave))
+            .find(|(k, _)| k.as_str() == Some(clave))
             .and_then(|(_, v)| match v {
-                Valor::Lista(l) => Some(
+                Value::List(l) => Some(
                     l.iter()
                         .filter_map(|v| match v {
-                            Valor::Texto(t) => t.como_str().map(str::to_string),
+                            Value::Text(t) => t.as_str().map(str::to_string),
                             _ => None,
                         })
                         .collect(),
@@ -213,9 +213,9 @@ fn lista_de(specs: &str, id: &str, clave: &str) -> Vec<String> {
 /// La página de conversación nueva del proveedor (newConversationUrl).
 pub fn url_de(specs: &str, id: &str) -> Option<String> {
     match spec(specs, id)? {
-        crate::json::Valor::Objeto(o) => o.into_iter().find_map(|(k, v)| match v {
-            crate::json::Valor::Texto(t) if k.como_str() == Some("newConversationUrl") => {
-                t.como_str().map(str::to_string)
+        chatcog::json::Value::Object(o) => o.into_iter().find_map(|(k, v)| match v {
+            chatcog::json::Value::Text(t) if k.as_str() == Some("newConversationUrl") => {
+                t.as_str().map(str::to_string)
             }
             _ => None,
         }),
@@ -226,8 +226,8 @@ pub fn url_de(specs: &str, id: &str) -> Option<String> {
 /// PART-022, R17: cuántos bytes de archivo adjunto lee el proveedor, si se midió (limiteArchivoBytes).
 pub fn limite_archivo_bytes(specs: &str, id: &str) -> Option<usize> {
     match spec(specs, id)? {
-        crate::json::Valor::Objeto(o) => o.into_iter().find_map(|(k, v)| match v {
-            crate::json::Valor::Entero(n) if k.como_str() == Some("limiteArchivoBytes") => {
+        chatcog::json::Value::Object(o) => o.into_iter().find_map(|(k, v)| match v {
+            chatcog::json::Value::Integer(n) if k.as_str() == Some("limiteArchivoBytes") => {
                 usize::try_from(n).ok()
             }
             _ => None,
@@ -330,17 +330,18 @@ mod pruebas {
     fn muse_trae_los_selectores_medidos_en_el_perfil_de_prueba() {
         // PART-030, Parte 2: medidos por CDP el 2026-11-26. Todos por atributos que no dependen del idioma salvo el
         // composer (aria-label=Mensaje, localizado); PART-043 le sumó una alternativa por clases, sin medir en vivo.
-        use crate::json::Valor;
-        let muse = crate::json::leer(&spec_de(SPECS_JSON, "muse").expect("muse está en las specs"))
-            .expect("la spec de muse es JSON");
+        use chatcog::json::Value;
+        let muse =
+            chatcog::json::parse(&spec_de(SPECS_JSON, "muse").expect("muse está en las specs"))
+                .expect("la spec de muse es JSON");
         let texto = |ruta: &[&str]| {
             let mut v = &muse;
             for k in ruta {
-                let Valor::Objeto(o) = v else { return None };
-                v = &o.iter().find(|(n, _)| n.como_str() == Some(*k))?.1;
+                let Value::Object(o) = v else { return None };
+                v = &o.iter().find(|(n, _)| n.as_str() == Some(*k))?.1;
             }
             match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
+                Value::Text(t) => t.as_str().map(str::to_string),
                 _ => None,
             }
         };
@@ -379,18 +380,19 @@ mod pruebas {
     // El selector vigente va por atributos estables, medidos el 2026-12-01 en la página real.
     #[test]
     fn grok_lee_la_respuesta_por_atributos_estables() {
-        use crate::json::Valor;
-        let grok = crate::json::leer(&spec_de(SPECS_JSON, "grok").expect("grok está en las specs"))
-            .expect("la spec de grok es JSON");
-        let objeto = |v: &Valor, k: &str| -> Option<Valor> {
-            let Valor::Objeto(o) = v else { return None };
+        use chatcog::json::Value;
+        let grok =
+            chatcog::json::parse(&spec_de(SPECS_JSON, "grok").expect("grok está en las specs"))
+                .expect("la spec de grok es JSON");
+        let objeto = |v: &Value, k: &str| -> Option<Value> {
+            let Value::Object(o) = v else { return None };
             o.iter()
-                .find(|(n, _)| n.como_str() == Some(k))
+                .find(|(n, _)| n.as_str() == Some(k))
                 .map(|(_, x)| x.clone())
         };
         let mensaje = objeto(&grok, "assistantMessage").expect("assistantMessage");
         let selector = match objeto(&mensaje, "selector") {
-            Some(Valor::Texto(t)) => t.como_str().unwrap().to_string(),
+            Some(Value::Text(t)) => t.as_str().unwrap().to_string(),
             _ => panic!("assistantMessage.selector no es texto"),
         };
         assert_eq!(
@@ -398,13 +400,13 @@ mod pruebas {
             "[data-testid=\"assistant-message\"] [data-response-markdown]"
         );
         assert!(!selector.contains("response-content-markdown"));
-        let Some(Valor::Lista(exclude)) = objeto(&mensaje, "exclude") else {
+        let Some(Value::List(exclude)) = objeto(&mensaje, "exclude") else {
             panic!("assistantMessage.exclude no es lista")
         };
         let exclude: Vec<_> = exclude
             .iter()
             .filter_map(|v| match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
+                Value::Text(t) => t.as_str().map(str::to_string),
                 _ => None,
             })
             .collect();
@@ -413,25 +415,25 @@ mod pruebas {
 
     #[test]
     fn glm_lee_solo_la_respuesta_final_sin_los_mensajes_de_avance() {
-        use crate::json::Valor;
-        let glm = crate::json::leer(&spec_de(SPECS_JSON, "glm").expect("glm está en las specs"))
+        use chatcog::json::Value;
+        let glm = chatcog::json::parse(&spec_de(SPECS_JSON, "glm").expect("glm está en las specs"))
             .expect("la spec de glm es JSON");
-        let Valor::Objeto(o) = &glm else {
+        let Value::Object(o) = &glm else {
             panic!("glm no es objeto")
         };
         let mensaje = o
             .iter()
-            .find(|(n, _)| n.como_str() == Some("assistantMessage"))
+            .find(|(n, _)| n.as_str() == Some("assistantMessage"))
             .map(|(_, x)| x.clone())
             .expect("assistantMessage");
-        let Valor::Objeto(m) = &mensaje else {
+        let Value::Object(m) = &mensaje else {
             panic!("assistantMessage no es objeto")
         };
         let selector = m
             .iter()
-            .find(|(n, _)| n.como_str() == Some("selector"))
+            .find(|(n, _)| n.as_str() == Some("selector"))
             .and_then(|(_, x)| match x {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
+                Value::Text(t) => t.as_str().map(str::to_string),
                 _ => None,
             })
             .expect("assistantMessage.selector es texto");

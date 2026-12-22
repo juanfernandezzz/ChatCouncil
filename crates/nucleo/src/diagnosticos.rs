@@ -4,8 +4,8 @@
 //! (INV-DIA-001). El script de página (DIA-001) y abrir la carpeta son de los paneles (E7).
 
 use crate::dominio::nombre_proveedor;
-use crate::json::{self, Valor};
 use crate::puerta::formatear_utc;
+use chatcog::json::{self, Value};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -48,7 +48,7 @@ pub fn guardar(
     carpeta_datos: &Path,
     proveedor: &str,
     version_app: &str,
-    diagnostico: &Valor,
+    diagnostico: &Value,
     sello: &str,
 ) -> Result<(PathBuf, String), String> {
     // El proveedor es parte de la ruta: no puede salir de diagnosticos/ (revisión PART-010).
@@ -56,9 +56,9 @@ pub fn guardar(
         return Err(mensaje_de_falla(proveedor, "proveedor inválido"));
     }
     let dir = carpeta_datos.join(CARPETA);
-    let documento = Valor::Objeto(vec![
-        ("proveedor".into(), Valor::Texto(proveedor.into())),
-        ("app".into(), Valor::Texto(version_app.into())),
+    let documento = Value::Object(vec![
+        ("proveedor".into(), Value::Text(proveedor.into())),
+        ("app".into(), Value::Text(version_app.into())),
         ("diagnostico".into(), diagnostico.clone()),
     ]);
     let mut bytes = Vec::new();
@@ -94,20 +94,20 @@ pub fn guardar(
 /// Formatting.Indented de Newtonsoft: dos espacios y CRLF.
 /// shortcut: un real sale como lo escribe Rust, no con el formato «R» de .NET; el script de página
 /// solo manda enteros, textos y booleanos. Si llega a mandar reales, igualar el formato.
-fn con_sangria(v: &Valor, nivel: usize, s: &mut Vec<u8>) {
+fn con_sangria(v: &Value, nivel: usize, s: &mut Vec<u8>) {
     let salto = |s: &mut Vec<u8>, n: usize| {
         s.extend_from_slice(b"\r\n");
         s.resize(s.len() + 2 * n, b' ');
     };
     match v {
-        Valor::Nulo => s.extend_from_slice(b"null"),
-        Valor::Bool(b) => s.extend_from_slice(if *b { b"true" } else { b"false" }),
-        Valor::Entero(n) => s.extend_from_slice(n.to_string().as_bytes()),
-        Valor::Real(r) => s.extend_from_slice(format!("{r:?}").as_bytes()),
-        Valor::Texto(t) => json::escapar(t, s),
-        Valor::Lista(l) if l.is_empty() => s.extend_from_slice(b"[]"),
-        Valor::Objeto(o) if o.is_empty() => s.extend_from_slice(b"{}"),
-        Valor::Lista(l) => {
+        Value::Null => s.extend_from_slice(b"null"),
+        Value::Bool(b) => s.extend_from_slice(if *b { b"true" } else { b"false" }),
+        Value::Integer(n) => s.extend_from_slice(n.to_string().as_bytes()),
+        Value::Real(r) => s.extend_from_slice(format!("{r:?}").as_bytes()),
+        Value::Text(t) => json::escape(t, s),
+        Value::List(l) if l.is_empty() => s.extend_from_slice(b"[]"),
+        Value::Object(o) if o.is_empty() => s.extend_from_slice(b"{}"),
+        Value::List(l) => {
             s.push(b'[');
             for (i, x) in l.iter().enumerate() {
                 if i > 0 {
@@ -119,14 +119,14 @@ fn con_sangria(v: &Valor, nivel: usize, s: &mut Vec<u8>) {
             salto(s, nivel);
             s.push(b']');
         }
-        Valor::Objeto(o) => {
+        Value::Object(o) => {
             s.push(b'{');
             for (i, (k, x)) in o.iter().enumerate() {
                 if i > 0 {
                     s.push(b',');
                 }
                 salto(s, nivel + 1);
-                json::escapar(k, s);
+                json::escape(k, s);
                 s.extend_from_slice(b": ");
                 con_sangria(x, nivel + 1, s);
             }
@@ -165,7 +165,7 @@ mod pruebas {
             &d,
             "chatgpt",
             "0.1.0",
-            &json::leer(DIAGNOSTICO).unwrap(),
+            &json::parse(DIAGNOSTICO).unwrap(),
             &sello,
         )
         .unwrap();
@@ -221,7 +221,7 @@ mod pruebas {
         let d = carpeta("falla");
         // Un archivo donde va la carpeta «diagnosticos».
         fs::write(d.join("diagnosticos"), "x").unwrap();
-        let e = guardar(&d, "kimi", "0.1.0", &Valor::Nulo, "2026-10-06-090005").unwrap_err();
+        let e = guardar(&d, "kimi", "0.1.0", &Value::Null, "2026-10-06-090005").unwrap_err();
         assert!(
             e.starts_with("No se pudo hacer el diagnóstico de Kimi: "),
             "{e}"
@@ -238,7 +238,7 @@ mod pruebas {
     fn diagnosticos_un_proveedor_que_sale_de_la_carpeta_se_rechaza() {
         let d = carpeta("ruta");
         for malo in ["", "../fuera", r"..\fuera", "a/b", "a:b", ".oculto"] {
-            let e = guardar(&d, malo, "0.1.0", &Valor::Nulo, "2026-10-06-090005").unwrap_err();
+            let e = guardar(&d, malo, "0.1.0", &Value::Null, "2026-10-06-090005").unwrap_err();
             assert!(e.ends_with("proveedor inválido"), "{malo}: {e}");
         }
         assert_eq!(fs::read_dir(&d).unwrap().count(), 0, "no se escribió nada");
@@ -251,7 +251,7 @@ mod pruebas {
         let d = carpeta("mismo-segundo");
         let sello = "2026-10-06-090005";
         let guardar_uno = |n: i64| {
-            guardar(&d, "glm", "0.1.0", &Valor::Entero(n), sello)
+            guardar(&d, "glm", "0.1.0", &Value::Integer(n), sello)
                 .unwrap()
                 .0
         };
@@ -312,7 +312,7 @@ mod pruebas {
             &d,
             "claude",
             "0.1.0",
-            &json::leer(DIAGNOSTICO).unwrap(),
+            &json::parse(DIAGNOSTICO).unwrap(),
             "2026-10-06-090005",
         )
         .unwrap();

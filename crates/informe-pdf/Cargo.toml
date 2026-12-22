@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+chatcog = { path = "../chatcog" }
 nucleo = { path = "../nucleo" }
 pulldown-cmark = { version = "0.13.6", default-features = false }
 typst = "0.15.1"

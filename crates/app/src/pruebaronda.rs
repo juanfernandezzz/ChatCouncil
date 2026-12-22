@@ -11,7 +11,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use nucleo::json::{self, Valor};
+use chatcog::json::{self, Value};
 use nucleo::puerta;
 use nucleo::registro::{self, Hecho};
 use slint::{ComponentHandle, Model};
@@ -98,7 +98,7 @@ fn respuesta_de(id: &str) -> String {
 /// Una cadena JS con comillas, como JsonConvert.ToString.
 fn cadena_js(s: &str) -> String {
     let mut b = Vec::new();
-    json::escribir(&Valor::Texto(s.into()), &mut b);
+    json::write(&Value::Text(s.into()), &mut b);
     String::from_utf8(b).unwrap_or_default()
 }
 
@@ -113,9 +113,9 @@ async fn compositor(i: &Interfaz, id: &str) -> String {
     match en(i, id, "document.getElementById('compositor').value")
         .await
         .ok()
-        .and_then(|r| json::leer(&r))
+        .and_then(|r| json::parse(&r))
     {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     }
 }
@@ -134,9 +134,9 @@ async fn envios(i: &Interfaz, id: &str) -> (u32, String) {
     )
     .await
     .ok()
-    .and_then(|r| json::leer(&r));
+    .and_then(|r| json::parse(&r));
     let t = match r {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     };
     let (n, via) = t.split_once('|').unwrap_or(("0", ""));
@@ -257,7 +257,7 @@ async fn adjuntos_en(i: &Interfaz, id: &str) -> Vec<String> {
 async fn con_archivos(i: &Interfaz, id: &str, prompt: &str, con_marcas: bool) -> String {
     let nombres = adjuntos_en(i, id).await;
     nucleo::revision_pares::con_parrafo_de_archivos(&prompt.into(), &nombres, con_marcas)
-        .para_mostrar()
+        .to_string_lossy()
         .into_owned()
 }
 
@@ -277,15 +277,15 @@ async fn archivos_en_la_etapa(
         .rev()
         .find(|x| texto_de(x, "proveedorId").as_deref() == Some(id))
         .map(|x| match x.valor("adjuntos") {
-            Valor::Lista(l) => l
+            Value::List(l) => l
                 .iter()
                 .map(|o| {
                     let campo = |k: &str| match o {
-                        Valor::Objeto(c) => c
+                        Value::Object(c) => c
                             .iter()
-                            .find(|(n, _)| n.como_str() == Some(k))
+                            .find(|(n, _)| n.as_str() == Some(k))
                             .and_then(|(_, v)| match v {
-                                Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+                                Value::Text(t) => Some(t.to_string_lossy().into_owned()),
                                 _ => None,
                             })
                             .unwrap_or_default(),
@@ -388,14 +388,14 @@ fn de_tipo<'a>(h: &'a [Hecho], tipo: &str) -> Vec<&'a Hecho> {
 }
 
 fn texto_de(h: &Hecho, campo: &str) -> Option<String> {
-    h.texto(campo).map(|t| t.para_mostrar().into_owned())
+    h.texto(campo).map(|t| t.to_string_lossy().into_owned())
 }
 
 fn continuidad(h: &Hecho) -> Option<String> {
     match h.valor("procedencia") {
-        Valor::Objeto(v) => v.iter().find_map(|(k, x)| match x {
-            Valor::Texto(t) if k.como_str() == Some("continuidad") => {
-                Some(t.para_mostrar().into_owned())
+        Value::Object(v) => v.iter().find_map(|(k, x)| match x {
+            Value::Text(t) if k.as_str() == Some("continuidad") => {
+                Some(t.to_string_lossy().into_owned())
             }
             _ => None,
         }),
@@ -577,7 +577,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let cargados = condicion
         .first()
         .map_or(0, |c| match c.valor("proveedores") {
-            Valor::Lista(v) => v.len(),
+            Value::List(v) => v.len(),
             _ => 0,
         });
     let integrador = condicion.first().and_then(|c| texto_de(c, "integrador"));
@@ -594,7 +594,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             integrador.unwrap_or_default()
         ),
     );
-    let ok = |x: &Hecho| x.valor("ok") == &Valor::Bool(true);
+    let ok = |x: &Hecho| x.valor("ok") == &Value::Bool(true);
     let grok = intentos
         .iter()
         .find(|x| texto_de(x, "proveedorId").as_deref() == Some("grok"));
@@ -714,7 +714,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let de_chatgpt: Vec<bool> = de_tipo(&h, "pegado")
         .into_iter()
         .filter(|x| texto_de(x, "proveedorId").as_deref() == Some("chatgpt"))
-        .map(|x| x.valor("repetido") == &Valor::Bool(true))
+        .map(|x| x.valor("repetido") == &Value::Bool(true))
         .collect();
     a.anotar(
         en_panel == Some(true)
@@ -1095,7 +1095,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
                 } else {
                     pregunta_pegada()
                 };
-                r.valor("error") == &Valor::Nulo
+                r.valor("error") == &Value::Null
                     && texto_de(r, "promptUsuarioLeido").as_deref() == Some(esperado.as_str())
             }),
         "capturar todos",
@@ -1249,10 +1249,10 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let guardadas: Vec<Vec<String>> = de_tipo(&hechos(i).await, "partes-informe")
         .iter()
         .map(|h| match h.valor("partes") {
-            Valor::Lista(l) => l
+            Value::List(l) => l
                 .iter()
                 .filter_map(|v| match v {
-                    Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+                    Value::Text(t) => Some(t.to_string_lossy().into_owned()),
                     _ => None,
                 })
                 .collect(),
@@ -1443,7 +1443,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             (
                 texto_de(x, "proveedorId").unwrap_or_default(),
                 x.entero("mensajesDePersona"),
-                x.valor("enlaceDescarga") == &Valor::Bool(true),
+                x.valor("enlaceDescarga") == &Value::Bool(true),
             )
         })
         .collect();
@@ -1557,8 +1557,8 @@ fn revision_pares_de(i: &Interfaz, id: &str) -> Option<nucleo::puerta::RevisionP
 }
 
 async fn texto_en(i: &Interfaz, id: &str, js: &str) -> String {
-    match en(i, id, js).await.ok().and_then(|r| json::leer(&r)) {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+    match en(i, id, js).await.ok().and_then(|r| json::parse(&r)) {
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     }
 }
@@ -1733,7 +1733,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         let cuerpo = op
             .cuerpo_archivo
             .as_ref()
-            .map(|c| c.para_mostrar().into_owned());
+            .map(|c| c.to_string_lossy().into_owned());
         let igual = match (&en_disco, &cuerpo) {
             (Some(b), Some(c)) => b.as_slice() == c.as_bytes(),
             _ => false,
@@ -1745,7 +1745,8 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         if navs == 1
             && vacio
             && con_marcas
-            && compositor(i, id).await == con_archivos(i, id, &op.texto.para_mostrar(), true).await
+            && compositor(i, id).await
+                == con_archivos(i, id, &op.texto.to_string_lossy(), true).await
             && igual
             && en_disco.is_some_and(|b| adjunto == format!("{nombre}|{}", b.len()))
         {
@@ -1788,7 +1789,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let cuerpo_esperado = op_antes
         .as_ref()
         .and_then(|o| o.cuerpo_archivo.as_ref())
-        .map(|c| c.para_mostrar().into_owned().into_bytes());
+        .map(|c| c.to_string_lossy().into_owned().into_bytes());
     let nombre_esperado = op_antes.as_ref().and_then(|o| o.nombre_archivo.clone());
     let nombre_escrito = ruta_adjunto
         .as_ref()
@@ -1843,7 +1844,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let cuerpo_f = op_f
         .as_ref()
         .and_then(|o| o.cuerpo_archivo.as_ref())
-        .map(|c| c.para_mostrar().into_owned().into_bytes());
+        .map(|c| c.to_string_lossy().into_owned().into_bytes());
     let pegados_despues = de_tipo(&hechos(i).await, "pegado").len();
     a.anotar(
         cuerpo_f.is_some()
@@ -1874,7 +1875,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let op = revision_pares_de(i, "mistral");
     let texto_op = op
         .as_ref()
-        .map(|o| o.texto.para_mostrar().into_owned())
+        .map(|o| o.texto.to_string_lossy().into_owned())
         .unwrap_or_default();
     a.anotar(
         sin_aviso
@@ -2000,7 +2001,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let prompts_iguales = salidas.iter().all(|s| {
         let op = texto_de(s, "investigadorId").and_then(|o| revision_pares_de(i, &o));
         op.is_some_and(|o| {
-            texto_de(s, "promptCompleto") == Some(o.prompt_completo.para_mostrar().into_owned())
+            texto_de(s, "promptCompleto") == Some(o.prompt_completo.to_string_lossy().into_owned())
         })
     });
     let mut ops: Vec<String> = salidas
@@ -2063,8 +2064,8 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let h = hechos(i).await;
     let copias = de_la_ronda(&h, "respuesta", &copiada);
     let de_la_anterior = copias.iter().all(|r| match r.valor("copiadaDe") {
-        Valor::Objeto(v) => v.iter().any(|(k, x)| {
-            k.como_str() == Some("rondaId") && *x == Valor::Texto(ronda.as_str().into())
+        Value::Object(v) => v.iter().any(|(k, x)| {
+            k.as_str() == Some("rondaId") && *x == Value::Text(ronda.as_str().into())
         }),
         _ => false,
     });
@@ -2161,9 +2162,9 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
 
 /// Lo que hace el rol: responder en párrafos, como los proveedores que dejan cada línea en un <p>.
 async fn responder_en_parrafos(i: &Interfaz, id: &str, lineas: &[&str]) -> Result<String, String> {
-    let lista = Valor::Lista(lineas.iter().map(|l| Valor::Texto((*l).into())).collect());
+    let lista = Value::List(lineas.iter().map(|l| Value::Text((*l).into())).collect());
     let mut b = Vec::new();
-    json::escribir(&lista, &mut b);
+    json::write(&lista, &mut b);
     let js = format!(
         "(() => {{ const r = document.createElement('div'); r.className = 'respuesta'; for (const l of {}) {{ const p = document.createElement('p'); p.textContent = l; r.append(p); }} document.getElementById('chat').append(r); document.getElementById('detener')?.remove(); return 'ok'; }})()",
         String::from_utf8_lossy(&b)
@@ -2184,7 +2185,7 @@ async fn armado(i: &Interfaz, etapa: &'static str) -> String {
         .await
         .ok()
         .and_then(Result::ok)
-        .map(|t| t.para_mostrar().into_owned())
+        .map(|t| t.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
@@ -4491,7 +4492,7 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
         })
         .unwrap_or_default();
     let valido = nuevos.first().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| {
-        matches!(json::leer(&t), Some(Valor::Objeto(c)) if c.iter().any(|(k, _)| k.para_mostrar() == "diagnostico"))
+        matches!(json::parse(&t), Some(Value::Object(c)) if c.iter().any(|(k, _)| k.to_string_lossy() == "diagnostico"))
     });
     let abierta = i.carpeta_abierta.borrow().clone();
     a.anotar(

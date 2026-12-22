@@ -278,17 +278,17 @@ fn ppp_de_la_ventana(ventana: &slint::Window) -> Result<u32, String> {
 
 /// La spec de un proveedor, tal cual specs.json, en JSON compacto.
 fn spec_de(proveedor: &str) -> Option<String> {
-    let todo = nucleo::json::leer(nucleo::datos::SPECS_JSON)?;
-    let campo = |v: &nucleo::json::Valor, k: &str| match v {
-        nucleo::json::Valor::Objeto(o) => o
+    let todo = chatcog::json::parse(nucleo::datos::SPECS_JSON)?;
+    let campo = |v: &chatcog::json::Value, k: &str| match v {
+        chatcog::json::Value::Object(o) => o
             .iter()
-            .find(|(n, _)| n.como_str() == Some(k))
+            .find(|(n, _)| n.as_str() == Some(k))
             .map(|(_, v)| v.clone()),
         _ => None,
     };
     let s = campo(&campo(&todo, "specs")?, proveedor)?;
     let mut b = Vec::new();
-    nucleo::json::escribir(&s, &mut b);
+    chatcog::json::write(&s, &mut b);
     String::from_utf8(b).ok()
 }
 

@@ -11,17 +11,17 @@ use std::io;
 use crate::dominio::nombre_proveedor;
 use crate::parseos;
 use crate::registro::{self, Hecho};
-use crate::texto::Texto;
+use chatcog::Text;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HallazgoResuelto {
     pub codigo: String,
-    pub categoria: Texto,
-    pub eje: Option<Texto>,
+    pub categoria: Text,
+    pub eje: Option<Text>,
     pub respuestas_reales: Vec<String>,
     /// PART-038, E6: VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO.
-    pub estado: Texto,
-    pub descripcion: Texto,
+    pub estado: Text,
+    pub descripcion: Text,
     pub investigador_real: String,
     /// PART-022, R14: cuántas filas iguales del mismo investigador se juntaron en esta.
     pub repetido_veces: usize,
@@ -36,7 +36,7 @@ pub struct ReferenciaResuelta {
 #[derive(Debug, Clone, PartialEq)]
 pub struct CondicionProveedor {
     pub proveedor_id: String,
-    pub etiqueta_modelo: Option<Texto>,
+    pub etiqueta_modelo: Option<Text>,
     /// Unidades UTF-16, el .Length de la Unity.
     pub caracteres_respuesta: usize,
     pub fuentes_citadas: usize,
@@ -73,7 +73,7 @@ pub struct RedaccionParaInforme {
     /// PART-060 (INF-016): los archivos de su respuesta, en el orden en que se capturaron.
     pub archivos: Vec<ArchivoDelRedactor>,
     pub controles: Vec<String>,
-    pub cuerpo: Texto,
+    pub cuerpo: Text,
     /// D62: (etiqueta, verificadorId) de las verificaciones A y B que recibió; vacía = sin clave.
     pub sello_verificaciones: Vec<(String, String)>,
 }
@@ -92,23 +92,23 @@ pub struct ArchivoDelRedactor {
 pub struct ItemVerificacion {
     pub correspondencia: String,
     pub tipos_fuente: Vec<String>,
-    pub tipos_no_reconocidos: Vec<Texto>,
+    pub tipos_no_reconocidos: Vec<Text>,
     pub formato_anterior: bool,
-    pub hallazgo_id: Texto,
-    pub descripcion: Option<Texto>,
-    pub url: Option<Texto>,
+    pub hallazgo_id: Text,
+    pub descripcion: Option<Text>,
+    pub url: Option<Text>,
     pub comprobacion: String,
-    pub texto: Texto,
+    pub texto: Text,
     /// PART-045: las P# que la fuente sostiene según el verificador; vacío es NINGUNA.
     pub sostiene: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PuntoCiegoInforme {
-    pub descripcion: Texto,
-    pub url: Option<Texto>,
+    pub descripcion: Text,
+    pub url: Option<Text>,
     pub tipos_fuente: Vec<String>,
-    pub tipos_no_reconocidos: Vec<Texto>,
+    pub tipos_no_reconocidos: Vec<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -118,16 +118,16 @@ pub struct VerificacionParaInforme {
     pub aviso_sin_comprobar: Option<String>,
     pub items: Vec<ItemVerificacion>,
     pub puntos_ciegos: Vec<PuntoCiegoInforme>,
-    pub preguntas: Vec<Texto>,
+    pub preguntas: Vec<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InformeFinalInput {
-    pub pregunta: Texto,
+    pub pregunta: Text,
     pub fecha: String,
     pub conversacion_id: String,
     pub ronda_id: String,
-    pub informe_integrador_crudo: Option<Texto>,
+    pub informe_integrador_crudo: Option<Text>,
     pub referencias_en_orden: Vec<ReferenciaResuelta>,
     pub hallazgos: Vec<HallazgoResuelto>,
     pub participacion_investigadores: Vec<ParticipacionInvestigador>,
@@ -137,7 +137,7 @@ pub struct InformeFinalInput {
     pub pegados: Option<String>,
     /// PART-033 (B2): una línea por aviso de captura, tras la integridad de entrega.
     pub avisos_captura: Vec<String>,
-    pub semilla: Texto,
+    pub semilla: Text,
     pub proveedores_cargados_incompletos: Option<Vec<String>>,
     pub integrador: Option<String>,
     /// Una por verificador, el 1 primero; vacía = no hubo verificación.
@@ -150,10 +150,10 @@ pub struct InformeFinalInput {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RespuestaParaPdf {
     pub proveedor_id: String,
-    pub etiqueta_modelo: Option<Texto>,
+    pub etiqueta_modelo: Option<Text>,
     pub leida_en: String,
-    pub texto_original: Texto,
-    pub error: Option<Texto>,
+    pub texto_original: Text,
+    pub error: Option<Text>,
     pub fuentes_citadas: usize,
     pub fuentes_href: Option<i64>,
     pub fin_de: Option<String>,
@@ -234,29 +234,29 @@ impl Partes {
 }
 
 /// Un Texto armado por tramos.
-struct T(Texto);
+struct T(Text);
 
 impl T {
     fn de(s: &str) -> T {
-        T(Texto::from(s))
+        T(Text::from(s))
     }
     fn s(mut self, s: &str) -> T {
-        self.0.empujar_str(s);
+        self.0.push_str(s);
         self
     }
-    fn t(mut self, t: &Texto) -> T {
-        self.0.empujar_texto(t);
+    fn t(mut self, t: &Text) -> T {
+        self.0.push_text(t);
         self
     }
 }
 
-fn unir(partes: &[Texto], sep: &str) -> Texto {
-    let mut r = Texto::con_capacidad(partes.iter().map(|p| p.bytes().len() + sep.len()).sum());
+fn unir(partes: &[Text], sep: &str) -> Text {
+    let mut r = Text::with_capacity(partes.iter().map(|p| p.as_bytes().len() + sep.len()).sum());
     for (i, p) in partes.iter().enumerate() {
         if i > 0 {
-            r.empujar_str(sep);
+            r.push_str(sep);
         }
-        r.empujar_texto(p);
+        r.push_text(p);
     }
     r
 }
@@ -267,9 +267,9 @@ fn pal(c: u8) -> bool {
 
 /// MarcarReferencias: cada H## de cada grupo entre corchetes ([H12], [CONFIRMA H12]) queda
 /// «H## ✓» o «H## ✗ referencia inexistente» (INF-003).
-fn marcar_referencias(texto: &Texto, existentes: &HashSet<&str>) -> Texto {
-    let s = texto.bytes();
-    let mut r = Texto::con_capacidad(s.len() + 64);
+fn marcar_referencias(texto: &Text, existentes: &HashSet<&str>) -> Text {
+    let s = texto.as_bytes();
+    let mut r = Text::with_capacity(s.len() + 64);
     let mut desde = 0;
     let mut i = 0;
     while i < s.len() {
@@ -293,9 +293,9 @@ fn marcar_referencias(texto: &Texto, existentes: &HashSet<&str>) -> Texto {
                     .take_while(|c| c.is_ascii_digit())
                     .count();
             if s[k] == b'H' && !pal(s[k - 1]) && fin > k + 1 && !pal(s[fin]) {
-                r.empujar_wtf8(&s[desde..fin]);
+                r.push_wtf8(&s[desde..fin]);
                 let codigo = std::str::from_utf8(&s[k..fin]).unwrap();
-                r.empujar_str(if existentes.contains(codigo) {
+                r.push_str(if existentes.contains(codigo) {
                     " ✓"
                 } else {
                     " ✗ referencia inexistente"
@@ -308,7 +308,7 @@ fn marcar_referencias(texto: &Texto, existentes: &HashSet<&str>) -> Texto {
         }
         i = j + 1;
     }
-    r.empujar_wtf8(&s[desde..]);
+    r.push_wtf8(&s[desde..]);
     r
 }
 
@@ -330,11 +330,11 @@ fn espacios(s: &[u8], mut i: usize) -> usize {
 
 /// SinMarcasDeIntegridad: las [[CC-MARCA-…]] se quitan del informe (nunca del registro) y se
 /// cuentan; primero la que ocupa su propia línea, con su salto (INF-004).
-fn sin_marcas_de_integridad(texto: &Texto) -> (Texto, usize) {
+fn sin_marcas_de_integridad(texto: &Text) -> (Text, usize) {
     let mut quitadas = 0;
     // (?:\A|(?<=[\n\r  ]))[ \t]*\[\[CC-[^\]\n]*\]\][ \t]*\n
-    let s = texto.bytes();
-    let mut a = Texto::con_capacidad(s.len());
+    let s = texto.as_bytes();
+    let mut a = Text::with_capacity(s.len());
     let (mut desde, mut i) = (0, 0);
     while i < s.len() {
         let inicio_de_linea = i == 0
@@ -347,7 +347,7 @@ fn sin_marcas_de_integridad(texto: &Texto) -> (Texto, usize) {
             .filter(|&j| s.get(j) == Some(&b'\n'));
         match fin {
             Some(j) => {
-                a.empujar_wtf8(&s[desde..i]);
+                a.push_wtf8(&s[desde..i]);
                 quitadas += 1;
                 i = j + 1;
                 desde = i;
@@ -355,15 +355,15 @@ fn sin_marcas_de_integridad(texto: &Texto) -> (Texto, usize) {
             None => i += 1,
         }
     }
-    a.empujar_wtf8(&s[desde..]);
+    a.push_wtf8(&s[desde..]);
     // [ \t]*\[\[CC-[^\]\n]*\]\]
-    let s = a.bytes();
-    let mut b = Texto::con_capacidad(s.len());
+    let s = a.as_bytes();
+    let mut b = Text::with_capacity(s.len());
     let (mut desde, mut i) = (0, 0);
     while i < s.len() {
         match marca_cc(s, espacios(s, i)) {
             Some(j) => {
-                b.empujar_wtf8(&s[desde..i]);
+                b.push_wtf8(&s[desde..i]);
                 quitadas += 1;
                 i = j;
                 desde = j;
@@ -371,13 +371,13 @@ fn sin_marcas_de_integridad(texto: &Texto) -> (Texto, usize) {
             None => i += 1,
         }
     }
-    b.empujar_wtf8(&s[desde..]);
+    b.push_wtf8(&s[desde..]);
     (b, quitadas)
 }
 
 /// PART-038, E6: «Verificado», «Refutado», «No verificable» o «No revisado».
-fn estado_legible(estado: &Texto) -> &'static str {
-    match estado.como_str() {
+fn estado_legible(estado: &Text) -> &'static str {
+    match estado.as_str() {
         Some("VERIFICADO") => "Verificado",
         Some("REFUTADO") => "Refutado",
         Some("NO_VERIFICABLE") => "No verificable",
@@ -385,7 +385,7 @@ fn estado_legible(estado: &Texto) -> &'static str {
     }
 }
 
-fn entrada_hallazgo(h: &HallazgoResuelto) -> Texto {
+fn entrada_hallazgo(h: &HallazgoResuelto) -> Text {
     let mut l = T::de("**").s(&h.codigo).s("** — ").t(&h.categoria);
     if let Some(eje) = &h.eje {
         l = l.s(" · ").t(eje);
@@ -416,7 +416,7 @@ fn entrada_hallazgo(h: &HallazgoResuelto) -> Texto {
     l.0
 }
 
-fn fila_condicion(c: &CondicionProveedor) -> Texto {
+fn fila_condicion(c: &CondicionProveedor) -> Text {
     let etiqueta = c
         .etiqueta_modelo
         .clone()
@@ -434,10 +434,10 @@ fn fila_condicion(c: &CondicionProveedor) -> Texto {
         .0
 }
 
-fn tipos_legibles(tipos: &[String], no_reconocidos: &[Texto], sin_fuente: &str) -> Texto {
+fn tipos_legibles(tipos: &[String], no_reconocidos: &[Text], sin_fuente: &str) -> Text {
     let mut partes = Vec::new();
     if !tipos.is_empty() {
-        partes.push(Texto::from(tipos.join(", ")));
+        partes.push(Text::from(tipos.join(", ")));
     }
     if !no_reconocidos.is_empty() {
         partes.push(
@@ -458,8 +458,8 @@ fn secciones_verificacion(
     v: &VerificacionParaInforme,
     nombre: Option<&str>,
     codigos: &[&str],
-) -> Vec<Texto> {
-    let items: Vec<Texto> = v
+) -> Vec<Text> {
+    let items: Vec<Text> = v
         .items
         .iter()
         .map(|i| {
@@ -498,13 +498,13 @@ fn secciones_verificacion(
                 None => l.s("\nFuente: sin fuente — ").t(&i.texto),
                 Some(u) => l.s("\nFuente: ").t(u).s(" — ").s(&i.comprobacion),
             };
-            if i.url.is_some() && !i.texto.bytes().is_empty() {
+            if i.url.is_some() && !i.texto.as_bytes().is_empty() {
                 l = l.s("\n> ").t(&i.texto);
             }
             l.0
         })
         .collect();
-    let mut aportes: Vec<Texto> = v
+    let mut aportes: Vec<Text> = v
         .puntos_ciegos
         .iter()
         .map(|p| {
@@ -531,7 +531,7 @@ fn secciones_verificacion(
             .iter()
             .map(|q| T::de("- Pregunta derivada: ").t(q).0),
     );
-    let mut r: Vec<Texto> = vec![
+    let mut r: Vec<Text> = vec![
         match nombre {
             None => ENCABEZADO_VERIFICACION.into(),
             Some(n) => format!("## Verificación de fuentes — {n} (aporte de un modelo con búsqueda, no verificado por el consejo)").into(),
@@ -567,7 +567,7 @@ fn secciones_verificacion(
 }
 
 /// InformeFinal.Armar: el .md del informe, en el orden de INF-002.
-pub fn armar(input: &InformeFinalInput) -> Texto {
+pub fn armar(input: &InformeFinalInput) -> Text {
     let p = input.partes;
     let existentes: HashSet<&str> = input.hallazgos.iter().map(|h| h.codigo.as_str()).collect();
     // La línea "TITULO:" pasa a ser el encabezado y no se muestra en la lectura del integrador.
@@ -608,7 +608,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     let limitaciones: Vec<&HallazgoResuelto> = input
         .hallazgos
         .iter()
-        .filter(|h| h.categoria.bytes().starts_with(b"LIMITACION:"))
+        .filter(|h| h.categoria.as_bytes().starts_with(b"LIMITACION:"))
         .collect();
     let entradas = |hs: &[&HallazgoResuelto]| {
         unir(
@@ -620,7 +620,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     // Sin tabla, sin integrador o sin referencias se dicen por separado: un encabezado en blanco no
     // se distingue de un defecto de armado.
     let sin_tabla = input.hallazgos.is_empty();
-    let seccion_referenciados: Texto = if sin_tabla {
+    let seccion_referenciados: Text = if sin_tabla {
         SIN_TABLA.into()
     } else if !referenciados.is_empty() {
         entradas(&referenciados)
@@ -633,21 +633,21 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
     } else {
         "El integrador no referencio ningun hallazgo de la tabla.".into()
     };
-    let seccion_no_referenciados: Texto = if sin_tabla {
+    let seccion_no_referenciados: Text = if sin_tabla {
         SIN_TABLA.into()
     } else if !no_referenciados.is_empty() {
         entradas(&no_referenciados)
     } else {
         "El integrador referencio todos los hallazgos.".into()
     };
-    let seccion_limitaciones: Texto = if sin_tabla {
+    let seccion_limitaciones: Text = if sin_tabla {
         SIN_TABLA.into()
     } else if !limitaciones.is_empty() {
         entradas(&limitaciones)
     } else {
         "Ningún investigador registró limitaciones.".into()
     };
-    let seccion_participacion: Texto = if input.participacion_investigadores.is_empty() {
+    let seccion_participacion: Text = if input.participacion_investigadores.is_empty() {
         "No hay investigadores registrados para esta ronda.".into()
     } else {
         input
@@ -659,7 +659,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
             .into()
     };
 
-    let mut partes: Vec<Texto> = vec![
+    let mut partes: Vec<Text> = vec![
         match &titulo {
             None => "# Informe de ronda".into(),
             Some(t) => T::de("# ").t(t).0,
@@ -692,7 +692,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
                 "".into(),
             ]);
         }
-        partes.extend(r.controles.iter().map(|c| Texto::from(c.as_str())));
+        partes.extend(r.controles.iter().map(|c| Text::from(c.as_str())));
         partes.extend([
             "".into(),
             marcar_referencias(&r.cuerpo, &existentes),
@@ -805,19 +805,19 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
         partes.extend(
             cargados
                 .iter()
-                .map(|p| Texto::from(format!("- {}", nombre_proveedor(p)))),
+                .map(|p| Text::from(format!("- {}", nombre_proveedor(p)))),
         );
         partes.push("".into());
     }
     match &input.pegados {
-        Some(p) => partes.extend([Texto::from(p.as_str()), "".into()]),
+        Some(p) => partes.extend([Text::from(p.as_str()), "".into()]),
         None => {
             partes.push(format!("**Integridad de entrega:** {}", input.integridad_entrega).into())
         }
     }
     if input
         .pregunta
-        .para_mostrar()
+        .to_string_lossy()
         .trim_end()
         .ends_with(crate::archivos::LINEA_FORMATOS)
     {
@@ -828,7 +828,7 @@ pub fn armar(input: &InformeFinalInput) -> Texto {
         partes.extend([l.into(), "".into()]);
     }
     for l in &input.avisos_captura {
-        partes.extend([Texto::from(l.as_str()), "".into()]);
+        partes.extend([Text::from(l.as_str()), "".into()]);
     }
     partes.push(T::de("**Semilla de la ronda:** ").t(&input.semilla).0);
     if let Some(l) = p.linea_de_lo_que_falta() {
@@ -877,13 +877,13 @@ pub fn verificacion_para_informe(
     hallazgos: &[HallazgoResuelto],
     techo_urls: Option<usize>,
 ) -> io::Result<VerificacionParaInforme> {
-    let descripcion: HashMap<&str, &Texto> = hallazgos
+    let descripcion: HashMap<&str, &Text> = hallazgos
         .iter()
         .map(|h| (h.codigo.as_str(), &h.descripcion))
         .collect();
     let codigos: Vec<&str> = hallazgos.iter().map(|h| h.codigo.as_str()).collect();
     let id = salida.texto("id");
-    let mut comprobada: HashMap<&Texto, Option<i64>> = HashMap::new();
+    let mut comprobada: HashMap<&Text, Option<i64>> = HashMap::new();
     for u in urls.iter().filter(|u| u.texto("salidaVerificadorId") == id) {
         if let Some(url) = u.texto("url") {
             comprobada.insert(url, u.entero("codigo"));
@@ -897,7 +897,7 @@ pub fn verificacion_para_informe(
         &codigos,
     );
 
-    let mut distintas: Vec<&Texto> = Vec::new();
+    let mut distintas: Vec<&Text> = Vec::new();
     for v in &p.correspondencias {
         if let Some(u) = v
             .url
@@ -938,7 +938,7 @@ pub fn verificacion_para_informe(
     Ok(VerificacionParaInforme {
         verificador_id: salida
             .texto("verificadorId")
-            .map(|t| t.para_mostrar().into_owned())
+            .map(|t| t.to_string_lossy().into_owned())
             .unwrap_or_default(),
         aviso_sin_comprobar: aviso,
         items: p
@@ -952,7 +952,7 @@ pub fn verificacion_para_informe(
                 hallazgo_id: v.hallazgo_id.clone(),
                 descripcion: v
                     .hallazgo_id
-                    .como_str()
+                    .as_str()
                     .and_then(|h| descripcion.get(h))
                     .map(|d| (*d).clone()),
                 url: v.url.clone(),
@@ -980,8 +980,8 @@ pub fn verificacion_para_informe(
 }
 
 /// Js.Trim sobre el Texto, sin pasar por UTF-16.
-fn recortar(t: &Texto) -> Texto {
-    let s = t.bytes();
+fn recortar(t: &Text) -> Text {
+    let s = t.as_bytes();
     let blanco_en = |i: usize| {
         let n = match s[i] {
             0..=0x7F => 1,
@@ -1009,14 +1009,14 @@ fn recortar(t: &Texto) -> Texto {
         }
         j = k;
     }
-    let mut r = Texto::con_capacidad(j - i);
-    r.empujar_wtf8(&s[i..j]);
+    let mut r = Text::with_capacity(j - i);
+    r.push_wtf8(&s[i..j]);
     r
 }
 
 /// InformeFinal.MarkdownDeRespuestaInvestigador: el texto entero y sin tocar; una respuesta no
 /// capturada no se omite, dice que no hay texto (INF-011).
-pub fn markdown_de_respuesta_investigador(pregunta: &Texto, r: &RespuestaParaPdf) -> Texto {
+pub fn markdown_de_respuesta_investigador(pregunta: &Text, r: &RespuestaParaPdf) -> Text {
     let cuerpo = recortar(&r.texto_original);
     let etiqueta = r
         .etiqueta_modelo
@@ -1029,7 +1029,7 @@ pub fn markdown_de_respuesta_investigador(pregunta: &Texto, r: &RespuestaParaPdf
         .s(&format!(
             "\n**Leida:** {}\n**Caracteres:** {}\n**Fuentes citadas (verificables):** {}\n**Enlaces en el DOM:** {}\n**Fin de respuesta:** {}",
             r.leida_en,
-            r.texto_original.largo_utf16(),
+            r.texto_original.len_utf16(),
             r.fuentes_citadas,
             r.fuentes_href
                 .map_or("(no contados)".to_string(), |n| n.to_string()),
@@ -1042,7 +1042,7 @@ pub fn markdown_de_respuesta_investigador(pregunta: &Texto, r: &RespuestaParaPdf
         .s("\n\n## Pregunta\n\n")
         .t(pregunta)
         .s("\n\n## Respuesta\n\n");
-    l = if cuerpo.bytes().is_empty() {
+    l = if cuerpo.as_bytes().is_empty() {
         l.s("No se capturo texto de esta respuesta.")
     } else {
         l.t(&cuerpo)
@@ -1055,7 +1055,7 @@ pub fn markdown_de_respuesta_investigador(pregunta: &Texto, r: &RespuestaParaPdf
 }
 
 /// PART-037 (C4): el documento de la salida de un investigador en la etapa 3, tal cual se capturó.
-pub fn markdown_de_revision_de_pares(titulo: &str, cuerpo: &Texto) -> Texto {
+pub fn markdown_de_revision_de_pares(titulo: &str, cuerpo: &Text) -> Text {
     T::de("# ").s(titulo).s("\n\n").t(cuerpo).0
 }
 
@@ -1063,7 +1063,7 @@ pub fn markdown_de_revision_de_pares(titulo: &str, cuerpo: &Texto) -> Texto {
 pub fn nombre_archivo_respuesta(indice_en_pool: usize, proveedor_id: &str) -> String {
     let limpio =
         parseos::limpiar_titulo_para_archivo(&nombre_proveedor(proveedor_id).as_str().into(), 80);
-    let limpio = limpio.para_mostrar();
+    let limpio = limpio.to_string_lossy();
     format!(
         "{} - {}",
         indice_en_pool + 1,
@@ -1098,41 +1098,42 @@ pub(crate) mod pruebas {
     }
 
     use super::*;
-    use crate::json::{self, Valor, vector};
     use crate::registro::pruebas::{campo, lista, str_de};
+    use crate::vector;
+    use chatcog::json::{self, Value};
 
-    fn opc<'a>(v: &'a Valor, k: &str) -> Option<&'a Valor> {
-        let Valor::Objeto(o) = v else {
+    fn opc<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
+        let Value::Object(o) = v else {
             panic!("se esperaba objeto")
         };
         o.iter()
-            .find(|(n, _)| n.como_str() == Some(k))
+            .find(|(n, _)| n.as_str() == Some(k))
             .map(|(_, v)| v)
-            .filter(|v| **v != Valor::Nulo)
+            .filter(|v| **v != Value::Null)
     }
-    fn tx(v: &Valor) -> Texto {
+    fn tx(v: &Value) -> Text {
         match v {
-            Valor::Texto(t) => t.clone(),
+            Value::Text(t) => t.clone(),
             _ => panic!("se esperaba texto: {v:?}"),
         }
     }
-    fn st(v: &Valor) -> String {
+    fn st(v: &Value) -> String {
         str_de(v).to_string()
     }
-    fn n(v: &Valor) -> usize {
+    fn n(v: &Value) -> usize {
         match v {
-            Valor::Entero(n) => *n as usize,
+            Value::Integer(n) => *n as usize,
             _ => panic!("se esperaba entero"),
         }
     }
-    fn strs(v: &Valor) -> Vec<String> {
+    fn strs(v: &Value) -> Vec<String> {
         lista(v).iter().map(st).collect()
     }
-    fn txs(v: &Valor) -> Vec<Texto> {
+    fn txs(v: &Value) -> Vec<Text> {
         lista(v).iter().map(tx).collect()
     }
 
-    pub(crate) fn de_hallazgo(h: &Valor) -> HallazgoResuelto {
+    pub(crate) fn de_hallazgo(h: &Value) -> HallazgoResuelto {
         HallazgoResuelto {
             codigo: st(campo(h, "codigo")),
             categoria: tx(campo(h, "categoria")),
@@ -1145,7 +1146,7 @@ pub(crate) mod pruebas {
         }
     }
 
-    pub(crate) fn de_verificacion(v: &Valor) -> VerificacionParaInforme {
+    pub(crate) fn de_verificacion(v: &Value) -> VerificacionParaInforme {
         VerificacionParaInforme {
             verificador_id: st(campo(v, "verificadorId")),
             aviso_sin_comprobar: opc(v, "avisoSinComprobar").map(st),
@@ -1155,7 +1156,7 @@ pub(crate) mod pruebas {
                     correspondencia: st(campo(i, "correspondencia")),
                     tipos_fuente: strs(campo(i, "tiposFuente")),
                     tipos_no_reconocidos: txs(campo(i, "tiposNoReconocidos")),
-                    formato_anterior: campo(i, "formatoAnterior") == &Valor::Bool(true),
+                    formato_anterior: campo(i, "formatoAnterior") == &Value::Bool(true),
                     hallazgo_id: tx(campo(i, "hallazgoId")),
                     descripcion: opc(i, "descripcion").map(tx),
                     url: opc(i, "url").map(tx),
@@ -1177,7 +1178,7 @@ pub(crate) mod pruebas {
         }
     }
 
-    fn de_entrada(e: &Valor) -> InformeFinalInput {
+    fn de_entrada(e: &Value) -> InformeFinalInput {
         InformeFinalInput {
             pregunta: tx(campo(e, "pregunta")),
             fecha: st(campo(e, "fecha")),
@@ -1188,7 +1189,7 @@ pub(crate) mod pruebas {
                 .iter()
                 .map(|r| ReferenciaResuelta {
                     codigo: st(campo(r, "codigo")),
-                    existe: campo(r, "existe") == &Valor::Bool(true),
+                    existe: campo(r, "existe") == &Value::Bool(true),
                 })
                 .collect(),
             hallazgos: lista(campo(e, "hallazgos"))
@@ -1267,12 +1268,12 @@ pub(crate) mod pruebas {
         r + "\n"
     }
 
-    fn casos() -> Vec<(Valor, Texto)> {
+    fn casos() -> Vec<(Value, Text)> {
         lista(&vector("InformesFinales"))
             .iter()
             .map(|c| {
                 (
-                    json::leer(str_de(campo(c, "entrada"))).unwrap(),
+                    json::parse(str_de(campo(c, "entrada"))).unwrap(),
                     tx(campo(c, "informe")),
                 )
             })
@@ -1281,7 +1282,7 @@ pub(crate) mod pruebas {
 
     fn armar_caso(i: usize) -> String {
         armar(&de_entrada(&casos()[i].0))
-            .para_mostrar()
+            .to_string_lossy()
             .into_owned()
     }
 
@@ -1293,11 +1294,11 @@ pub(crate) mod pruebas {
         for (entrada, esperado) in &casos {
             let armado = armar(&de_entrada(entrada));
             assert_eq!(
-                armado.para_mostrar(),
-                esperado.para_mostrar(),
+                armado.to_string_lossy(),
+                esperado.to_string_lossy(),
                 "{entrada:?}"
             );
-            assert_eq!(armado.bytes(), esperado.bytes());
+            assert_eq!(armado.as_bytes(), esperado.as_bytes());
         }
     }
 
@@ -1329,8 +1330,8 @@ pub(crate) mod pruebas {
             let mut cuerpo = String::new();
             let mut cerrar = |actual: Option<&str>, cuerpo: &str| {
                 if let Some(a) = actual
-                    && Texto::from(cuerpo).bytes().is_empty()
-                        | recortar(&cuerpo.into()).bytes().is_empty()
+                    && Text::from(cuerpo).as_bytes().is_empty()
+                        | recortar(&cuerpo.into()).as_bytes().is_empty()
                 {
                     vacias.push(a.to_string());
                 }
@@ -1389,7 +1390,7 @@ pub(crate) mod pruebas {
             item("cuatro", Some(vec![codigos[0].clone(), "P99".into()])),
             item("cinco", None),
         ];
-        let texto = armar(&e).para_mostrar().into_owned();
+        let texto = armar(&e).to_string_lossy().into_owned();
         let fin = |id: &str| {
             let linea = texto
                 .split('\n')
@@ -1416,7 +1417,7 @@ pub(crate) mod pruebas {
         assert!(armar_caso(0).contains("**Integridad de entrega:**"));
         let mut e = de_entrada(&casos()[0].0);
         e.pegados = Some("**Lo que se pegó**\n\nInvestigación: texto de 5 B en ChatGPT.".into());
-        let t = armar(&e).para_mostrar().into_owned();
+        let t = armar(&e).to_string_lossy().into_owned();
         assert!(t.contains("**Lo que se pegó**\n\nInvestigación: texto de 5 B en ChatGPT."));
         assert!(!t.contains("Integridad de entrega"));
         assert!(t.contains("**Semilla de la ronda:**"));
@@ -1430,7 +1431,7 @@ pub(crate) mod pruebas {
         e.avisos_captura = vec![
             "Claude (Investigación): la respuesta traía un archivo o un enlace de descarga.".into(),
         ];
-        let t = armar(&e).para_mostrar().into_owned();
+        let t = armar(&e).to_string_lossy().into_owned();
         assert!(t.contains("Claude (Investigación): la respuesta traía un archivo o un enlace de descarga.\n\n**Semilla de la ronda:**"));
     }
 
@@ -1439,13 +1440,13 @@ pub(crate) mod pruebas {
     fn las_citas_de_archivos_pasan_los_controles_del_integrador_y_del_redactor() {
         // PART-053 (AC6): [P3-2.pdf] no es un H##: ni se marca ni cuenta como hallazgo inexistente.
         let existentes: HashSet<&str> = ["H01"].into_iter().collect();
-        let t = Texto::from("Ver [P3-2.pdf] y [H01, P1-1.png]; [H99].");
+        let t = Text::from("Ver [P3-2.pdf] y [H01, P1-1.png]; [H99].");
         assert_eq!(
-            marcar_referencias(&t, &existentes).para_mostrar(),
+            marcar_referencias(&t, &existentes).to_string_lossy(),
             "Ver [P3-2.pdf] y [H01 ✓, P1-1.png]; [H99 ✗ referencia inexistente]."
         );
         let c = crate::prompts::controles_redaccion(
-            &Texto::from("ARCHIVO: leído\nSegún [P3-2.pdf] y [H01]; [H99]."),
+            &Text::from("ARCHIVO: leído\nSegún [P3-2.pdf] y [H01]; [H99]."),
             None,
             None,
             None,
@@ -1461,10 +1462,10 @@ pub(crate) mod pruebas {
         let linea = "Al pegar la pregunta, la app agregó al final esta línea: «Si fueras a entregar archivos, nunca con archivos ZIP.»";
         assert!(!armar_caso(0).contains(linea));
         let mut e = de_entrada(&casos()[0].0);
-        e.pregunta = crate::archivos::con_linea_de_formatos(&e.pregunta.para_mostrar())
+        e.pregunta = crate::archivos::con_linea_de_formatos(&e.pregunta.to_string_lossy())
             .as_str()
             .into();
-        let t = armar(&e).para_mostrar().into_owned();
+        let t = armar(&e).to_string_lossy().into_owned();
         let condiciones = t.find("## Condiciones de la ronda").unwrap();
         assert!(t[condiciones..].contains(linea), "{t}");
     }
@@ -1491,7 +1492,7 @@ pub(crate) mod pruebas {
             &"a\n  [[CC-x]] \nb\r[[CC-y]]\nc\u{2028}[[CC-z]]\nd [[CC-w]] e".into(),
         );
         assert_eq!(
-            (t.para_mostrar().into_owned(), n),
+            (t.to_string_lossy().into_owned(), n),
             ("a\nb\rc\u{2028}d e".to_string(), 4)
         );
     }
@@ -1506,7 +1507,7 @@ pub(crate) mod pruebas {
         .hechos
         .remove(0);
         let hallazgos: Vec<HallazgoResuelto> =
-            lista(&json::leer(str_de(&vector("HallazgosInforme"))).unwrap())
+            lista(&json::parse(str_de(&vector("HallazgosInforme"))).unwrap())
                 .iter()
                 .map(de_hallazgo)
                 .collect();
@@ -1516,7 +1517,7 @@ pub(crate) mod pruebas {
             let leidas = registro::leer(&en_lineas(str_de(campo(caso, "urls")))).hechos;
             let urls: Vec<&Hecho> = leidas.iter().collect();
             let techo = opc(caso, "techo").map(n);
-            let esperado = de_verificacion(&json::leer(str_de(campo(caso, "esperado"))).unwrap());
+            let esperado = de_verificacion(&json::parse(str_de(campo(caso, "esperado"))).unwrap());
             assert_eq!(
                 verificacion_para_informe(&salida, &urls, &hallazgos, techo).unwrap(),
                 esperado,
@@ -1531,7 +1532,7 @@ pub(crate) mod pruebas {
         let casos = vector("RespuestasPdf");
         assert_eq!(lista(&casos).len(), 2);
         for caso in lista(&casos) {
-            let r = json::leer(str_de(campo(caso, "respuesta"))).unwrap();
+            let r = json::parse(str_de(campo(caso, "respuesta"))).unwrap();
             let r = RespuestaParaPdf {
                 proveedor_id: st(campo(&r, "proveedorId")),
                 etiqueta_modelo: opc(&r, "etiquetaModelo").map(tx),
@@ -1543,8 +1544,8 @@ pub(crate) mod pruebas {
                 fin_de: opc(&r, "finDe").map(st),
             };
             assert_eq!(
-                markdown_de_respuesta_investigador(&"¿Pregunta?".into(), &r).bytes(),
-                tx(campo(caso, "markdown")).bytes()
+                markdown_de_respuesta_investigador(&"¿Pregunta?".into(), &r).as_bytes(),
+                tx(campo(caso, "markdown")).as_bytes()
             );
         }
         let nombres = vector("NombresRespuesta");

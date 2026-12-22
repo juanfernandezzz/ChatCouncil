@@ -2,8 +2,8 @@
 //! Los tipos (los dieciséis de la Unity y los que agregan PART-032 y PART-033) salen de una tabla de esquemas: el orden de los campos es el orden en que los
 //! escribe la Unity, así una línea escrita acá es byte a byte la misma.
 
-use crate::json::{self, Valor};
-use crate::texto::Texto;
+use chatcog::Text;
+use chatcog::json::{self, Value};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -13,7 +13,7 @@ pub const VERSION_ESQUEMA: i64 = 1;
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Clase {
     /// string: null por defecto.
-    Texto,
+    Text,
     /// string con valor por defecto si falta.
     TextoDefecto(&'static str),
     /// int: 0 por defecto, null no se acepta.
@@ -59,22 +59,22 @@ const fn omitible(nombre: &'static str, clase: Clase) -> Campo {
 use Clase::*;
 
 const PROCEDENCIA: &[Campo] = &[
-    c("modelLabel", Texto),
-    c("modelLabelLeidaEn", Texto),
-    c("finDe", Texto),
+    c("modelLabel", Text),
+    c("modelLabelLeidaEn", Text),
+    c("finDe", Text),
     c("quiescenceMs", EnteroNulo),
     c("generandoAlLeer", BoolNulo),
-    c("continuidad", Texto),
-    c("metodoEscritura", Texto),
-    c("panel", Texto),
+    c("continuidad", Text),
+    c("metodoEscritura", Text),
+    c("panel", Text),
 ];
-const COPIA_RESPUESTA: &[Campo] = &[c("rondaId", Texto), c("respuestaId", Texto)];
-const COPIA_SALIDA: &[Campo] = &[c("rondaId", Texto), c("salidaInvestigadorId", Texto)];
-const ETIQUETA_VERIFICADOR: &[Campo] = &[c("etiqueta", Texto), c("verificadorId", Texto)];
+const COPIA_RESPUESTA: &[Campo] = &[c("rondaId", Text), c("respuestaId", Text)];
+const COPIA_SALIDA: &[Campo] = &[c("rondaId", Text), c("salidaInvestigadorId", Text)];
+const ETIQUETA_VERIFICADOR: &[Campo] = &[c("etiqueta", Text), c("verificadorId", Text)];
 // PART-053 (AC7): un archivo de las respuestas que recibió la página, con el sha256 de su copia anónima.
-const ADJUNTO_PEGADO: &[Campo] = &[c("nombre", Texto), c("sha256", Texto)];
+const ADJUNTO_PEGADO: &[Campo] = &[c("nombre", Text), c("sha256", Text)];
 // PART-058 (AC7b, A5): un archivo de las respuestas que no pasó a la página, con su motivo.
-const NO_PASO_PEGADO: &[Campo] = &[c("nombre", Texto), c("motivo", Texto)];
+const NO_PASO_PEGADO: &[Campo] = &[c("nombre", Text), c("motivo", Text)];
 
 /// Los tipos; todos empiezan con esquema e id (tipo se escribe antes, desde el nombre).
 const TIPOS: &[(&str, &[Campo])] = &[
@@ -82,9 +82,9 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "conversacion",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("creadaEn", Texto),
-            c("titulo", Texto),
+            c("id", Text),
+            c("creadaEn", Text),
+            c("titulo", Text),
             c("esPrueba", Bool),
         ],
     ),
@@ -92,41 +92,41 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "ronda",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("conversacionId", Texto),
+            c("id", Text),
+            c("conversacionId", Text),
             c("indice", Entero),
-            c("prompt", Texto),
-            c("enviadaEn", Texto),
-            c("semilla", Texto),
+            c("prompt", Text),
+            c("enviadaEn", Text),
+            c("semilla", Text),
         ],
     ),
     (
         "intento",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("proveedorId", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("proveedorId", Text),
             c("ok", Bool),
-            c("error", Texto),
-            c("enviadoEn", Texto),
+            c("error", Text),
+            c("enviadoEn", Text),
         ],
     ),
     (
         "respuesta",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("proveedorId", Texto),
-            c("textoOriginal", Texto),
-            c("leidaEn", Texto),
-            c("error", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("proveedorId", Text),
+            c("textoOriginal", Text),
+            c("leidaEn", Text),
+            c("error", Text),
             c("procedencia", Objeto(PROCEDENCIA)),
-            c("promptUsuarioLeido", Texto),
+            c("promptUsuarioLeido", Text),
             c("promptCoincideEnPool", BoolNulo),
             c("fuentesHref", EnteroNulo),
-            c("html", Texto),
+            c("html", Text),
             omitible("copiadaDe", Objeto(COPIA_RESPUESTA)),
         ],
     ),
@@ -135,55 +135,55 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "archivo",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("respuestaId", Texto),
-            c("proveedorId", Texto),
-            c("origen", Texto),
-            c("nombreEnPagina", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("respuestaId", Text),
+            c("proveedorId", Text),
+            c("origen", Text),
+            c("nombreEnPagina", Text),
             // «tipo» ya es el tipo del hecho en la misma línea: con el mismo nombre ganaría el último.
-            c("tipoArchivo", Texto),
+            c("tipoArchivo", Text),
             c("bytes", Entero),
-            c("sha256", Texto),
-            c("ruta", Texto),
-            c("capturadoEn", Texto),
+            c("sha256", Text),
+            c("ruta", Text),
+            c("capturadoEn", Text),
         ],
     ),
     (
         "cita",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("respuestaId", Texto),
-            c("url", Texto),
-            c("textoVisible", Texto),
-            c("dondeVive", Texto),
+            c("id", Text),
+            c("respuestaId", Text),
+            c("url", Text),
+            c("textoVisible", Text),
+            c("dondeVive", Text),
         ],
     ),
     (
         "sello",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("label", Texto),
-            c("codigoEstable", Texto),
-            c("panelSourceId", Texto),
-            c("replyId", Texto),
-            c("attemptId", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("label", Text),
+            c("codigoEstable", Text),
+            c("panelSourceId", Text),
+            c("replyId", Text),
+            c("attemptId", Text),
         ],
     ),
     (
         "salida-investigador",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("investigadorId", Texto),
-            c("promptCompleto", Texto),
-            c("salidaCruda", Texto),
-            c("recibidaEn", Texto),
-            c("html", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("investigadorId", Text),
+            c("promptCompleto", Text),
+            c("salidaCruda", Text),
+            c("recibidaEn", Text),
+            c("html", Text),
             omitible("copiadaDe", Objeto(COPIA_SALIDA)),
         ],
     ),
@@ -191,13 +191,13 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "hallazgo",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("salidaInvestigadorId", Texto),
-            c("categoria", Texto),
-            c("eje", Texto),
+            c("id", Text),
+            c("salidaInvestigadorId", Text),
+            c("categoria", Text),
+            c("eje", Text),
             c("etiquetas", ListaTexto),
-            c("estado", Texto),
-            c("descripcion", Texto),
+            c("estado", Text),
+            c("descripcion", Text),
             c("etiquetaInvalida", Bool),
         ],
     ),
@@ -205,95 +205,95 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "informe-integrador",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("investigadorId", Texto),
-            c("promptCompleto", Texto),
-            c("informeCrudo", Texto),
-            c("titulo", Texto),
-            c("recibidaEn", Texto),
-            c("html", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("investigadorId", Text),
+            c("promptCompleto", Text),
+            c("informeCrudo", Text),
+            c("titulo", Text),
+            c("recibidaEn", Text),
+            c("html", Text),
             // PART-022, B4: las marcas del archivo que leyó el integrador.
-            omitible("marcaPrimera", Texto),
-            omitible("marcaUltima", Texto),
+            omitible("marcaPrimera", Text),
+            omitible("marcaUltima", Text),
         ],
     ),
     (
         "salida-verificador",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("verificadorId", Texto),
-            c("promptCompleto", Texto),
-            c("salidaCruda", Texto),
-            c("recibidaEn", Texto),
-            c("html", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("verificadorId", Text),
+            c("promptCompleto", Text),
+            c("salidaCruda", Text),
+            c("recibidaEn", Text),
+            c("html", Text),
         ],
     ),
     (
         "respuesta-redactor",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("redactorId", Texto),
-            c("promptCompleto", Texto),
-            c("textoCrudo", Texto),
-            c("html", Texto),
-            c("marcaPrimera", Texto),
-            c("marcaUltima", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("redactorId", Text),
+            c("promptCompleto", Text),
+            c("textoCrudo", Text),
+            c("html", Text),
+            c("marcaPrimera", Text),
+            c("marcaUltima", Text),
             c("selloVerificaciones", ListaObjetos(ETIQUETA_VERIFICADOR)),
-            c("recibidaEn", Texto),
+            c("recibidaEn", Text),
         ],
     ),
     (
         "url-comprobada",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("salidaVerificadorId", Texto),
-            c("url", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("salidaVerificadorId", Text),
+            c("url", Text),
             c("codigo", EnteroNulo),
-            c("detalle", Texto),
-            c("comprobadaEn", Texto),
+            c("detalle", Text),
+            c("comprobadaEn", Text),
         ],
     ),
     (
         "condicion-herramientas",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("proveedorId", Texto),
-            c("etapa", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("proveedorId", Text),
+            c("etapa", Text),
             c("busquedaWebActivada", Bool),
-            c("fuente", Texto),
-            c("registradoEn", Texto),
+            c("fuente", Text),
+            c("registradoEn", Text),
         ],
     ),
     (
         "error-captura",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("etapaEsperada", Texto),
-            c("tipoCapturaIntentado", Texto),
-            omitible("proveedorId", Texto),
-            c("detalle", Texto),
-            c("ocurridoEn", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("etapaEsperada", Text),
+            c("tipoCapturaIntentado", Text),
+            omitible("proveedorId", Text),
+            c("detalle", Text),
+            c("ocurridoEn", Text),
         ],
     ),
     (
         "pregunta-declarada",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("texto", Texto),
-            c("declaradaEn", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("texto", Text),
+            c("declaradaEn", Text),
             c("procedencia", TextoDefecto("declarado-por-usuario")),
         ],
     ),
@@ -301,11 +301,11 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "condicion-proveedores-cargados",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
+            c("id", Text),
+            c("rondaId", Text),
             c("proveedores", ListaTexto),
-            c("integrador", Texto),
-            c("registradoEn", Texto),
+            c("integrador", Text),
+            c("registradoEn", Text),
         ],
     ),
     // PART-032 (D52.3): cada pegado que salió bien, de cualquier etapa; lo que se escribió y el archivo, no su contenido.
@@ -313,15 +313,15 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "pegado",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("etapa", Texto),
-            c("proveedorId", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("etapa", Text),
+            c("proveedorId", Text),
             c("repetido", Bool),
             c("bytesTexto", Entero),
             omitible("bytesArchivo", EnteroNulo),
-            omitible("sha256Archivo", Texto),
-            c("pegadoEn", Texto),
+            omitible("sha256Archivo", Text),
+            c("pegadoEn", Text),
             omitible("adjuntos", ListaObjetos(ADJUNTO_PEGADO)),
             omitible("noPasaron", ListaObjetos(NO_PASO_PEGADO)),
         ],
@@ -331,10 +331,10 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "partes-informe",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
+            c("id", Text),
+            c("rondaId", Text),
             c("partes", ListaTexto),
-            c("elegidasEn", Texto),
+            c("elegidasEn", Text),
         ],
     ),
     // PART-033 (D52.3, B2): lo que la captura vio y la persona debe saber: más de un mensaje suyo en la
@@ -343,15 +343,15 @@ const TIPOS: &[(&str, &[Campo])] = &[
         "aviso-captura",
         &[
             c("esquema", Esquema),
-            c("id", Texto),
-            c("rondaId", Texto),
-            c("etapa", Texto),
-            c("proveedorId", Texto),
+            c("id", Text),
+            c("rondaId", Text),
+            c("etapa", Text),
+            c("proveedorId", Text),
             omitible("mensajesDePersona", EnteroNulo),
             c("enlaceDescarga", Bool),
             // PART-051: el aviso de éxito o parcial de los archivos de la respuesta.
-            omitible("archivos", Texto),
-            c("avisadoEn", Texto),
+            omitible("archivos", Text),
+            c("avisadoEn", Text),
         ],
     ),
 ];
@@ -361,85 +361,85 @@ const TIPOS: &[(&str, &[Campo])] = &[
 pub struct Hecho {
     tipo: &'static str,
     campos: &'static [Campo],
-    valores: Vec<Valor>,
+    valores: Vec<Value>,
 }
 
-fn defecto(clase: Clase) -> Valor {
+fn defecto(clase: Clase) -> Value {
     match clase {
-        TextoDefecto(d) => Valor::Texto(d.into()),
-        Entero => Valor::Entero(0),
-        Esquema => Valor::Entero(VERSION_ESQUEMA),
-        Bool => Valor::Bool(false),
-        _ => Valor::Nulo,
+        TextoDefecto(d) => Value::Text(d.into()),
+        Entero => Value::Integer(0),
+        Esquema => Value::Integer(VERSION_ESQUEMA),
+        Bool => Value::Bool(false),
+        _ => Value::Null,
     }
 }
 
-fn buscar<'a>(objeto: &'a [(Texto, Valor)], nombre: &str) -> Option<&'a Valor> {
+fn buscar<'a>(objeto: &'a [(Text, Value)], nombre: &str) -> Option<&'a Value> {
     objeto
         .iter()
-        .find(|(n, _)| n.bytes() == nombre.as_bytes())
+        .find(|(n, _)| n.as_bytes() == nombre.as_bytes())
         .map(|(_, v)| v)
 }
 
 /// Lleva un valor leído a la clase del campo, como ToObject de Newtonsoft; None si no encaja.
 // shortcut: no coerciona entre tipos (número a string, "3" a int) ni empareja nombres sin distinguir
 // mayúsculas como Newtonsoft; la Unity nunca escribe así. Si aparece un registro así, portarlo.
-fn normalizar(clase: Clase, v: Option<&Valor>) -> Option<Valor> {
+fn normalizar(clase: Clase, v: Option<&Value>) -> Option<Value> {
     let Some(v) = v else {
         return Some(defecto(clase));
     };
-    let entero = |v: &Valor| match *v {
-        Valor::Entero(n) if i32::try_from(n).is_ok() => Some(Valor::Entero(n)),
-        Valor::Real(r) if r.fract() == 0.0 && r.abs() <= i32::MAX as f64 => {
-            Some(Valor::Entero(r as i64))
+    let entero = |v: &Value| match *v {
+        Value::Integer(n) if i32::try_from(n).is_ok() => Some(Value::Integer(n)),
+        Value::Real(r) if r.fract() == 0.0 && r.abs() <= i32::MAX as f64 => {
+            Some(Value::Integer(r as i64))
         }
         _ => None,
     };
     match (clase, v) {
-        (Entero | Esquema | Bool, Valor::Nulo) => None,
-        (_, Valor::Nulo) => Some(Valor::Nulo),
-        (Texto | TextoDefecto(_), Valor::Texto(_)) | (Bool | BoolNulo, Valor::Bool(_)) => {
+        (Entero | Esquema | Bool, Value::Null) => None,
+        (_, Value::Null) => Some(Value::Null),
+        (Text | TextoDefecto(_), Value::Text(_)) | (Bool | BoolNulo, Value::Bool(_)) => {
             Some(v.clone())
         }
         (Entero | Esquema | EnteroNulo, _) => entero(v),
-        (ListaTexto, Valor::Lista(l))
-            if l.iter().all(|x| matches!(x, Valor::Texto(_) | Valor::Nulo)) =>
+        (ListaTexto, Value::List(l))
+            if l.iter().all(|x| matches!(x, Value::Text(_) | Value::Null)) =>
         {
             Some(v.clone())
         }
-        (Objeto(sub), Valor::Objeto(o)) => objeto(sub, o),
-        (ListaObjetos(sub), Valor::Lista(l)) => l
+        (Objeto(sub), Value::Object(o)) => objeto(sub, o),
+        (ListaObjetos(sub), Value::List(l)) => l
             .iter()
             .map(|x| match x {
-                Valor::Nulo => Some(Valor::Nulo),
-                Valor::Objeto(o) => objeto(sub, o),
+                Value::Null => Some(Value::Null),
+                Value::Object(o) => objeto(sub, o),
                 _ => None,
             })
             .collect::<Option<Vec<_>>>()
-            .map(Valor::Lista),
+            .map(Value::List),
         _ => None,
     }
 }
 
 /// Un objeto anidado con sus campos en el orden del esquema; las claves desconocidas se ignoran.
-fn objeto(campos: &[Campo], o: &[(Texto, Valor)]) -> Option<Valor> {
+fn objeto(campos: &[Campo], o: &[(Text, Value)]) -> Option<Value> {
     campos
         .iter()
         .map(|c| {
             Some((
-                Texto::from(c.nombre),
+                Text::from(c.nombre),
                 normalizar(c.clase, buscar(o, c.nombre))?,
             ))
         })
         .collect::<Option<Vec<_>>>()
-        .map(Valor::Objeto)
+        .map(Value::Object)
 }
 
 impl Hecho {
     /// Un hecho nuevo con los valores dados y el resto por defecto. Cada valor se valida contra la
     /// clase de su campo, igual que al leer: lo que el lector no aceptaría nunca se construye
     /// (revisión PART-003). Un tipo o campo desconocido también es un error.
-    pub fn nuevo(tipo: &str, valores: &[(&str, Valor)]) -> io::Result<Hecho> {
+    pub fn nuevo(tipo: &str, valores: &[(&str, Value)]) -> io::Result<Hecho> {
         let invalido = |m: String| io::Error::new(io::ErrorKind::InvalidInput, m);
         let (tipo, campos) = *TIPOS
             .iter()
@@ -465,7 +465,7 @@ impl Hecho {
         self.tipo
     }
 
-    pub fn valor(&self, nombre: &str) -> &Valor {
+    pub fn valor(&self, nombre: &str) -> &Value {
         let i = self
             .campos
             .iter()
@@ -474,16 +474,16 @@ impl Hecho {
         &self.valores[i]
     }
 
-    pub fn texto(&self, nombre: &str) -> Option<&Texto> {
+    pub fn texto(&self, nombre: &str) -> Option<&Text> {
         match self.valor(nombre) {
-            Valor::Texto(t) => Some(t),
+            Value::Text(t) => Some(t),
             _ => None,
         }
     }
 
     pub fn entero(&self, nombre: &str) -> Option<i64> {
         match self.valor(nombre) {
-            Valor::Entero(n) => Some(*n),
+            Value::Integer(n) => Some(*n),
             _ => None,
         }
     }
@@ -492,20 +492,22 @@ impl Hecho {
     pub fn a_linea(&self) -> Vec<u8> {
         let mut s = Vec::with_capacity(256);
         s.extend_from_slice(b"{\"tipo\":");
-        json::escapar(&Texto::from(self.tipo), &mut s);
+        json::escape(&Text::from(self.tipo), &mut s);
         escribir_campos(self.campos, &self.valores, &mut s);
         s.push(b'}');
         s
     }
 
     fn desde_linea(linea: &str) -> Option<Hecho> {
-        let Valor::Objeto(o) = json::leer(linea)? else {
+        let Value::Object(o) = json::parse(linea)? else {
             return None;
         };
-        let Some(Valor::Texto(tipo)) = buscar(&o, "tipo") else {
+        let Some(Value::Text(tipo)) = buscar(&o, "tipo") else {
             return None;
         };
-        let (tipo, campos) = *TIPOS.iter().find(|(t, _)| t.as_bytes() == tipo.bytes())?;
+        let (tipo, campos) = *TIPOS
+            .iter()
+            .find(|(t, _)| t.as_bytes() == tipo.as_bytes())?;
         let valores = campos
             .iter()
             .map(|c| normalizar(c.clase, buscar(&o, c.nombre)))
@@ -518,9 +520,9 @@ impl Hecho {
     }
 }
 
-fn escribir_campos(campos: &[Campo], valores: &[Valor], s: &mut Vec<u8>) {
+fn escribir_campos(campos: &[Campo], valores: &[Value], s: &mut Vec<u8>) {
     for (c, v) in campos.iter().zip(valores) {
-        if c.omitir_nulo && *v == Valor::Nulo {
+        if c.omitir_nulo && *v == Value::Null {
             continue;
         }
         s.push(b',');
@@ -531,14 +533,14 @@ fn escribir_campos(campos: &[Campo], valores: &[Valor], s: &mut Vec<u8>) {
     }
 }
 
-fn escribir(clase: Clase, v: &Valor, s: &mut Vec<u8>) {
+fn escribir(clase: Clase, v: &Value, s: &mut Vec<u8>) {
     match v {
-        Valor::Nulo => s.extend_from_slice(b"null"),
-        Valor::Bool(b) => s.extend_from_slice(if *b { b"true" } else { b"false" }),
-        Valor::Entero(n) => s.extend_from_slice(n.to_string().as_bytes()),
-        Valor::Real(_) => unreachable!("ningún campo del registro es real"),
-        Valor::Texto(t) => json::escapar(t, s),
-        Valor::Lista(l) => {
+        Value::Null => s.extend_from_slice(b"null"),
+        Value::Bool(b) => s.extend_from_slice(if *b { b"true" } else { b"false" }),
+        Value::Integer(n) => s.extend_from_slice(n.to_string().as_bytes()),
+        Value::Real(_) => unreachable!("ningún campo del registro es real"),
+        Value::Text(t) => json::escape(t, s),
+        Value::List(l) => {
             s.push(b'[');
             for (i, x) in l.iter().enumerate() {
                 if i > 0 {
@@ -548,13 +550,13 @@ fn escribir(clase: Clase, v: &Valor, s: &mut Vec<u8>) {
             }
             s.push(b']');
         }
-        Valor::Objeto(o) => {
+        Value::Object(o) => {
             let (Objeto(sub) | ListaObjetos(sub)) = clase else {
                 unreachable!("objeto fuera de esquema")
             };
-            let valores: Vec<Valor> = sub
+            let valores: Vec<Value> = sub
                 .iter()
-                .map(|c| buscar(o, c.nombre).cloned().unwrap_or(Valor::Nulo))
+                .map(|c| buscar(o, c.nombre).cloned().unwrap_or(Value::Null))
                 .collect();
             let mut cuerpo = Vec::new();
             escribir_campos(sub, &valores, &mut cuerpo);
@@ -569,7 +571,7 @@ fn escribir(clase: Clase, v: &Valor, s: &mut Vec<u8>) {
 pub struct LineaIlegible {
     pub numero: usize,
     /// Hasta 200 unidades UTF-16, como Substring(0, 200).
-    pub contenido: Texto,
+    pub contenido: Text,
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -600,7 +602,7 @@ pub fn leer(contenido: &str) -> RegistroLeido {
                 let u: Vec<u16> = linea.encode_utf16().take(200).collect();
                 r.lineas_ilegibles.push(LineaIlegible {
                     numero: i + 1,
-                    contenido: Texto::desde_utf16(&u),
+                    contenido: Text::from_utf16(&u),
                 });
             }
         }
@@ -683,29 +685,29 @@ pub fn agregar(carpeta: &Path, conversacion_id: &str, hecho: &Hecho) -> io::Resu
 #[cfg(test)]
 pub(crate) mod pruebas {
     use super::*;
-    use crate::json::vector;
+    use crate::vector;
 
-    pub(crate) fn texto_de(v: &Valor) -> &Texto {
+    pub(crate) fn texto_de(v: &Value) -> &Text {
         match v {
-            Valor::Texto(t) => t,
+            Value::Text(t) => t,
             _ => panic!("se esperaba texto: {v:?}"),
         }
     }
 
-    pub(crate) fn str_de(v: &Valor) -> &str {
-        texto_de(v).como_str().expect("texto con surrogates")
+    pub(crate) fn str_de(v: &Value) -> &str {
+        texto_de(v).as_str().expect("texto con surrogates")
     }
 
-    pub(crate) fn campo<'a>(v: &'a Valor, nombre: &str) -> &'a Valor {
-        let Valor::Objeto(o) = v else {
+    pub(crate) fn campo<'a>(v: &'a Value, nombre: &str) -> &'a Value {
+        let Value::Object(o) = v else {
             panic!("se esperaba objeto")
         };
         buscar(o, nombre).expect(nombre)
     }
 
-    pub(crate) fn lista(v: &Valor) -> &[Valor] {
+    pub(crate) fn lista(v: &Value) -> &[Value] {
         match v {
-            Valor::Lista(l) => l,
+            Value::List(l) => l,
             _ => panic!("se esperaba lista"),
         }
     }
@@ -756,8 +758,8 @@ pub(crate) mod pruebas {
         let lineas = vector("RegistroLineas");
         let r = leer(str_de(&lista(&lineas)[1]));
         let prompt = r.hechos[0].texto("prompt").unwrap();
-        assert!(prompt.a_utf16().contains(&0xD800));
-        assert_eq!(prompt.como_str(), None);
+        assert!(prompt.to_utf16().contains(&0xD800));
+        assert_eq!(prompt.as_str(), None);
     }
 
     #[test]
@@ -769,24 +771,24 @@ pub(crate) mod pruebas {
             let entrada = str_de(campo(caso, "entrada"));
             let r = leer(entrada);
             assert_eq!(
-                Valor::Entero(r.hechos.len() as i64),
+                Value::Integer(r.hechos.len() as i64),
                 *campo(caso, "hechos"),
                 "{entrada}"
             );
-            let numeros: Vec<Valor> = r
+            let numeros: Vec<Value> = r
                 .lineas_ilegibles
                 .iter()
-                .map(|l| Valor::Entero(l.numero as i64))
+                .map(|l| Value::Integer(l.numero as i64))
                 .collect();
             assert_eq!(numeros, lista(campo(caso, "numeros")), "{entrada}");
-            let contenidos: Vec<Valor> = r
+            let contenidos: Vec<Value> = r
                 .lineas_ilegibles
                 .iter()
-                .map(|l| Valor::Texto(l.contenido.clone()))
+                .map(|l| Value::Text(l.contenido.clone()))
                 .collect();
             assert_eq!(contenidos, lista(campo(caso, "contenidos")), "{entrada}");
             assert_eq!(
-                Valor::Bool(r.ultima_linea_incompleta),
+                Value::Bool(r.ultima_linea_incompleta),
                 *campo(caso, "ultima"),
                 "{entrada}"
             );
@@ -797,40 +799,36 @@ pub(crate) mod pruebas {
     fn un_valor_que_no_es_de_la_clase_del_campo_no_construye_el_hecho() {
         // revisión PART-003: antes escribía una línea que el lector vuelve ilegible o llegaba a
         // unreachable! con un Valor::Real.
-        let malos: &[(&str, &str, Valor)] = &[
-            ("ronda", "indice", Valor::Texto("3".into())),
-            ("ronda", "indice", Valor::Real(0.5)),
-            ("ronda", "prompt", Valor::Real(1.0)),
-            ("conversacion", "esPrueba", Valor::Nulo),
-            ("intento", "ok", Valor::Entero(1)),
-            (
-                "hallazgo",
-                "etiquetas",
-                Valor::Lista(vec![Valor::Real(2.0)]),
-            ),
+        let malos: &[(&str, &str, Value)] = &[
+            ("ronda", "indice", Value::Text("3".into())),
+            ("ronda", "indice", Value::Real(0.5)),
+            ("ronda", "prompt", Value::Real(1.0)),
+            ("conversacion", "esPrueba", Value::Null),
+            ("intento", "ok", Value::Integer(1)),
+            ("hallazgo", "etiquetas", Value::List(vec![Value::Real(2.0)])),
             (
                 "respuesta",
                 "procedencia",
-                Valor::Objeto(vec![("quiescenceMs".into(), Valor::Real(1.5))]),
+                Value::Object(vec![("quiescenceMs".into(), Value::Real(1.5))]),
             ),
             (
                 "respuesta-redactor",
                 "selloVerificaciones",
-                Valor::Lista(vec![Valor::Texto("A".into())]),
+                Value::List(vec![Value::Text("A".into())]),
             ),
         ];
         for (tipo, campo, v) in malos {
             let r = Hecho::nuevo(tipo, &[(campo, v.clone())]);
             assert!(r.is_err(), "{tipo}.{campo} = {v:?} construyó el hecho");
         }
-        let bueno = Hecho::nuevo("ronda", &[("indice", Valor::Entero(2))]).unwrap();
+        let bueno = Hecho::nuevo("ronda", &[("indice", Value::Integer(2))]).unwrap();
         let leido = leer(&String::from_utf8(bueno.a_linea()).unwrap());
         assert_eq!(leido.hechos, vec![bueno]);
     }
 
     #[test]
     fn un_hecho_nuevo_usa_los_valores_por_defecto_de_la_unity() {
-        let h = Hecho::nuevo("pregunta-declarada", &[("id", Valor::Texto("p".into()))]).unwrap();
+        let h = Hecho::nuevo("pregunta-declarada", &[("id", Value::Text("p".into()))]).unwrap();
         assert_eq!(
             String::from_utf8(h.a_linea()).unwrap(),
             r#"{"tipo":"pregunta-declarada","esquema":1,"id":"p","rondaId":null,"texto":null,"declaradaEn":null,"procedencia":"declarado-por-usuario"}"#
@@ -867,8 +865,8 @@ pub(crate) mod pruebas {
     fn agregar_escribe_una_linea_al_final_sin_bom() {
         let dir = std::env::temp_dir().join(format!("cc-registro-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let a = Hecho::nuevo("conversacion", &[("id", Valor::Texto("c".into()))]).unwrap();
-        let b = Hecho::nuevo("ronda", &[("id", Valor::Texto("r".into()))]).unwrap();
+        let a = Hecho::nuevo("conversacion", &[("id", Value::Text("c".into()))]).unwrap();
+        let b = Hecho::nuevo("ronda", &[("id", Value::Text("r".into()))]).unwrap();
         agregar(&dir, "c", &a).unwrap();
         agregar(&dir, "c", &b).unwrap();
         let bytes = fs::read(ruta_archivo(&dir, "c")).unwrap();
@@ -904,7 +902,7 @@ pub(crate) mod pruebas {
         let l = r#"{"tipo":"conversacion","esquema":1,"id":"c","creadaEn":"2026-10-06T09:00:00.000-03:00","titulo":null,"esPrueba":false}"#;
         let h = &leer(l).hechos[0];
         assert_eq!(
-            h.texto("creadaEn").unwrap().como_str(),
+            h.texto("creadaEn").unwrap().as_str(),
             Some("2026-10-06T09:00:00.000-03:00")
         );
         assert_eq!(h.a_linea(), l.as_bytes());
@@ -913,7 +911,7 @@ pub(crate) mod pruebas {
     #[test]
     fn un_registro_con_bom_no_aporta_hechos() {
         let dir = carpeta_temporal("bom");
-        let h = Hecho::nuevo("conversacion", &[("id", Valor::Texto("c".into()))]).unwrap();
+        let h = Hecho::nuevo("conversacion", &[("id", Value::Text("c".into()))]).unwrap();
         fs::create_dir_all(dir.join("conversaciones")).unwrap();
         let mut b = vec![0xEF, 0xBB, 0xBF];
         b.extend(h.a_linea());
@@ -925,7 +923,7 @@ pub(crate) mod pruebas {
         assert!(
             r.lineas_ilegibles[0]
                 .contenido
-                .a_utf16()
+                .to_utf16()
                 .starts_with(&[0xFEFF])
         );
         fs::remove_dir_all(&dir).unwrap();
@@ -940,13 +938,13 @@ pub(crate) mod pruebas {
         agregar(
             &dir,
             "c",
-            &Hecho::nuevo("conversacion", &[("id", Valor::Texto("c".into()))]).unwrap(),
+            &Hecho::nuevo("conversacion", &[("id", Value::Text("c".into()))]).unwrap(),
         )
         .unwrap();
         agregar(
             &dir,
             "c",
-            &Hecho::nuevo("ronda", &[("id", Valor::Texto("r".into()))]).unwrap(),
+            &Hecho::nuevo("ronda", &[("id", Value::Text("r".into()))]).unwrap(),
         )
         .unwrap();
         let ruta = ruta_archivo(&dir, "c");
@@ -979,10 +977,10 @@ pub(crate) mod pruebas {
         let r = leer(&texto);
         // Solo números de línea y nombres de claves: nunca valores del registro real.
         let claves = |l: &[u8]| -> Vec<String> {
-            match json::leer(std::str::from_utf8(l).unwrap_or("")) {
-                Some(Valor::Objeto(o)) => o
+            match json::parse(std::str::from_utf8(l).unwrap_or("")) {
+                Some(Value::Object(o)) => o
                     .iter()
-                    .map(|(k, _)| k.para_mostrar().into_owned())
+                    .map(|(k, _)| k.to_string_lossy().into_owned())
                     .collect(),
                 _ => vec!["(no es objeto)".into()],
             }
@@ -1048,7 +1046,7 @@ pub(crate) mod pruebas {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(dir.join("conversaciones")).unwrap();
         fs::write(ruta_archivo(&dir, "c"), "{\"tipo\":\"ron").unwrap();
-        let a = Hecho::nuevo("conversacion", &[("id", Valor::Texto("c".into()))]).unwrap();
+        let a = Hecho::nuevo("conversacion", &[("id", Value::Text("c".into()))]).unwrap();
         agregar(&dir, "c", &a).unwrap();
         let r = leer_archivo(&dir, "c").unwrap();
         assert_eq!(r.hechos, vec![a.clone()]);
@@ -1068,7 +1066,7 @@ pub(crate) mod pruebas {
         // revisión PART-003: el id forma parte de la ruta.
         let dir = std::env::temp_dir().join(format!("cc-registro-id-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        let a = Hecho::nuevo("conversacion", &[("id", Valor::Texto("c".into()))]).unwrap();
+        let a = Hecho::nuevo("conversacion", &[("id", Value::Text("c".into()))]).unwrap();
         for malo in ["../fuera", r"..\fuera", "a/b", r"C:\x", "..", ""] {
             let e = agregar(&dir, malo, &a).unwrap_err();
             assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{malo:?}");

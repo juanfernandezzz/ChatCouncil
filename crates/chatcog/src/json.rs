@@ -1,23 +1,23 @@
-//! JSON a mano, sin dependencias (D12, ADR-0008): el lector porta JsonEstricto.cs (semántica de
-//! JSON.parse, un \uXXXX puede dejar un surrogate suelto) y `escapar` porta Registro.Escapar
-//! (JSON.stringify: escapa comillas, barra, controles y surrogates sueltos; lo demás va crudo).
+//! JSON without dependencies. It reads like `JSON.parse` (a `\uXXXX` may leave a lone surrogate) and writes like
+//! `JSON.stringify`.
 
-use crate::texto::Texto;
+use crate::text::Text;
 
+/// A JSON value.
 #[derive(Debug, Clone, PartialEq)]
-pub enum Valor {
-    Nulo,
+pub enum Value {
+    Null,
     Bool(bool),
-    Entero(i64),
+    Integer(i64),
     Real(f64),
-    Texto(Texto),
-    Lista(Vec<Valor>),
-    /// En orden de aparición; con un nombre repetido gana el último, en la posición del primero.
-    Objeto(Vec<(Texto, Valor)>),
+    Text(Text),
+    List(Vec<Value>),
+    /// In order of appearance; a repeated name keeps its last value, in the position of the first.
+    Object(Vec<(Text, Value)>),
 }
 
-/// Lee un valor JSON entero; None si no es JSON válido para JSON.parse.
-pub fn leer(s: &str) -> Option<Valor> {
+/// Reads one whole JSON value; `None` when `JSON.parse` would reject it.
+pub fn parse(s: &str) -> Option<Value> {
     let b = s.as_bytes();
     let mut i = 0;
     let v = valor(b, &mut i, 0)?;
@@ -25,8 +25,7 @@ pub fn leer(s: &str) -> Option<Valor> {
     (i == b.len()).then_some(v)
 }
 
-/// Tope de contenedores anidados. Ningún hecho pasa de tres niveles; la Unity rechaza las líneas más
-/// hondas en Newtonsoft (MaxDepth 64) y sin tope la recursión desborda la pila.
+/// Tope de contenedores anidados: sin él, la recursión desborda la pila.
 const HONDURA_MAXIMA: usize = 64;
 
 fn blancos(b: &[u8], i: &mut usize) {
@@ -35,29 +34,29 @@ fn blancos(b: &[u8], i: &mut usize) {
     }
 }
 
-fn valor(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Valor> {
+fn valor(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Value> {
     blancos(b, i);
     match *b.get(*i)? {
         b'{' => objeto(b, i, abiertos),
         b'[' => lista(b, i, abiertos),
-        b'"' => texto(b, i).map(Valor::Texto),
-        b't' => palabra(b, i, b"true", Valor::Bool(true)),
-        b'f' => palabra(b, i, b"false", Valor::Bool(false)),
-        b'n' => palabra(b, i, b"null", Valor::Nulo),
+        b'"' => texto(b, i).map(Value::Text),
+        b't' => palabra(b, i, b"true", Value::Bool(true)),
+        b'f' => palabra(b, i, b"false", Value::Bool(false)),
+        b'n' => palabra(b, i, b"null", Value::Null),
         _ => numero(b, i),
     }
 }
 
-fn objeto(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Valor> {
+fn objeto(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Value> {
     if abiertos >= HONDURA_MAXIMA {
         return None;
     }
-    let mut o: Vec<(Texto, Valor)> = Vec::new();
+    let mut o: Vec<(Text, Value)> = Vec::new();
     *i += 1;
     blancos(b, i);
     if b.get(*i) == Some(&b'}') {
         *i += 1;
-        return Some(Valor::Objeto(o));
+        return Some(Value::Object(o));
     }
     loop {
         blancos(b, i);
@@ -80,14 +79,14 @@ fn objeto(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Valor> {
             Some(b',') => *i += 1,
             Some(b'}') => {
                 *i += 1;
-                return Some(Valor::Objeto(o));
+                return Some(Value::Object(o));
             }
             _ => return None,
         }
     }
 }
 
-fn lista(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Valor> {
+fn lista(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Value> {
     if abiertos >= HONDURA_MAXIMA {
         return None;
     }
@@ -96,7 +95,7 @@ fn lista(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Valor> {
     blancos(b, i);
     if b.get(*i) == Some(&b']') {
         *i += 1;
-        return Some(Valor::Lista(a));
+        return Some(Value::List(a));
     }
     loop {
         a.push(valor(b, i, abiertos + 1)?);
@@ -105,16 +104,16 @@ fn lista(b: &[u8], i: &mut usize, abiertos: usize) -> Option<Valor> {
             Some(b',') => *i += 1,
             Some(b']') => {
                 *i += 1;
-                return Some(Valor::Lista(a));
+                return Some(Value::List(a));
             }
             _ => return None,
         }
     }
 }
 
-fn texto(b: &[u8], i: &mut usize) -> Option<Texto> {
+fn texto(b: &[u8], i: &mut usize) -> Option<Text> {
     *i += 1;
-    let mut t = Texto::default();
+    let mut t = Text::default();
     loop {
         // Tramo sin comillas, barras ni controles: se copia de una vez (los bytes ≥ 0x80 son UTF-8 válido).
         let inicio = *i;
@@ -122,7 +121,7 @@ fn texto(b: &[u8], i: &mut usize) -> Option<Texto> {
             *i += 1;
         }
         if *i > inicio {
-            t.empujar_str(std::str::from_utf8(&b[inicio..*i]).ok()?);
+            t.push_str(std::str::from_utf8(&b[inicio..*i]).ok()?);
         }
         let c = *b.get(*i)?;
         *i += 1;
@@ -149,12 +148,12 @@ fn texto(b: &[u8], i: &mut usize) -> Option<Texto> {
                 }
                 let codigo = u32::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?;
                 *i += 4;
-                t.empujar(codigo); // un surrogate suelto queda tal cual, como en JSON.parse
+                t.push_code_point(codigo); // un surrogate suelto queda tal cual, como en JSON.parse
                 continue;
             }
             _ => return None,
         };
-        t.empujar(simple as u32);
+        t.push_code_point(simple as u32);
     }
 }
 
@@ -162,7 +161,7 @@ fn digito(b: &[u8], i: usize) -> bool {
     b.get(i).is_some_and(u8::is_ascii_digit)
 }
 
-fn numero(b: &[u8], i: &mut usize) -> Option<Valor> {
+fn numero(b: &[u8], i: &mut usize) -> Option<Value> {
     let inicio = *i;
     if b.get(*i) == Some(&b'-') {
         *i += 1;
@@ -202,12 +201,12 @@ fn numero(b: &[u8], i: &mut usize) -> Option<Valor> {
     }
     let s = std::str::from_utf8(&b[inicio..*i]).ok()?;
     if entero && let Ok(n) = s.parse::<i64>() {
-        return Some(Valor::Entero(n));
+        return Some(Value::Integer(n));
     }
-    s.parse::<f64>().ok().map(Valor::Real)
+    s.parse::<f64>().ok().map(Value::Real)
 }
 
-fn palabra(b: &[u8], i: &mut usize, p: &[u8], v: Valor) -> Option<Valor> {
+fn palabra(b: &[u8], i: &mut usize, p: &[u8], v: Value) -> Option<Value> {
     if b.get(*i..*i + p.len())? != p {
         return None;
     }
@@ -215,9 +214,9 @@ fn palabra(b: &[u8], i: &mut usize, p: &[u8], v: Valor) -> Option<Valor> {
     Some(v)
 }
 
-/// Escribe el texto entre comillas exactamente como JSON.stringify (y Registro.Escapar de la Unity).
-pub fn escapar(t: &Texto, salida: &mut Vec<u8>) {
-    let b = t.bytes();
+/// Writes the text between quotes, exactly like `JSON.stringify`.
+pub fn escape(t: &Text, salida: &mut Vec<u8>) {
+    let b = t.as_bytes();
     salida.push(b'"');
     let mut i = 0;
     while i < b.len() {
@@ -251,8 +250,8 @@ pub fn escapar(t: &Texto, salida: &mut Vec<u8>) {
     salida.push(b'"');
 }
 
-/// El valor como JSON compacto, como JSON.stringify; los textos con `escapar`.
-pub fn escribir(v: &Valor, salida: &mut Vec<u8>) {
+/// Writes the value as compact JSON, like `JSON.stringify`.
+pub fn write(v: &Value, salida: &mut Vec<u8>) {
     fn lista<T>(
         salida: &mut Vec<u8>,
         abre: u8,
@@ -270,94 +269,85 @@ pub fn escribir(v: &Valor, salida: &mut Vec<u8>) {
         salida.push(cierra);
     }
     match v {
-        Valor::Nulo => salida.extend_from_slice(b"null"),
-        Valor::Bool(b) => salida.extend_from_slice(if *b { b"true" } else { b"false" }),
-        Valor::Entero(n) => salida.extend_from_slice(n.to_string().as_bytes()),
+        Value::Null => salida.extend_from_slice(b"null"),
+        Value::Bool(b) => salida.extend_from_slice(if *b { b"true" } else { b"false" }),
+        Value::Integer(n) => salida.extend_from_slice(n.to_string().as_bytes()),
         // Como JSON.stringify: NaN e infinito no son JSON y van como null.
-        Valor::Real(r) if !r.is_finite() => salida.extend_from_slice(b"null"),
-        Valor::Real(r) => salida.extend_from_slice(r.to_string().as_bytes()),
-        Valor::Texto(t) => escapar(t, salida),
-        Valor::Lista(l) => lista(salida, b'[', b']', l, escribir),
-        Valor::Objeto(o) => lista(salida, b'{', b'}', o, |(k, v), s| {
-            escapar(k, s);
+        Value::Real(r) if !r.is_finite() => salida.extend_from_slice(b"null"),
+        Value::Real(r) => salida.extend_from_slice(r.to_string().as_bytes()),
+        Value::Text(t) => escape(t, salida),
+        Value::List(l) => lista(salida, b'[', b']', l, write),
+        Value::Object(o) => lista(salida, b'{', b'}', o, |(k, v), s| {
+            escape(k, s);
             s.push(b':');
-            escribir(v, s);
+            write(v, s);
         }),
     }
-}
-
-#[cfg(test)]
-pub(crate) fn vector(nombre: &str) -> Valor {
-    let ruta = format!(
-        "{}/../../tests/vectores/{nombre}.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    leer(&std::fs::read_to_string(ruta).unwrap()).expect("vector ilegible")
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
 
-    fn t(s: &str) -> Texto {
-        Texto::from(s)
+    fn t(s: &str) -> Text {
+        Text::from(s)
     }
 
     #[test]
     fn un_real_no_finito_se_escribe_null_como_json_stringify() {
-        // Revisión PART-013, hallazgo 1: NaN e infinito no son JSON; la página no podría leer la spec.
+        // NaN e infinito no son JSON: la página no podría leer la descripción.
         for r in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut b = Vec::new();
-            escribir(&Valor::Lista(vec![Valor::Real(r)]), &mut b);
+            write(&Value::List(vec![Value::Real(r)]), &mut b);
             assert_eq!(b, b"[null]");
         }
     }
 
     #[test]
     fn escribir_y_leer_dan_el_mismo_valor() {
-        let suelto = Texto::desde_utf16(&[0x61, 0xD800, 0x62]);
-        let v = Valor::Objeto(vec![
+        let suelto = Text::from_utf16(&[0x61, 0xD800, 0x62]);
+        let v = Value::Object(vec![
             (
                 t("a"),
-                Valor::Lista(vec![Valor::Nulo, Valor::Bool(true), Valor::Entero(-3)]),
+                Value::List(vec![Value::Null, Value::Bool(true), Value::Integer(-3)]),
             ),
-            (t("b\"c"), Valor::Texto(suelto)),
-            (t("r"), Valor::Real(0.5)),
-            (t("o"), Valor::Objeto(vec![])),
+            (t("b\"c"), Value::Text(suelto)),
+            (t("r"), Value::Real(0.5)),
+            (t("o"), Value::Object(vec![])),
         ]);
         let mut s = Vec::new();
-        escribir(&v, &mut s);
+        write(&v, &mut s);
         let s = String::from_utf8(s).unwrap();
         assert_eq!(
             s,
             r#"{"a":[null,true,-3],"b\"c":"a\ud800b","r":0.5,"o":{}}"#
         );
-        assert_eq!(leer(&s), Some(v));
+        assert_eq!(parse(&s), Some(v));
     }
 
     #[test]
     fn lee_como_json_parse() {
         assert_eq!(
-            leer(r#" {"a":[1,-2.5e1,true,null],"b":"x\/\u00f1"} "#),
-            Some(Valor::Objeto(vec![
+            parse(r#" {"a":[1,-2.5e1,true,null],"b":"x\/\u00f1"} "#),
+            Some(Value::Object(vec![
                 (
                     t("a"),
-                    Valor::Lista(vec![
-                        Valor::Entero(1),
-                        Valor::Real(-25.0),
-                        Valor::Bool(true),
-                        Valor::Nulo
+                    Value::List(vec![
+                        Value::Integer(1),
+                        Value::Real(-25.0),
+                        Value::Bool(true),
+                        Value::Null
                     ])
                 ),
-                (t("b"), Valor::Texto(t("x/ñ"))),
+                (t("b"), Value::Text(t("x/ñ"))),
             ]))
         );
         // nombre repetido: gana el último, en la posición del primero
         assert_eq!(
-            leer(r#"{"a":1,"b":2,"a":3}"#),
-            Some(Valor::Objeto(vec![
-                (t("a"), Valor::Entero(3)),
-                (t("b"), Valor::Entero(2))
+            parse(r#"{"a":1,"b":2,"a":3}"#),
+            Some(Value::Object(vec![
+                (t("a"), Value::Integer(3)),
+                (t("b"), Value::Integer(2))
             ]))
         );
     }
@@ -379,27 +369,27 @@ mod pruebas {
             "\u{a0}1",
             "/*c*/1",
         ] {
-            assert_eq!(leer(malo), None, "{malo:?}");
+            assert_eq!(parse(malo), None, "{malo:?}");
         }
     }
 
     #[test]
     fn un_surrogate_suelto_se_lee_y_se_reescribe_igual() {
-        let v = leer(r#""a\ud800b\ud83d\ude00\udc00""#).unwrap();
-        let Valor::Texto(x) = v else { panic!() };
+        let v = parse(r#""a\ud800b\ud83d\ude00\udc00""#).unwrap();
+        let Value::Text(x) = v else { panic!() };
         assert_eq!(
-            x.a_utf16(),
+            x.to_utf16(),
             vec![0x61, 0xD800, 0x62, 0xD83D, 0xDE00, 0xDC00]
         );
         let mut s = Vec::new();
-        escapar(&x, &mut s);
+        escape(&x, &mut s);
         assert_eq!(String::from_utf8(s).unwrap(), "\"a\\ud800b😀\\udc00\"");
     }
 
     #[test]
     fn escapa_como_json_stringify() {
         let mut s = Vec::new();
-        escapar(
+        escape(
             &t("\"\\\u{8}\u{c}\n\r\t\u{1}\u{1f}\u{7f} ñ\u{2028}/"),
             &mut s,
         );
@@ -411,10 +401,10 @@ mod pruebas {
 
     #[test]
     fn un_anidamiento_profundo_es_ilegible_y_no_tumba_el_proceso() {
-        // revisión PART-003: sin tope, esto desborda la pila.
-        assert_eq!(leer(&"[".repeat(200_000)), None);
-        assert_eq!(leer(&"{\"a\":".repeat(100_000)), None);
+        // Sin tope, esto desborda la pila.
+        assert_eq!(parse(&"[".repeat(200_000)), None);
+        assert_eq!(parse(&"{\"a\":".repeat(100_000)), None);
         let hondo = format!("{}{}", "[".repeat(64), "]".repeat(64));
-        assert!(leer(&hondo).is_some());
+        assert!(parse(&hondo).is_some());
     }
 }

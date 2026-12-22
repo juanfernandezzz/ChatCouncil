@@ -2,8 +2,8 @@
 //! RON-001 a RON-008, RON-012, RON-016, RON-017 e INV-RON-001 e INV-RON-002. La máquina de la ronda
 //! (captura, paso siguiente y estado de cada panel) vive en la Puerta.
 
-use crate::json::{self, Valor};
-use crate::texto::Texto;
+use chatcog::Text;
+use chatcog::json::{self, Value};
 
 /// RON-001: los diez, en el orden de la configuración y del pool.
 pub use crate::revision_pares::CONOCIDOS;
@@ -136,19 +136,19 @@ impl RolesElegidos {
     }
 }
 
-fn campo<'a>(o: &'a [(Texto, Valor)], nombre: &str) -> Option<&'a Valor> {
+fn campo<'a>(o: &'a [(Text, Value)], nombre: &str) -> Option<&'a Value> {
     o.iter()
-        .find(|(k, _)| k.como_str() == Some(nombre))
+        .find(|(k, _)| k.as_str() == Some(nombre))
         .map(|(_, v)| v)
 }
 
 /// RON-005: los proveedores guardados, en el orden de `conocidos`; None si no hay archivo, es
 /// ilegible o no queda ninguno: se cargan todos.
 pub fn leer_seleccion(contenido: Option<&str>, conocidos: &[&str]) -> Option<Vec<String>> {
-    let Some(Valor::Objeto(o)) = json::leer(contenido?) else {
+    let Some(Value::Object(o)) = json::parse(contenido?) else {
         return None;
     };
-    let Some(Valor::Lista(proveedores)) = campo(&o, "proveedores") else {
+    let Some(Value::List(proveedores)) = campo(&o, "proveedores") else {
         return None;
     };
     let validos: Vec<String> = conocidos
@@ -156,7 +156,7 @@ pub fn leer_seleccion(contenido: Option<&str>, conocidos: &[&str]) -> Option<Vec
         .filter(|id| {
             proveedores
                 .iter()
-                .any(|p| matches!(p, Valor::Texto(t) if t.como_str() == Some(**id)))
+                .any(|p| matches!(p, Value::Text(t) if t.as_str() == Some(**id)))
         })
         .map(|id| id.to_string())
         .collect();
@@ -182,27 +182,27 @@ pub fn leer_roles_con(
     if !conocidos.contains(&defecto.verificador3.as_str()) {
         defecto.verificador3.clear();
     }
-    let Some(json) = contenido.and_then(json::leer) else {
+    let Some(json) = contenido.and_then(json::parse) else {
         return defecto;
     };
-    let o: &[(Texto, Valor)] = match &json {
-        Valor::Nulo => return defecto,
-        Valor::Objeto(o) => o,
+    let o: &[(Text, Value)] = match &json {
+        Value::Null => return defecto,
+        Value::Object(o) => o,
         _ => &[],
     };
     let valido_en = |nombre: &str, por_defecto: &str, extra: &[&str]| match campo(o, nombre) {
-        Some(Valor::Texto(t))
-            if t.como_str()
+        Some(Value::Text(t))
+            if t.as_str()
                 .is_some_and(|s| conocidos.contains(&s) || extra.contains(&s)) =>
         {
-            t.para_mostrar().into_owned()
+            t.to_string_lossy().into_owned()
         }
         _ => por_defecto.to_string(),
     };
     let valido = |nombre: &str, por_defecto: &str| valido_en(nombre, por_defecto, &[]);
     // verificador1 ?? verificador de TypeScript: solo un null o un campo ausente pasan al viejo.
     let campo1 = match campo(o, "verificador1") {
-        None | Some(Valor::Nulo) => "verificador",
+        None | Some(Value::Null) => "verificador",
         _ => "verificador1",
     };
     // Sin integrador guardado, el redactor que falte es el de defecto; con él, el redactor que falte es él (RON-005).
@@ -221,7 +221,7 @@ pub fn leer_roles_con(
     // archivo anterior con Perplexity de verificador conserva sus roles y queda sin tercero.
     let redactor = valido_en("redactor", &sin_redactor, solo_panel);
     let verificador3 = match campo(o, "verificador3") {
-        Some(Valor::Texto(t)) if t.como_str() == Some("") => String::new(),
+        Some(Value::Text(t)) if t.as_str() == Some("") => String::new(),
         _ => {
             let v = valido("verificador3", "");
             let choca =
@@ -308,11 +308,11 @@ pub fn leer_investigadores(
     conocidos: &[&str],
     roles: &RolesElegidos,
 ) -> Vec<String> {
-    let guardados = match contenido.and_then(json::leer) {
-        Some(Valor::Objeto(o)) => match campo(&o, "investigadores") {
-            Some(Valor::Lista(l)) => Some(depurar(
+    let guardados = match contenido.and_then(json::parse) {
+        Some(Value::Object(o)) => match campo(&o, "investigadores") {
+            Some(Value::List(l)) => Some(depurar(
                 l.iter().filter_map(|v| match v {
-                    Valor::Texto(t) => t.como_str(),
+                    Value::Text(t) => t.as_str(),
                     _ => None,
                 }),
                 conocidos,
@@ -415,7 +415,7 @@ pub fn guardar_con(
     }
     let cadena = |s: &str| {
         let mut b = Vec::new();
-        json::escapar(&Texto::from(s), &mut b);
+        json::escape(&Text::from(s), &mut b);
         String::from_utf8(b).expect("escapar deja UTF-8 si la entrada lo es")
     };
     let lista = |ids: &mut dyn Iterator<Item = &str>| {
@@ -482,11 +482,11 @@ pub fn recordatorio(etapa: &str) -> &'static str {
 /// escribe. Devuelve el mensaje de la interfaz; Err si es el de error.
 pub fn declarar(
     puerta: &mut crate::puerta::Puerta,
-    texto: &Texto,
+    texto: &Text,
 ) -> std::io::Result<Result<&'static str, &'static str>> {
     // string.IsNullOrWhiteSpace: un surrogate suelto no es blanco.
     if texto
-        .puntos()
+        .code_points()
         .all(|c| char::from_u32(c).is_some_and(char::is_whitespace))
     {
         return Ok(Err(DECLARADA_VACIA));
@@ -670,21 +670,21 @@ mod pruebas {
             ]
         );
     }
-    use crate::json::vector;
     use crate::registro::pruebas::{campo as de, lista, str_de};
+    use crate::vector;
 
-    fn strs(v: &Valor) -> Vec<&str> {
+    fn strs(v: &Value) -> Vec<&str> {
         lista(v).iter().map(str_de).collect()
     }
 
-    fn opcion(v: &Valor) -> Option<&str> {
+    fn opcion(v: &Value) -> Option<&str> {
         match v {
-            Valor::Nulo => None,
+            Value::Null => None,
             v => Some(str_de(v)),
         }
     }
 
-    fn roles_de(v: &Valor) -> RolesElegidos {
+    fn roles_de(v: &Value) -> RolesElegidos {
         RolesElegidos::new(
             str_de(de(v, "integrador")),
             str_de(de(v, "verificador1")),
@@ -730,12 +730,12 @@ mod pruebas {
         assert_eq!(lista(&v).len(), 18);
         for caso in lista(&v) {
             let contenido = opcion(de(caso, "contenido"));
-            let esperada = json::leer(str_de(de(caso, "seleccion"))).unwrap();
-            let leida = leer_seleccion(contenido, &CONOCIDOS).map_or(Valor::Nulo, |l| {
-                Valor::Lista(l.iter().map(|s| Valor::Texto(s.as_str().into())).collect())
+            let esperada = json::parse(str_de(de(caso, "seleccion"))).unwrap();
+            let leida = leer_seleccion(contenido, &CONOCIDOS).map_or(Value::Null, |l| {
+                Value::List(l.iter().map(|s| Value::Text(s.as_str().into())).collect())
             });
             assert_eq!(leida, esperada, "{contenido:?}");
-            let roles = json::leer(str_de(de(caso, "roles"))).unwrap();
+            let roles = json::parse(str_de(de(caso, "roles"))).unwrap();
             // D38.1: donde la Unity espera el defecto de un rol (deepseek integra, glm y qwen verifican,
             // deepseek redacta), aquí va el defecto nuevo de ese rol.
             let u = RolesElegidos::new("deepseek", "glm", "qwen", "deepseek");
@@ -919,7 +919,7 @@ mod pruebas {
     fn ronda_el_pool_son_todos_menos_los_roles() {
         let v = vector("Pooles");
         for caso in lista(&v) {
-            let roles = roles_de(&json::leer(str_de(de(caso, "roles"))).unwrap());
+            let roles = roles_de(&json::parse(str_de(de(caso, "roles"))).unwrap());
             assert_eq!(
                 pool_de_investigadores(&CONOCIDOS, &roles),
                 strs(de(caso, "pool"))

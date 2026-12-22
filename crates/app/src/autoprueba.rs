@@ -6,8 +6,8 @@ use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
-use nucleo::json::Valor;
-use nucleo::texto::Texto;
+use chatcog::Text;
+use chatcog::json::Value;
 use paneles::{ESPERA_CORRER, ESPERA_ESCRIBIR, Navegador, Panel, SWITCHES};
 
 use crate::hilo::HiloNucleo;
@@ -257,16 +257,16 @@ fn spec(proveedor: &str) -> Result<String, String> {
 }
 
 /// La spec con un campo cambiado, como malo["composer"]["selector"] = … en la Unity.
-fn con_campo(spec: &str, ruta: &[&str], valor: Valor) -> Result<String, String> {
-    let mut v = nucleo::json::leer(spec).ok_or("la spec no es JSON")?;
+fn con_campo(spec: &str, ruta: &[&str], valor: Value) -> Result<String, String> {
+    let mut v = chatcog::json::parse(spec).ok_or("la spec no es JSON")?;
     let mut c = &mut v;
     for k in ruta {
-        let Valor::Objeto(o) = c else {
+        let Value::Object(o) = c else {
             return Err(format!("la spec no es un objeto antes de {k}"));
         };
         c = &mut o
             .iter_mut()
-            .find(|(n, _)| n.como_str() == Some(k))
+            .find(|(n, _)| n.as_str() == Some(k))
             .ok_or_else(|| format!("la spec no tiene {k}"))?
             .1;
     }
@@ -275,46 +275,46 @@ fn con_campo(spec: &str, ruta: &[&str], valor: Valor) -> Result<String, String> 
 }
 
 /// El valor como JSON compacto, como ToString(Formatting.None).
-fn json(v: &Valor) -> String {
+fn json(v: &Value) -> String {
     let mut b = Vec::new();
-    nucleo::json::escribir(v, &mut b);
+    chatcog::json::write(v, &mut b);
     String::from_utf8_lossy(&b).into_owned()
 }
 
 /// El campo al final de la ruta, como l["archivos"]["leidos"].
-fn en<'a>(v: &'a Valor, ruta: &[&str]) -> Option<&'a Valor> {
+fn en<'a>(v: &'a Value, ruta: &[&str]) -> Option<&'a Value> {
     ruta.iter().try_fold(v, |v, k| match v {
-        Valor::Objeto(o) => o
+        Value::Object(o) => o
             .iter()
-            .find(|(n, _)| n.como_str() == Some(k))
+            .find(|(n, _)| n.as_str() == Some(k))
             .map(|(_, v)| v),
         _ => None,
     })
 }
 
 /// (string) de un campo: el texto, o "" si falta o no es texto.
-fn txt(v: Option<&Valor>) -> String {
+fn txt(v: Option<&Value>) -> String {
     match v {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     }
 }
 
-fn num(v: Option<&Valor>) -> Option<i64> {
+fn num(v: Option<&Value>) -> Option<i64> {
     match v {
-        Some(Valor::Entero(n)) => Some(*n),
+        Some(Value::Integer(n)) => Some(*n),
         _ => None,
     }
 }
 
-fn mostrar(t: &Option<Texto>) -> String {
+fn mostrar(t: &Option<Text>) -> String {
     t.as_ref()
-        .map_or("null".into(), |t| t.para_mostrar().into_owned())
+        .map_or("null".into(), |t| t.to_string_lossy().into_owned())
 }
 
 /// Largo en unidades UTF-16, como string.Length.
-fn largo(t: &Texto) -> usize {
-    t.a_utf16().len()
+fn largo(t: &Text) -> usize {
+    t.to_utf16().len()
 }
 
 /// Un panel nuevo en su perfil, con una página de prueba cargada (Paneles.Crear).
@@ -336,7 +336,7 @@ async fn escritura(
     ventana: &slint::Window,
 ) -> Result<(), String> {
     let base = "Línea uno, con ñ: áéíóú ü\nLínea dos\n\nLínea cuatro, tras una vacía\n  sangría de dos espacios";
-    let texto = Texto::from(base);
+    let texto = Text::from(base);
     // chatgpt y mistral: ProseMirror, un párrafo por línea.
     for (perfil, proveedor, nombre) in [
         (
@@ -363,7 +363,7 @@ async fn escritura(
         a.anotar(e.is_ok() && igual, nombre, &detalle);
     }
     // Saltos de Windows (\r\n), como una pregunta pegada del portapapeles: cada \r no puede volverse otro salto.
-    let con_crlf = Texto::from(format!(
+    let con_crlf = Text::from(format!(
         "{}\r\n\r\nFinal tras una línea vacía",
         base.replace('\n', "\r\n")
     ));
@@ -380,7 +380,7 @@ async fn escritura(
         let leido = p.leer_compositor(&s).await?;
         let l = leido.clone().unwrap_or_default();
         let verificado = nucleo::revision_pares::verificar_igualdad(&con_crlf, &l);
-        let sin_cr = leido.is_some() && !l.para_mostrar().contains('\r');
+        let sin_cr = leido.is_some() && !l.to_string_lossy().contains('\r');
         let detalle = verificado
             .clone()
             .unwrap_or_else(|| format!("{} caracteres, igual al texto con \\n", largo(&l)));
@@ -393,7 +393,7 @@ async fn escritura(
     // Una skill elegida en el sitio es una píldora no editable en el compositor: no es un borrador y se conserva.
     let p = abrir(navegador, ventana, "prueba-e2b", "mistral.html").await?;
     let s = spec("mistral")?;
-    let selector = nucleo::json::leer(&s)
+    let selector = chatcog::json::parse(&s)
         .and_then(|v| en(&v, &["composer", "selector"]).cloned())
         .ok_or("la spec de mistral no tiene composer.selector")?;
     p.ejecutar(&format!(
@@ -409,7 +409,7 @@ async fn escritura(
         == "true";
     let recortado = leido
         .as_ref()
-        .is_some_and(|l| l.para_mostrar().trim() == base);
+        .is_some_and(|l| l.to_string_lossy().trim() == base);
     a.anotar(
         e.is_ok() && recortado && pildora,
         "escritura junto a una skill elegida (píldora no editable)",
@@ -436,7 +436,7 @@ async fn escritura(
         cuerpo.push_str(&linea);
     }
     let (con_marcas, marcas) = nucleo::revision_pares::insertar_marcas_intercaladas(
-        &Texto::from(cuerpo),
+        &Text::from(cuerpo),
         "autoprueba",
         nucleo::revision_pares::INTERVALO_MARCA,
     );
@@ -469,7 +469,7 @@ async fn escritura(
     a.anotar(
         e.as_ref().err().map(String::as_str)
             == Some("el compositor ya tenía texto: no se escribe encima de un borrador")
-            && queda == Some(Texto::from("Borrador de Juan")),
+            && queda == Some(Text::from("Borrador de Juan")),
         "escribir no pisa un borrador",
         &format!(
             "escribir {e:?}, el compositor quedó con: {}",
@@ -495,7 +495,7 @@ async fn lectura(
         &format!("chatVacio = {vacio:?}"),
     );
     let l = c.correr("leer", &s, None, ESPERA_CORRER).await?;
-    let verdad = |k| en(&l, &[k]) == Some(&Valor::Bool(true));
+    let verdad = |k| en(&l, &[k]) == Some(&Value::Bool(true));
     a.anotar(
         txt(en(&l, &["userText"])) == "Pregunta de prueba"
             && num(en(&l, &["fuentesHref"])) == Some(2)
@@ -514,7 +514,7 @@ async fn lectura(
     let v = abrir(navegador, ventana, "prueba-l-varios", "varios.html").await?;
     let todos = v.leer("varios", &spec_varios("todosDesdeUsuario")).await;
     let ultimo = v.leer("varios", &spec_varios("last")).await;
-    let t = |l: &nucleo::puerta::Lectura| l.text.para_mostrar().into_owned();
+    let t = |l: &nucleo::puerta::Lectura| l.text.to_string_lossy().into_owned();
     v.ejecutar("document.querySelectorAll('.respuesta')[1].remove(); document.querySelectorAll('.respuesta')[1].remove(); 'ok'")
         .await?;
     let sin_respuesta = v.leer("varios", &spec_varios("todosDesdeUsuario")).await;
@@ -526,7 +526,7 @@ async fn lectura(
             && todos
                 .user_text
                 .as_ref()
-                .map(|u| u.para_mostrar().into_owned())
+                .map(|u| u.to_string_lossy().into_owned())
                 .as_deref()
                 == Some("Pregunta nueva")
             && t(&ultimo) == "Segundo"
@@ -558,7 +558,7 @@ async fn lectura(
     let d = c.diagnostico(&s).await?;
     let sel = |k| num(en(&d, &["selectores", k]));
     let iframes: Vec<String> = match en(&d, &["iframes"]) {
-        Some(Valor::Lista(l)) => l.iter().map(|f| txt(en(f, &["origen"]))).collect(),
+        Some(Value::List(l)) => l.iter().map(|f| txt(en(f, &["origen"]))).collect(),
         _ => Vec::new(),
     };
     a.anotar(
@@ -578,7 +578,7 @@ async fn lectura(
     let malo = con_campo(
         &s,
         &["composer", "selector"],
-        Valor::Texto("[[no es un selector".into()),
+        Value::Text("[[no es un selector".into()),
     )?;
     let dm = c.diagnostico(&malo).await?;
     let invalido = txt(en(&dm, &["selectores", "composer.selector"]));
@@ -658,26 +658,26 @@ async fn iframe_de_otro_origen(
     let s = con_campo(
         &real,
         &["informeEnIframe", "frameUrl"],
-        Valor::Texto("cc-otro.test".into()),
+        Value::Text("cc-otro.test".into()),
     )?;
     // El iframe carga después que la página.
     let _ = paneles::dormir(Duration::from_millis(500)).await;
     let informe = c.leer_informe_en_iframe(&s).await?;
     let ok = informe.as_ref().is_some_and(|(t, h)| {
-        t.para_mostrar().starts_with("INFORME DE PRUEBA")
-            && h.para_mostrar().contains("_reportPage_")
+        t.to_string_lossy().starts_with("INFORME DE PRUEBA")
+            && h.to_string_lossy().contains("_reportPage_")
     });
     let detalle = match &informe {
-        Some((t, _)) => format!("texto \"{}\"", t.para_mostrar()),
+        Some((t, _)) => format!("texto \"{}\"", t.to_string_lossy()),
         None => "no se encontró el informe".into(),
     };
     a.anotar(ok, "script en un iframe de otro origen", &detalle);
     let l = c.leer("chatgpt", &s).await;
     let (texto, html) = (
-        l.text.para_mostrar().into_owned(),
+        l.text.to_string_lossy().into_owned(),
         l.html
             .as_ref()
-            .map(|h| h.para_mostrar().into_owned())
+            .map(|h| h.to_string_lossy().into_owned())
             .unwrap_or_default(),
     );
     a.anotar(
@@ -731,7 +731,7 @@ async fn compositor_recortado(
 
 /// PRU-005: el PDF del informe lo arma informe-pdf (en la Unity, ImprimirPdf del panel).
 fn pdf(a: &mut Anotador, datos: &Path) -> Result<(), String> {
-    let markdown = Texto::from(
+    let markdown = Text::from(
         "# Informe de prueba\n\nUn párrafo con ñ y acentos: áéíóú.\n\n- Un punto\n- Otro punto\n",
     );
     let ruta = datos.join("cc-autoprueba.pdf");
@@ -757,10 +757,10 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
     // Se arma en la página con fromCharCode y aquí por unidades UTF-16: ningún literal lo lleva.
     const EN_PAGINA: &str =
         "'a' + String.fromCharCode(0xD800) + 'b' + String.fromCharCode(0xDC00) + 'c'";
-    let esperado = Texto::desde_utf16(&[0x61, 0xD800, 0x62, 0xDC00, 0x63]);
-    let codigos = |t: Option<&Texto>| match t {
+    let esperado = Text::from_utf16(&[0x61, 0xD800, 0x62, 0xDC00, 0x63]);
+    let codigos = |t: Option<&Text>| match t {
         Some(t) => t
-            .a_utf16()
+            .to_utf16()
             .iter()
             .map(|c| format!("{c:04X}"))
             .collect::<Vec<_>>()
@@ -789,9 +789,9 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
             Duration::from_secs(10),
         )
         .await?;
-    let envuelto = match nucleo::json::leer(&crudo) {
-        Some(Valor::Texto(t)) => match t.como_str().and_then(nucleo::json::leer) {
-            Some(Valor::Texto(t)) => Some(t),
+    let envuelto = match chatcog::json::parse(&crudo) {
+        Some(Value::Text(t)) => match t.as_str().and_then(chatcog::json::parse) {
+            Some(Value::Text(t)) => Some(t),
             _ => None,
         },
         _ => None,
@@ -806,7 +806,7 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
         ),
     );
     // 3. Texto fuera del plano básico (un emoji, par de surrogates) de ida y vuelta por el puente.
-    let con_emoji = Texto::from("antes \u{1F600} después");
+    let con_emoji = Text::from("antes \u{1F600} después");
     // escribir no pisa un compositor con texto.
     p.ejecutar("document.getElementById('compositor').value = ''; 'ok'")
         .await?;
@@ -827,8 +827,8 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
         .await
     {
         Ok(crudo) => {
-            let t = match nucleo::json::leer(&crudo) {
-                Some(Valor::Texto(t)) => Some(t),
+            let t = match chatcog::json::parse(&crudo) {
+                Some(Value::Text(t)) => Some(t),
                 _ => None,
             };
             a.medido(&format!(
@@ -887,8 +887,8 @@ const ORIGEN: &str = "https://cc-prueba.test/";
 
 /// El texto de un resultado JSON de ejecutar; None si es null o no es texto.
 fn cadena(json: &str) -> Option<String> {
-    match nucleo::json::leer(json) {
-        Some(Valor::Texto(t)) => Some(t.para_mostrar().into_owned()),
+    match chatcog::json::parse(json) {
+        Some(Value::Text(t)) => Some(t.to_string_lossy().into_owned()),
         _ => None,
     }
 }
@@ -936,8 +936,8 @@ async fn panel_basico(
 
     // INV-PAN-002: el user agent es el de Edge de este navegador. Chromium lo reduce: la versión va
     // como «Edg/<mayor>.0.0.0» (medido: WebView2 157.0.4341.46 informa Edg/157.0.0.0).
-    let ua = match nucleo::json::leer(&p.ejecutar("navigator.userAgent").await?) {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+    let ua = match chatcog::json::parse(&p.ejecutar("navigator.userAgent").await?) {
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         otro => return Err(format!("navigator.userAgent no es texto: {otro:?}")),
     };
     let mayor = version.split('.').next().unwrap_or_default();
@@ -971,13 +971,13 @@ async fn panel_basico(
             ESPERA_CORRER,
         )
         .await?;
-    let ok = matches!(&escrito, Valor::Objeto(o) if o.iter().any(|(k, v)| k.como_str() == Some("ok") && *v == Valor::Bool(true)));
+    let ok = matches!(&escrito, Value::Object(o) if o.iter().any(|(k, v)| k.as_str() == Some("ok") && *v == Value::Bool(true)));
     a.anotar(ok, "escribir", &format!("{escrito:?}"));
     let leido = match p
         .correr("leerCompositor", SPEC_TEXTAREA, None, ESPERA_CORRER)
         .await?
     {
-        Valor::Texto(t) => t.para_mostrar().into_owned(),
+        Value::Text(t) => t.to_string_lossy().into_owned(),
         otro => format!("{otro:?}"),
     };
     let detalle = if leido == texto {
@@ -990,7 +990,7 @@ async fn panel_basico(
         .correr("chatVacio", SPEC_TEXTAREA, None, ESPERA_CORRER)
         .await?;
     a.anotar(
-        vacio == Valor::Bool(true),
+        vacio == Value::Bool(true),
         "chat vacío",
         &format!("{vacio:?}"),
     );
@@ -1008,14 +1008,14 @@ async fn panel_basico(
         .correr("estado", SPEC_TEXTAREA, None, ESPERA_CORRER)
         .await?;
     let zoom = match &estado {
-        Valor::Objeto(o) => o
+        Value::Object(o) => o
             .iter()
-            .find(|(k, _)| k.como_str() == Some("zoom"))
+            .find(|(k, _)| k.as_str() == Some("zoom"))
             .map(|(_, v)| v.clone()),
         _ => None,
     };
     a.anotar(
-        zoom == Some(Valor::Entero(100)),
+        zoom == Some(Value::Integer(100)),
         "zoom informado",
         &format!("el estado dice {zoom:?}"),
     );
@@ -1172,7 +1172,7 @@ async fn adjuntar(a: &mut Anotador, p: &Panel, datos: &Path) -> Result<(), Strin
             &con_campo(
                 SPEC_TEXTAREA,
                 &["composer", "selector"],
-                Valor::Texto("#no-esta".into()),
+                Value::Text("#no-esta".into()),
             )?,
             &[archivo],
         )

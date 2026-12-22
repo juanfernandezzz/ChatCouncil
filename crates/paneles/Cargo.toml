@@ -6,6 +6,7 @@ publish.workspace = true
 
 # ADR-0005 y ADR-0007: wry en su última estable y webview2-com y windows en la versión exacta que trae wry.
 [dependencies]
+chatcog = { path = "../chatcog" }
 nucleo = { path = "../nucleo" }
 wry = "0.57.2"
 

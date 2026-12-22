@@ -10,6 +10,7 @@ name = "ChatCouncil"
 path = "src/main.rs"
 
 [dependencies]
+chatcog = { path = "../chatcog" }
 nucleo = { path = "../nucleo" }
 # PRU-005: la autoprueba arma el PDF del informe.
 informe-pdf = { path = "../informe-pdf" }

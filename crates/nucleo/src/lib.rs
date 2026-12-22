@@ -8,7 +8,6 @@ pub mod datos;
 pub mod diagnosticos;
 pub mod dominio;
 pub mod informe;
-pub mod json;
 mod nfd;
 pub mod parseos;
 pub mod prompts;
@@ -16,8 +15,16 @@ pub mod puerta;
 pub mod registro;
 pub mod revision_pares;
 pub mod ronda;
-pub mod texto;
 pub mod urls;
+
+#[cfg(test)]
+pub(crate) fn vector(nombre: &str) -> chatcog::json::Value {
+    let ruta = format!(
+        "{}/../../tests/vectores/{nombre}.json",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    chatcog::json::parse(&std::fs::read_to_string(ruta).unwrap()).expect("vector ilegible")
+}
 
 #[cfg(test)]
 mod pruebas {

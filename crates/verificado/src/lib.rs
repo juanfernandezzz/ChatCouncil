@@ -260,12 +260,15 @@ pub fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> (r: Option<usize>)
     if aguja.len() == 0 {
         return Some(desde);
     }
-    if desde > t.len() || aguja.len() > t.len() - desde {
+    // n es usize: así Verus sabe que p + k no desborda.
+    let n = t.len();
+    if desde > n || aguja.len() > n - desde {
         return None;
     }
     let mut p = desde;
-    while p <= t.len() - aguja.len()
+    while p <= n - aguja.len()
         invariant
+            n == t@.len(),
             desde <= p,
             0 < aguja@.len() <= t@.len(),
             forall|q: int| desde <= q < p ==> !esta_en(t@, aguja@, q),
@@ -274,6 +277,7 @@ pub fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> (r: Option<usize>)
         let mut k: usize = 0;
         while k < aguja.len() && t[p + k] == aguja[k]
             invariant
+                n == t@.len(),
                 k <= aguja@.len(),
                 p + aguja@.len() <= t@.len(),
                 forall|m: int| 0 <= m < k ==> t@[p + m] == #[trigger] aguja@[m],

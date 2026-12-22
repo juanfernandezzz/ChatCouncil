@@ -716,4 +716,191 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
     r
 }
 
+/// Cuántas veces está c en [a, b) de s.
+pub open spec fn cuenta(s: Seq<u16>, c: u16, a: int, b: int) -> int
+    decreases b - a,
+{
+    if b <= a {
+        0
+    } else {
+        cuenta(s, c, a, b - 1) + if s[b - 1] == c {
+            1int
+        } else {
+            0int
+        }
+    }
+}
+
+proof fn lema_cuenta_suma(s: Seq<u16>, c: u16, a: int, m: int, b: int)
+    requires
+        a <= m <= b,
+    ensures
+        cuenta(s, c, a, b) == cuenta(s, c, a, m) + cuenta(s, c, m, b),
+    decreases b - m,
+{
+    if b > m {
+        lema_cuenta_suma(s, c, a, m, b - 1);
+    }
+}
+
+proof fn lema_cuenta_cero(s: Seq<u16>, c: u16, a: int, b: int)
+    requires
+        forall|q: int| a <= q < b ==> #[trigger] s[q] != c,
+    ensures
+        cuenta(s, c, a, b) == 0,
+    decreases b - a,
+{
+    if b > a {
+        lema_cuenta_cero(s, c, a, b - 1);
+    }
+}
+
+proof fn lema_cuenta_no_negativa(s: Seq<u16>, c: u16, a: int, b: int)
+    ensures
+        cuenta(s, c, a, b) >= 0,
+    decreases b - a,
+{
+    if b > a {
+        lema_cuenta_no_negativa(s, c, a, b - 1);
+    }
+}
+
+/// Cuántos campos da campos(_, n) cuando devuelve Some: n, o uno si n es 0.
+pub open spec fn esperados(n: usize) -> int {
+    if n == 0 {
+        1
+    } else {
+        n as int
+    }
+}
+
+/// En [a, b) de l no hay "|".
+pub open spec fn sin_barra(l: Seq<u16>, a: int, b: int) -> bool {
+    forall|q: int| a <= q < b ==> #[trigger] l[q] != 124
+}
+
+/// PART-063 (AC4), Parseos.SplitCampos: exactamente esperados(n) campos [a, b) de l separados por "|", el
+/// último con el resto. Devuelve Some justo cuando l tiene al menos esperados(n) - 1 barras; entonces los campos,
+/// unidos con sus barras, rehacen l y ninguno antes del último tiene una barra.
+pub fn campos(l: &[u16], n: usize) -> (r: Option<Vec<(usize, usize)>>)
+    ensures
+        match r {
+            Some(v) => cuenta(l@, 124, 0, l@.len() as int) >= esperados(n) - 1 && v@.len() == esperados(n)
+                && v@[0].0 == 0 && v@[v@.len() - 1].1 == l@.len() && (forall|k: int|
+                #![trigger v@[k]]
+                0 <= k < v@.len() ==> v@[k].0 <= v@[k].1 <= l@.len()) && (forall|k: int|
+                #![trigger v@[k]]
+                0 <= k < v@.len() - 1 ==> l@[v@[k].1 as int] == 124 && v@[k + 1].0 == v@[k].1 + 1 && sin_barra(
+                    l@,
+                    v@[k].0 as int,
+                    v@[k].1 as int,
+                )),
+            None => cuenta(l@, 124, 0, l@.len() as int) < esperados(n) - 1,
+        },
+{
+    let mut r: Vec<(usize, usize)> = Vec::with_capacity(n);
+    let mut desde: usize = 0;
+    let mut j: usize = 1;
+    while j < n
+        invariant
+            1 <= j,
+            n == 0 ==> j == 1,
+            n > 0 ==> j <= n,
+            r@.len() == j - 1,
+            desde <= l@.len(),
+            cuenta(l@, 124, 0, desde as int) == j - 1,
+            r@.len() == 0 ==> desde == 0,
+            r@.len() > 0 ==> r@[0].0 == 0 && desde == r@[r@.len() - 1].1 + 1 && l@[r@[r@.len() - 1].1 as int]
+                == 124,
+            forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() ==> r@[k].0 <= r@[k].1 < l@.len() && sin_barra(
+                    l@,
+                    r@[k].0 as int,
+                    r@[k].1 as int,
+                ),
+            forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() - 1 ==> l@[r@[k].1 as int] == 124 && r@[k + 1].0 == r@[k].1 + 1,
+        decreases n - j,
+    {
+        let mut p = desde;
+        while p < l.len() && l[p] != 124
+            invariant
+                desde <= p <= l@.len(),
+                sin_barra(l@, desde as int, p as int),
+            decreases l@.len() - p,
+        {
+            p += 1;
+        }
+        proof {
+            lema_cuenta_cero(l@, 124, desde as int, p as int);
+            lema_cuenta_suma(l@, 124, 0, desde as int, p as int);
+        }
+        if p == l.len() {
+            return None;
+        }
+        proof {
+            assert(cuenta(l@, 124, 0, p + 1) == cuenta(l@, 124, 0, p as int) + 1);
+        }
+        let ghost antes = r@;
+        r.push((desde, p));
+        proof {
+            assert(r@[r@.len() - 1] == (desde, p));
+            if antes.len() > 0 {
+                assert(r@[0] == antes[0]);
+            }
+            assert forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() implies r@[k].0 <= r@[k].1 < l@.len() && sin_barra(
+                    l@,
+                    r@[k].0 as int,
+                    r@[k].1 as int,
+                ) by {
+                if k < antes.len() {
+                    assert(r@[k] == antes[k]);
+                }
+            }
+            assert forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() - 1 implies l@[r@[k].1 as int] == 124 && r@[k + 1].0 == r@[k].1 + 1 by {
+                assert(r@[k] == antes[k]);
+                if k + 1 < antes.len() {
+                    assert(r@[k + 1] == antes[k + 1]);
+                }
+            }
+        }
+        desde = p + 1;
+        j += 1;
+    }
+    let ghost antes = r@;
+    r.push((desde, l.len()));
+    proof {
+        lema_cuenta_suma(l@, 124, 0, desde as int, l@.len() as int);
+        lema_cuenta_no_negativa(l@, 124, desde as int, l@.len() as int);
+        assert(r@[r@.len() - 1] == (desde, l@.len()));
+        if antes.len() > 0 {
+            assert(r@[0] == antes[0]);
+        }
+        assert forall|k: int| #![trigger r@[k]] 0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= l@.len() by {
+            if k < antes.len() {
+                assert(r@[k] == antes[k]);
+            }
+        }
+        assert forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() - 1 implies l@[r@[k].1 as int] == 124 && r@[k + 1].0 == r@[k].1 + 1 && sin_barra(
+                l@,
+                r@[k].0 as int,
+                r@[k].1 as int,
+            ) by {
+            assert(r@[k] == antes[k]);
+            if k + 1 < antes.len() {
+                assert(r@[k + 1] == antes[k + 1]);
+            }
+        }
+    }
+    Some(r)
+}
+
 } // verus!

@@ -201,16 +201,9 @@ fn clase(c: u32) -> u8 {
 }
 
 /// Parseos.SplitCampos: exactamente n campos por "|", el último con el resto; None si faltan.
+/// D97 (PART-063 AC4): los campos los elige verificado::campos.
 fn campos(l: &U, n: usize) -> Option<Vec<&U>> {
-    let mut r = Vec::with_capacity(n);
-    let mut desde = 0;
-    for _ in 1..n {
-        let i = desde + l[desde..].iter().position(|&c| c == BARRA)?;
-        r.push(&l[desde..i]);
-        desde = i + 1;
-    }
-    r.push(&l[desde..]);
-    Some(r)
+    verificado::campos(l, n).map(|v| v.into_iter().map(|(a, b)| &l[a..b]).collect())
 }
 
 // ---------------------------------------------------------------- hallazgos (OPE-015)
@@ -2011,6 +2004,30 @@ pub(crate) mod pruebas {
                 .map(|(a, b)| &s[a..b])
                 .collect();
             assert_eq!(nuevos, viejo_parrafos(&s), "{s:?}");
+        }
+    }
+
+    fn viejo_campos(l: &U, n: usize) -> Option<Vec<&U>> {
+        let mut r = Vec::with_capacity(n);
+        let mut desde = 0;
+        for _ in 1..n {
+            let i = desde + l[desde..].iter().position(|&c| c == BARRA)?;
+            r.push(&l[desde..i]);
+            desde = i + 1;
+        }
+        r.push(&l[desde..]);
+        Some(r)
+    }
+
+    /// PART-063 (AC4): verificado::campos da los mismos campos, y None en los mismos casos, que el campos de antes.
+    #[test]
+    fn campos_de_verificado_es_el_de_antes() {
+        for l in todas(&[b'a' as u16, BARRA], 8) {
+            for n in 0..=5 {
+                let nuevos = verificado::campos(&l, n)
+                    .map(|v| v.into_iter().map(|(a, b)| &l[a..b]).collect::<Vec<&U>>());
+                assert_eq!(nuevos, viejo_campos(&l, n), "{l:?} {n}");
+            }
         }
     }
 

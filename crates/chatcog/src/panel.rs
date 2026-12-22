@@ -602,7 +602,7 @@ impl Panel {
     /// Navega y termina cuando esta navegación terminó de cargar (Paneles.Navegar, 30 s). Un cierre de
     /// sesión se bloquea antes de navegar, porque WebView2 cuenta Navigate como iniciada por la persona.
     /// La navegación empieza al llamar, aunque no se espere el resultado.
-    pub fn navigate(&self, url: &str) -> impl Future<Output = Result<(), String>> + 'static {
+    pub fn navigate(&self, url: &str) -> impl Future<Output = Result<(), String>> + use<> {
         let bloqueada = format!("La navegación a {url} se bloqueó: es un cierre de sesión.");
         let (nav, antes) = (self.nav.clone(), self.blocked());
         let carga = if es_cierre_de_sesion(url) {

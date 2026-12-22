@@ -854,7 +854,8 @@ async fn surrogate_suelto(a: &mut Anotador, p: &Panel) -> Result<(), String> {
             ));
         }
         Err(e) => a.medido(&format!(
-            "resultado crudo con un surrogate suelto: ExecuteScript no devuelve nada ({e})"
+            "resultado crudo con un surrogate suelto: ExecuteScript no devuelve nada ({})",
+            del_motor::error(&e)
         )),
     }
     Ok(())
@@ -1503,7 +1504,7 @@ async fn techo_externo(
         vuelta
             .as_ref()
             .err()
-            .map(|e| format!(": {e}"))
+            .map(|e| format!(": {}", del_motor::error(e)))
             .unwrap_or_default()
     ));
     Ok(())

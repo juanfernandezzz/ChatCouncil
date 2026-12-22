@@ -1127,7 +1127,7 @@ impl Interfaz {
         self.ubicar_cuenta();
         // PART-046: la página que se abre a la vista recibe el teclado; antes se lo daba wry al crearla.
         if p.is_shown()
-            && let Err(e) = p.focus()
+            && let Err(e) = p.focus().en_texto()
         {
             eprintln!("La página de {id} no recibió el teclado: {e}");
         }
@@ -1510,7 +1510,7 @@ impl Interfaz {
                         "La captura de la página para el velo no se pudo leer ({largo} bytes)."
                     );
                 }
-                Err(e) => eprintln!("{e}"),
+                Err(e) => eprintln!("{}", del_motor::error(&e)),
             }
         });
     }
@@ -1564,7 +1564,7 @@ impl Interfaz {
                 // Fuera de la ventana con su tamaño, no a 0×0: así una SPA sigue montando (PantallaRonda.Ubicar).
                 p.move_out(ancho, alto)
             };
-            if let Err(e) = res {
+            if let Err(e) = res.en_texto() {
                 eprintln!("No se pudo reacomodar el panel de {id}: {e}");
             }
         }
@@ -1908,7 +1908,7 @@ impl Interfaz {
             }
             // Como Paneles.EsperarCarga: una página que tarda no descarta su panel.
             for (url, spec, p, carga) in cargas {
-                match carga.await {
+                match carga.await.en_texto() {
                     Ok(()) => abrir_con_boton(&spec, &p).await,
                     Err(e) => eprintln!("{url}: {e}"),
                 }
@@ -2700,7 +2700,7 @@ impl Interfaz {
                         continue;
                     };
                     let quien = provider_name(&l.id);
-                    let entregas = match panel.capturar_binarios(&spec, &parcial).await {
+                    let entregas = match panel.capturar_binarios(&spec, &parcial).await.en_texto() {
                         Ok(e) if e.is_empty() => continue,
                         Ok(e) => e.into_iter().map(del_motor::entrega).collect::<Vec<_>>(),
                         Err(e) => {
@@ -3074,7 +3074,7 @@ impl Interfaz {
         };
         let spec = self.spec_de(id);
         let i = r.ids().iter().position(|x| x == id).unwrap_or(0);
-        if let Err(e) = p.navigate(&self.url_de(id, i)).await {
+        if let Err(e) = p.navigate(&self.url_de(id, i)).await.en_texto() {
             return Some(format!("no se pudo abrir una conversación nueva: {e}"));
         }
         abrir_con_boton(&spec, &p).await;
@@ -3241,7 +3241,7 @@ impl Interfaz {
             Some(a) => r.aviso_adjuntos.borrow_mut().insert(id.to_string(), a),
             None => r.aviso_adjuntos.borrow_mut().remove(id),
         };
-        if let Err(e) = arrastre {
+        if let Err(e) = arrastre.en_texto() {
             return Some(match propio {
                 Some((_, ruta)) => format!(
                     "el texto quedó pegado pero el archivo no se adjuntó ({e}). Está en {}: adjúntalo a mano{otra_via}",

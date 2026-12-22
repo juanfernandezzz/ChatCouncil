@@ -2090,6 +2090,43 @@ pub(crate) mod pruebas {
 
     const P1_A_P6: [&str; 6] = ["P1", "P2", "P3", "P4", "P5", "P6"];
 
+    /// PART-063 (AC5): cuánto tarda cada llamada a parsear_hallazgos y parsear_verificacion sobre las salidas de
+    /// tests/vectores, para bench/resultados/parseo-63.json. Se corre a mano con el binario de prueba y
+    /// «--ignored --exact parseos::pruebas::medir_parseo --nocapture».
+    #[test]
+    #[ignore = "medición de PART-063 (AC5); se corre a mano"]
+    fn medir_parseo() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let investigador = crate::json::vector("SalidaInvestigador");
+        let verificador = crate::json::vector("SalidaVerificador");
+        let (salida_i, salida_v) = (texto_de(&investigador), texto_de(&verificador));
+        let ids = ["H12", "H13", "H24", "H58", "H59", "H60"];
+        const VUELTAS: u32 = 2000;
+        let mediana_ns = |f: &dyn Fn()| {
+            let mut ns: Vec<u128> = (0..9)
+                .map(|_| {
+                    let t = Instant::now();
+                    for _ in 0..VUELTAS {
+                        f();
+                    }
+                    t.elapsed().as_nanos() / u128::from(VUELTAS)
+                })
+                .collect();
+            ns.sort_unstable();
+            ns[ns.len() / 2]
+        };
+        let h = mediana_ns(&|| {
+            black_box(parsear_hallazgos(black_box(salida_i), &P1_A_P6));
+        });
+        let v = mediana_ns(&|| {
+            black_box(parsear_verificacion(black_box(salida_v), &ids));
+        });
+        let nh = parsear_hallazgos(salida_i, &P1_A_P6).hallazgos.len();
+        let nv = parsear_verificacion(salida_v, &ids).correspondencias.len();
+        println!("PARSEO hallazgos_ns={h} verificacion_ns={v} hallazgos={nh} correspondencias={nv}");
+    }
+
     fn hallazgos_como_json(r: &Hallazgos) -> Valor {
         obj(vec![
             (

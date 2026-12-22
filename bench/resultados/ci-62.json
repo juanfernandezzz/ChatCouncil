@@ -82,5 +82,108 @@
       "release": "0.2.53 (Release chatcouncil-v1, publicar run 53 sobre 37eed12)",
       "fuente": "ChatCouncil.exe instalado por ChatCouncil-instalador.exe 0.2.53 (el Release solo publica el instalador); el artefacto ChatCouncil-exe de la corrida 50808724573 (PR 36, 6d618c4) pesa lo mismo: 60753920 bytes"
     }
+  },
+  "despues": {
+    "fecha": "2026-12-22T10:57:55.018Z",
+    "metodo": "el mismo que «antes»: las 5 corridas verdes de ci.yml en el PR 37 (part-062), todas con el trabajo verus delante (needs: verus)",
+    "corridas": [
+      {
+        "id": 51031621577,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/51031621577",
+        "evento": "pull_request",
+        "rama": "part-062",
+        "sha": "547e1f0",
+        "minutos_por_trabajo": {
+          "verus": 1.7,
+          "release": 15.8,
+          "rapido": 3.92,
+          "interfaz": 9.5
+        },
+        "minutos_total": 17.68
+      },
+      {
+        "id": 51002990383,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/51002990383",
+        "evento": "pull_request",
+        "rama": "part-062",
+        "sha": "98f385b",
+        "minutos_por_trabajo": {
+          "verus": 1.63,
+          "rapido": 3.7,
+          "interfaz": 8.8,
+          "release": 16.55
+        },
+        "minutos_total": 18.35
+      },
+      {
+        "id": 50992716880,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50992716880",
+        "evento": "pull_request",
+        "rama": "part-062",
+        "sha": "3966ecf",
+        "minutos_por_trabajo": {
+          "verus": 1.45,
+          "release": 16.58,
+          "rapido": 3.58,
+          "interfaz": 9.43
+        },
+        "minutos_total": 18.18
+      },
+      {
+        "id": 50985209805,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50985209805",
+        "evento": "pull_request",
+        "rama": "part-062",
+        "sha": "21d71f0",
+        "minutos_por_trabajo": {
+          "verus": 1.28,
+          "rapido": 3.02,
+          "interfaz": 9.88,
+          "release": 15.22
+        },
+        "minutos_total": 16.67
+      },
+      {
+        "id": 50981304274,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50981304274",
+        "evento": "pull_request",
+        "rama": "part-062",
+        "sha": "319d8e5",
+        "minutos_por_trabajo": {
+          "verus": 1.62,
+          "interfaz": 9.65,
+          "rapido": 10.65,
+          "release": 17.25
+        },
+        "minutos_total": 19.02
+      }
+    ],
+    "promedio_min": {
+      "verus": 1.54,
+      "rapido": 4.97,
+      "interfaz": 9.45,
+      "release": 16.28,
+      "total": 17.98
+    },
+    "verus_min": {
+      "sin_cache": 2,
+      "sin_cache_corrida": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50977494068 (primera corrida con verus: baja la release y arma el toolchain)",
+      "con_cache_promedio": 1.54
+    },
+    "diferencia_total_min": 2.49,
+    "lectura": "El total sube 2.49 min (15.49 a 17.98). Lo explica sobre todo verus (1.54 min con caché), que corre antes que los demás. release sube 0.50 min e interfaz baja 0.53, dentro de lo que varían entre corridas. rapido trae en las dos series una corrida de unos 10 min (319d8e5 después, 37eed12 antes).",
+    "chatcouncil_exe": {
+      "bytes": 60916736,
+      "diferencia_bytes": 162816,
+      "fuente": "artefacto ChatCouncil-exe de la corrida 51031621577 (PR 37, 547e1f0), bajado con gh run download",
+      "nota": "crece 162.816 bytes (0,27 %). La causa no se midió: en la máquina de Juan no se compila release (D96)."
+    },
+    "did_not_finish_hook_node": {
+      "metodo": "el del paso 0: grep -o del texto «hook error: [node]: the hook did not finish, so this call was not run» en ~/.claude/projects/**/*.jsonl (ocurrencias)",
+      "paso_0": 884,
+      "al_cierre": 910,
+      "durante_el_lote": 26,
+      "nota": "el conteo por ocurrencias también cuenta las veces que el texto aparece citado (el registro del paso 0, los comandos de conteo y el resumen de la sesión). En el transcript de esta sesión hay 18 ocurrencias; 2 están en una línea marcada is_error:true. Hubo al menos un rechazo real en esta parte del lote: la primera escritura de parseo-63.json; reintentarla sola funcionó."
+    }
   }
 }

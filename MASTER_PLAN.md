@@ -309,12 +309,12 @@
   - Outcome: Los mismos gates corren en local y en el CI con scripts/gates.ps1; una corrida por push, con «rapido» e «interfaz» en paralelo y sus salidas guardadas; la migración corre cuando cambia el instalador; pruebaronda no hace clics fuera de la ventana y una pérdida del frente no encadena fallas; part-058 en verde.
   - Evidence: recorded
 
-- [ ] Part 62: Read `plans/PART62_PLAN.ai.md`
+- [x] Part 62: Read `plans/PART62_PLAN.ai.md`
   - Scenario: SCN-062
   - Outcome: crates/verificado verificado con Verus en el CI antes de compilar; barajar en enteros y probado como permutación; el pool disjunto de los roles y ningún investigador con sus propios archivos, verificados; el repo público y main exige el check «verus»; los hooks esperan el CI y devuelven solo el resumen.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 63: Read `plans/PART63_PLAN.ai.md`
+- [x] Part 63: Read `plans/PART63_PLAN.ai.md`
   - Scenario: SCN-063
   - Outcome: Las primitivas de parseo sobre &[u16] están en crates/verificado, sin pánicos demostrados y con su forma especificada; los vectores de paridad siguen en verde; el costo del parseo está medido.
-  - Evidence: pending
+  - Evidence: recorded

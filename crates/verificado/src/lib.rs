@@ -219,4 +219,26 @@ pub fn saltar_blancos(s: &[u16], i: usize) -> (r: usize)
     r
 }
 
+/// PART-063 (AC1), Js.Trim: el trozo [i, j) de s sin los blancos de los extremos. Lo que quita es blanco y el
+/// trozo, si no está vacío, no empieza ni termina en blanco.
+pub fn trim(s: &[u16]) -> (r: (usize, usize))
+    ensures
+        r.0 <= r.1 <= s@.len(),
+        forall|k: int| 0 <= k < r.0 ==> blanco(#[trigger] s@[k]),
+        forall|k: int| r.1 <= k < s@.len() ==> blanco(#[trigger] s@[k]),
+        r.0 < r.1 ==> !blanco(s@[r.0 as int]) && !blanco(s@[r.1 - 1]),
+{
+    let i = saltar_blancos(s, 0);
+    let mut j = s.len();
+    while j > i && es_blanco(s[j - 1])
+        invariant
+            i <= j <= s@.len(),
+            forall|k: int| j <= k < s@.len() ==> blanco(#[trigger] s@[k]),
+        decreases j,
+    {
+        j -= 1;
+    }
+    (i, j)
+}
+
 } // verus!

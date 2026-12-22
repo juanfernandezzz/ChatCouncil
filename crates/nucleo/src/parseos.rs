@@ -69,10 +69,9 @@ pub(crate) fn saltar_blancos(s: &U, i: usize) -> usize {
     verificado::saltar_blancos(s, i)
 }
 
-/// Js.Trim.
+/// Js.Trim. D97 (PART-063 AC1): el trozo lo elige verificado::trim, demostrada con Verus.
 pub(crate) fn trim(s: &U) -> &U {
-    let i = s.iter().position(|&c| !b(c)).unwrap_or(s.len());
-    let j = s.iter().rposition(|&c| !b(c)).map_or(i, |j| j + 1);
+    let (i, j) = verificado::trim(s);
     &s[i..j]
 }
 
@@ -1933,6 +1932,12 @@ mod pruebas {
         char::from_u32(c as u32).is_some_and(es_blanco)
     }
 
+    fn viejo_trim(s: &U) -> &U {
+        let i = s.iter().position(|&c| !b_viejo(c)).unwrap_or(s.len());
+        let j = s.iter().rposition(|&c| !b_viejo(c)).map_or(i, |j| j + 1);
+        &s[i..j]
+    }
+
     fn viejo_saltar_blancos(s: &U, mut i: usize) -> usize {
         while i < s.len() && b_viejo(s[i]) {
             i += 1;
@@ -1948,6 +1953,15 @@ mod pruebas {
     fn es_blanco_de_verificado_es_el_de_antes() {
         for c in 0..=u16::MAX {
             assert_eq!(verificado::es_blanco(c), b_viejo(c), "{c:#x}");
+        }
+    }
+
+    /// PART-063 (AC1): verificado::trim da el mismo trozo que el de antes.
+    #[test]
+    fn trim_de_verificado_es_el_de_antes() {
+        for s in todas(&CON_BLANCOS, 6) {
+            let (i, j) = verificado::trim(&s);
+            assert_eq!(&s[i..j], viejo_trim(&s), "{s:?}");
         }
     }
 

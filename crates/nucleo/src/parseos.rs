@@ -1976,6 +1976,29 @@ pub(crate) mod pruebas {
         }
     }
 
+    /// PART-063 (AC3, E1): los bordes que nombra la Serie E, con lo que da hoy: el último trozo conserva su «\r» y
+    /// un trozo que es solo «\r» queda vacío.
+    #[test]
+    fn lineas_en_los_bordes() {
+        let casos: [(&str, &[&str]); 8] = [
+            ("", &[""]),
+            ("\n", &["", ""]),
+            ("\r\n", &["", ""]),
+            ("\r", &["\r"]),
+            ("a\n", &["a", ""]),
+            ("a\r", &["a\r"]),
+            ("a\r\nb\r", &["a", "b\r"]),
+            ("\r\r\n", &["\r", ""]),
+        ];
+        for (s, esperadas) in casos {
+            let s = u(s);
+            let esperadas: Vec<Vec<u16>> = esperadas.iter().map(|e| u(e)).collect();
+            let esperadas: Vec<&U> = esperadas.iter().map(Vec::as_slice).collect();
+            assert_eq!(lineas(&s), esperadas, "{s:?}");
+            assert_eq!(viejo_lineas(&s), esperadas, "{s:?}");
+        }
+    }
+
     fn viejo_parrafos(s: &U) -> Vec<&U> {
         let mut r = Vec::new();
         let (mut desde, mut i) = (0, 0);

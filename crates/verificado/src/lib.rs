@@ -432,24 +432,147 @@ proof fn lema_sigue_no_esta(s: Seq<u16>, c: u16, a: int, i: int)
     reveal(no_esta);
 }
 
-proof fn lema_no_esta_prefijo(s: Seq<u16>, c: u16, a: int, b: int, m: int)
-    requires
-        b <= m,
-        no_esta(s, c, a, m),
-    ensures
-        no_esta(s, c, a, b),
-{
-    reveal(no_esta);
-}
-
 /// En [a, b) de s no hay \n.
 pub open spec fn sin_salto(s: Seq<u16>, a: int, b: int) -> bool {
     no_esta(s, 10, a, b)
 }
 
+/// La línea k que arma lineas: el trozo k de partir por \n, sin su \r final salvo en el último trozo.
+pub open spec fn sin_cr_final(s: Seq<u16>, p: Seq<(usize, usize)>, k: int) -> (usize, usize) {
+    if k < p.len() - 1 && p[k].0 < p[k].1 && s[p[k].1 - 1] == 13 {
+        (p[k].0, (p[k].1 - 1) as usize)
+    } else {
+        p[k]
+    }
+}
+
+/// Con un separador que es un solo \n, «no empieza el separador» quiere decir «no hay \n».
+proof fn lema_sin_salto_de_partir(s: Seq<u16>, salto: Seq<u16>, a: int, b: int, f: int)
+    requires
+        salto.len() == 1,
+        salto[0] == 10,
+        0 <= a <= f <= b <= s.len(),
+        sin_separador(s, salto, a, b),
+    ensures
+        sin_salto(s, a, f),
+{
+    reveal(no_esta);
+    assert forall|q: int| a <= q < f implies #[trigger] s[q] != 10 by {
+        assert(!esta_en(s, salto, q));
+        if s[q] == 10 {
+            assert(s.subrange(q, q + 1) =~= salto);
+        }
+    }
+}
+
+/// Con un separador que es un solo \n, el separador en b es un \n en b.
+proof fn lema_salto_de_partir(s: Seq<u16>, salto: Seq<u16>, b: int)
+    requires
+        salto.len() == 1,
+        salto[0] == 10,
+        esta_en(s, salto, b),
+    ensures
+        0 <= b < s.len(),
+        s[b] == 10,
+{
+    assert(s.subrange(b, b + 1)[0] == s[b]);
+}
+
+/// Las líneas que salen de los trozos de partir por \n cumplen lo que promete lineas.
+proof fn lema_lineas(s: Seq<u16>, salto: Seq<u16>, p: Seq<(usize, usize)>, r: Seq<(usize, usize)>)
+    requires
+        salto.len() == 1,
+        salto[0] == 10,
+        p.len() > 0,
+        p[0].0 == 0,
+        p[p.len() - 1].1 == s.len(),
+        forall|k: int|
+            #![trigger p[k]]
+            0 <= k < p.len() ==> p[k].0 <= p[k].1 <= s.len() && sin_separador(s, salto, p[k].0 as int, p[k].1 as int),
+        forall|k: int|
+            #![trigger p[k]]
+            0 <= k < p.len() - 1 ==> esta_en(s, salto, p[k].1 as int) && p[k + 1].0 == p[k].1 + salto.len(),
+        r.len() == p.len(),
+        forall|k: int| #![trigger r[k]] 0 <= k < r.len() ==> r[k] == sin_cr_final(s, p, k),
+    ensures
+        r.len() > 0,
+        r[0].0 == 0,
+        r[r.len() - 1].1 == s.len(),
+        forall|k: int|
+            #![trigger r[k]]
+            0 <= k < r.len() ==> r[k].0 <= r[k].1 <= s.len() && sin_salto(s, r[k].0 as int, r[k].1 as int),
+        forall|k: int|
+            #![trigger r[k]]
+            0 <= k < r.len() - 1 ==> salto_en(s, r[k].1 as int, r[k + 1].0 as int) && (r[k + 1].0 == r[k].1 + 1
+                ==> r[k].0 == r[k].1 || s[r[k].1 - 1] != 13),
+{
+    assert(r[0] == sin_cr_final(s, p, 0));
+    assert(r[r.len() - 1] == sin_cr_final(s, p, r.len() - 1));
+    assert forall|k: int|
+        #![trigger r[k]]
+        0 <= k < r.len() implies r[k].0 <= r[k].1 <= s.len() && sin_salto(s, r[k].0 as int, r[k].1 as int) by {
+        assert(r[k] == sin_cr_final(s, p, k));
+        assert(p[k].0 <= p[k].1 <= s.len() && sin_separador(s, salto, p[k].0 as int, p[k].1 as int));
+        lema_sin_salto_de_partir(s, salto, p[k].0 as int, p[k].1 as int, r[k].1 as int);
+    }
+    assert forall|k: int|
+        #![trigger r[k]]
+        0 <= k < r.len() - 1 implies salto_en(s, r[k].1 as int, r[k + 1].0 as int) && (r[k + 1].0 == r[k].1 + 1
+            ==> r[k].0 == r[k].1 || s[r[k].1 - 1] != 13) by {
+        assert(r[k] == sin_cr_final(s, p, k));
+        assert(r[k + 1] == sin_cr_final(s, p, k + 1));
+        assert(p[k].0 <= p[k].1 <= s.len());
+        assert(esta_en(s, salto, p[k].1 as int) && p[k + 1].0 == p[k].1 + 1);
+        lema_salto_de_partir(s, salto, p[k].1 as int);
+    }
+}
+
+/// Quita el \r final de cada trozo [a, b) de s, salvo del último.
+fn quitar_cr_final(s: &[u16], trozos: Vec<(usize, usize)>) -> (r: Vec<(usize, usize)>)
+    requires
+        forall|k: int| #![trigger trozos@[k]] 0 <= k < trozos@.len() ==> trozos@[k].1 <= s@.len(),
+    ensures
+        r@.len() == trozos@.len(),
+        forall|k: int| #![trigger r@[k]] 0 <= k < r@.len() ==> r@[k] == sin_cr_final(s@, trozos@, k),
+{
+    let ghost p = trozos@;
+    let mut r = trozos;
+    let n = r.len();
+    let mut j: usize = 0;
+    while j < n
+        invariant
+            n == p.len(),
+            r@.len() == n,
+            j <= n,
+            forall|k: int| #![trigger p[k]] 0 <= k < n ==> p[k].1 <= s@.len(),
+            forall|k: int| #![trigger r@[k]] 0 <= k < j ==> r@[k] == sin_cr_final(s@, p, k),
+            forall|k: int| #![trigger r@[k]] j <= k < n ==> r@[k] == p[k],
+        decreases n - j,
+    {
+        let trozo = r[j];
+        let a = trozo.0;
+        let b = trozo.1;
+        proof {
+            assert(r@[j as int] == p[j as int]);
+            assert(b <= s@.len());
+        }
+        if j + 1 < n && a < b && s[b - 1] == 13 {
+            r[j] = (a, b - 1);
+        }
+        proof {
+            assert(r@[j as int] == sin_cr_final(s@, p, j as int));
+        }
+        j += 1;
+    }
+    r
+}
+
 /// PART-063 (AC3), SaltoDeLinea.Split por \r?\n: las líneas [a, b) de s. Unidas con sus saltos rehacen s (la
 /// primera empieza en 0, la última termina en el largo y entre una y la siguiente hay un \n o un \r\n) y ninguna
 /// tiene un \n. Un \r justo antes del \n va con el salto: si el salto es un \n solo, la línea no termina en \r.
+/// Son los trozos de partir por \n, sin su \r final salvo en el último (E1 de la Serie E: A).
+// vec! no tiene spec en vstd: el separador se arma con push.
+#[allow(clippy::vec_init_then_push)]
 pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
     ensures
         r@.len() > 0,
@@ -463,107 +586,13 @@ pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
             0 <= k < r@.len() - 1 ==> salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k + 1].0 == r@[k].1
                 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13),
 {
-    let mut r: Vec<(usize, usize)> = Vec::new();
-    let mut desde: usize = 0;
-    let mut i: usize = 0;
+    let mut salto: Vec<u16> = Vec::with_capacity(1);
+    salto.push(10);
+    let trozos = partir(s, salto.as_slice());
+    let ghost p = trozos@;
+    let r = quitar_cr_final(s, trozos);
     proof {
-        lema_no_esta_vacio(s@, 10, 0);
-    }
-    while i < s.len()
-        invariant
-            desde <= i <= s@.len(),
-            sin_salto(s@, desde as int, i as int),
-            r@.len() == 0 ==> desde == 0,
-            r@.len() > 0 ==> r@[0].0 == 0 && salto_en(s@, r@[r@.len() - 1].1 as int, desde as int) && (desde
-                == r@[r@.len() - 1].1 + 1 ==> r@[r@.len() - 1].0 == r@[r@.len() - 1].1 || s@[r@[r@.len() - 1].1 - 1]
-                != 13),
-            forall|k: int|
-                #![trigger r@[k]]
-                0 <= k < r@.len() ==> r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(
-                    s@,
-                    r@[k].0 as int,
-                    r@[k].1 as int,
-                ),
-            forall|k: int|
-                #![trigger r@[k]]
-                0 <= k < r@.len() - 1 ==> salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k + 1].0
-                    == r@[k].1 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13),
-        decreases s@.len() - i,
-    {
-        if s[i] == 10 {
-            let fin = if i > desde && s[i - 1] == 13 {
-                i - 1
-            } else {
-                i
-            };
-            proof {
-                lema_no_esta_prefijo(s@, 10, desde as int, fin as int, i as int);
-            }
-            let ghost antes = r@;
-            r.push((desde, fin));
-            proof {
-                assert(r@[r@.len() - 1] == (desde, fin));
-                assert(salto_en(s@, fin as int, i + 1));
-                lema_no_esta_vacio(s@, 10, i + 1);
-                if antes.len() > 0 {
-                    assert(r@[0] == antes[0]);
-                }
-                assert forall|k: int|
-                    #![trigger r@[k]]
-                    0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(
-                        s@,
-                        r@[k].0 as int,
-                        r@[k].1 as int,
-                    ) by {
-                    if k < antes.len() {
-                        assert(r@[k] == antes[k]);
-                    }
-                }
-                assert forall|k: int|
-                    #![trigger r@[k]]
-                    0 <= k < r@.len() - 1 implies salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k
-                        + 1].0 == r@[k].1 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13) by {
-                    assert(r@[k] == antes[k]);
-                    if k + 1 < antes.len() {
-                        assert(r@[k + 1] == antes[k + 1]);
-                    }
-                }
-            }
-            desde = i + 1;
-        } else {
-            proof {
-                lema_sigue_no_esta(s@, 10, desde as int, i as int);
-            }
-        }
-        i += 1;
-    }
-    let ghost antes = r@;
-    r.push((desde, s.len()));
-    proof {
-        assert(r@[r@.len() - 1].0 == desde && r@[r@.len() - 1].1 == s@.len());
-        if antes.len() > 0 {
-            assert(r@[0] == antes[0]);
-        }
-        assert forall|k: int|
-            #![trigger r@[k]]
-            0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(
-                s@,
-                r@[k].0 as int,
-                r@[k].1 as int,
-            ) by {
-            if k < antes.len() {
-                assert(r@[k] == antes[k]);
-            }
-        }
-        assert forall|k: int|
-            #![trigger r@[k]]
-            0 <= k < r@.len() - 1 implies salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k + 1].0
-                == r@[k].1 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13) by {
-            assert(r@[k] == antes[k]);
-            if k + 1 < antes.len() {
-                assert(r@[k + 1] == antes[k + 1]);
-            }
-        }
+        lema_lineas(s@, salto@, p, r@);
     }
     r
 }

@@ -318,3 +318,23 @@
   - Scenario: SCN-063
   - Outcome: Las primitivas de parseo sobre &[u16] están en crates/verificado, sin pánicos demostrados y con su forma especificada; los vectores de paridad siguen en verde; el costo del parseo está medido.
   - Evidence: recorded
+
+- [ ] Part 65: Read `plans/PART65_PLAN.ai.md`
+  - Scenario: SCN-065
+  - Outcome: El repo completo está respaldado fuera de GitHub y el respaldo se restauró y se contó; las comprobaciones de hoy están anotadas por nombre; el binario con el código de la 0.2.54 está guardado para medir.
+  - Evidence: pending
+
+- [ ] Part 66: Read `plans/PART66_PLAN.ai.md`
+  - Scenario: SCN-066
+  - Outcome: crates/chatcog tiene lo que maneja las páginas, con nombres públicos en inglés, errores con código y sin nada de la app; compila sin Slint, sin Verus y para Android lo que no toca una página; la app hace lo mismo sobre él.
+  - Evidence: pending
+
+- [ ] Part 67: Read `plans/PART67_PLAN.ai.md`
+  - Scenario: SCN-067
+  - Outcome: El motor abre, pega, envía, vigila y captura en varias IA a la vez, sin interfaz; no puede enviar sin un «Sí»; admite turnos en el mismo chat; y la app hace todo eso solo a través de él.
+  - Evidence: pending
+
+- [ ] Part 68: Read `plans/PART68_PLAN.ai.md`
+  - Scenario: SCN-068
+  - Outcome: El motor pasa sus pruebas en una ventana sin Slint; una DLL de ejemplo lo usa con una llamada por cuadro y se descarga sin dejar nada vivo; salen las pruebas de la Unity; el corte está medido contra la 0.2.54.
+  - Evidence: pending

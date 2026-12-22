@@ -6,6 +6,8 @@ use crate::datos;
 use crate::registro::es_blanco;
 use crate::texto::Texto;
 use std::collections::HashMap;
+// D97 (PART-063 AC2): IndexOf ordinal desde `desde`, demostrado con Verus; parseos.rs usa el mismo.
+use verificado::buscar;
 
 /// PART-055 (AC6, AC7): lo que delata a los investigadores de la ronda: sus «terminos» (los largos primero), sus ids
 /// en la query de una URL, el host de su newConversationUrl (sin «www.») y sus «dominios» (PART-057). Los de un operador no cuentan mientras no
@@ -95,26 +97,17 @@ fn mostrar(u: &[u16]) -> String {
     String::from_utf16_lossy(u)
 }
 
-/// IndexOf ordinal desde `desde`.
-fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> Option<usize> {
-    if aguja.is_empty() {
-        return Some(desde);
-    }
-    t.get(desde..)?
-        .windows(aguja.len())
-        .position(|w| w == aguja)
-        .map(|p| p + desde)
-}
-
+/// D97 (PART-063 AC3): los trozos los elige verificado::partir, demostrada con Verus. El separador no va vacío
+/// (todos son literales); con uno vacío tampoco terminaba el de antes.
 fn partir<'a>(t: &'a [u16], separador: &[u16]) -> Vec<&'a [u16]> {
-    let mut partes = Vec::new();
-    let mut desde = 0;
-    while let Some(i) = buscar(t, separador, desde) {
-        partes.push(&t[desde..i]);
-        desde = i + separador.len();
-    }
-    partes.push(&t[desde..]);
-    partes
+    debug_assert!(
+        !separador.is_empty(),
+        "partir con un separador vacío no termina"
+    );
+    verificado::partir(t, separador)
+        .into_iter()
+        .map(|(a, b)| &t[a..b])
+        .collect()
 }
 
 /// Js.ToLowerCase: U+0130 da "i" + U+0307 y el signo Kelvin da "k"; lo demás, unidad por unidad.
@@ -147,24 +140,15 @@ pub fn hash_semilla(semilla: &Texto) -> u32 {
     })
 }
 
-// Math.imul y >>> de JS son la aritmética de u32 con desborde.
-fn mulberry32(a: &mut u32) -> f64 {
-    *a = a.wrapping_add(0x6d2b79f5);
-    let mut t = *a;
-    t = (t ^ (t >> 15)).wrapping_mul(t | 1);
-    t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
-    f64::from(t ^ (t >> 14)) / 4294967296.0
-}
-
-/// Fisher-Yates con mulberry32. No toca la entrada.
+/// Fisher-Yates con mulberry32. No toca la entrada. D97: la permutación sale de verificado::barajar_indices,
+/// demostrada con Verus.
+// shortcut: barajar_indices pide menos de 2^21 elementos (se baraja el pool o sus respuestas, 10 como mucho); con
+// más, el orden dejaría de ser el de la Unity.
 pub fn barajar<T: Clone>(items: &[T], semilla: u32) -> Vec<T> {
-    let mut salida = items.to_vec();
-    let mut estado = semilla;
-    for i in (1..salida.len()).rev() {
-        let j = (mulberry32(&mut estado) * (i + 1) as f64).floor() as usize;
-        salida.swap(i, j);
-    }
-    salida
+    verificado::barajar_indices(items.len(), semilla)
+        .into_iter()
+        .map(|i| items[i].clone())
+        .collect()
 }
 
 /// Una entrada del sello: etiqueta → panel. Sin id ni rondaId, que los pone quien lo escribe.
@@ -1197,7 +1181,109 @@ pub fn aviso_de_lectura(lectura: &str) -> Option<String> {
 mod pruebas {
     use super::*;
     use crate::json::{self, Valor, vector};
+    use crate::parseos::pruebas::todas;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+
+    // PART-063 (AC2): los dos buscar de antes de D97: el IndexOf de aquí y el de parseos.rs, con literal ASCII.
+    fn viejo_buscar(t: &[u16], aguja: &[u16], desde: usize) -> Option<usize> {
+        if aguja.is_empty() {
+            return Some(desde);
+        }
+        t.get(desde..)?
+            .windows(aguja.len())
+            .position(|w| w == aguja)
+            .map(|p| p + desde)
+    }
+
+    fn viejo_buscar_de_parseos(s: &[u16], desde: usize, lit: &[u16]) -> Option<usize> {
+        (desde..s.len())
+            .find(|&k| s.len() >= k + lit.len() && s[k..].iter().zip(lit).all(|(a, b)| a == b))
+    }
+
+    fn viejo_partir<'a>(t: &'a [u16], separador: &[u16]) -> Vec<&'a [u16]> {
+        let mut partes = Vec::new();
+        let mut desde = 0;
+        while let Some(i) = viejo_buscar(t, separador, desde) {
+            partes.push(&t[desde..i]);
+            desde = i + separador.len();
+        }
+        partes.push(&t[desde..]);
+        partes
+    }
+
+    /// PART-063 (AC3): verificado::partir da los mismos trozos que el partir de antes con todo separador no
+    /// vacío (con uno vacío, el de antes no terminaba).
+    #[test]
+    fn partir_de_verificado_es_el_de_antes() {
+        let ab = [b'a' as u16, b'b' as u16];
+        let separadores = todas(&ab, 3);
+        for t in todas(&ab, 8) {
+            for sep in separadores.iter().filter(|s| !s.is_empty()) {
+                let trozos: Vec<&[u16]> = verificado::partir(&t, sep)
+                    .into_iter()
+                    .map(|(a, b)| &t[a..b])
+                    .collect();
+                assert_eq!(trozos, viejo_partir(&t, sep), "{t:?} {sep:?}");
+            }
+        }
+    }
+
+    /// PART-063 (AC2): verificado::buscar es el IndexOf de antes y, con una aguja no vacía (las únicas que pasa
+    /// parseos.rs), también el buscar de parseos.rs: queda uno solo.
+    #[test]
+    fn buscar_de_verificado_es_el_de_antes() {
+        let ab = [b'a' as u16, b'b' as u16];
+        let agujas = todas(&ab, 3);
+        for t in todas(&ab, 7) {
+            for aguja in &agujas {
+                for desde in 0..=t.len() + 1 {
+                    let r = verificado::buscar(&t, aguja, desde);
+                    assert_eq!(r, viejo_buscar(&t, aguja, desde), "{t:?} {aguja:?} {desde}");
+                    if !aguja.is_empty() {
+                        assert_eq!(
+                            r,
+                            viejo_buscar_de_parseos(&t, desde, aguja),
+                            "{t:?} {aguja:?} {desde}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // PART-062 (AC2): la versión f64 de barajar de antes de D97, como referencia de paridad.
+    fn barajar_f64(n: usize, semilla: u32) -> Vec<usize> {
+        fn mulberry32(a: &mut u32) -> f64 {
+            *a = a.wrapping_add(0x6d2b79f5);
+            let mut t = *a;
+            t = (t ^ (t >> 15)).wrapping_mul(t | 1);
+            t ^= t.wrapping_add((t ^ (t >> 7)).wrapping_mul(t | 61));
+            f64::from(t ^ (t >> 14)) / 4294967296.0
+        }
+        let mut salida: Vec<usize> = (0..n).collect();
+        let mut estado = semilla;
+        for i in (1..n).rev() {
+            let j = (mulberry32(&mut estado) * (i + 1) as f64).floor() as usize;
+            salida.swap(i, j);
+        }
+        salida
+    }
+
+    /// PART-062 (AC2): barajar_indices, en enteros, da lo mismo que la versión f64 con n de 0 a 64 y 10.000 semillas.
+    #[test]
+    fn barajar_indices_da_lo_mismo_que_la_version_f64() {
+        for n in 0..=64 {
+            for k in 0..10_000u32 {
+                // Semillas repartidas por todo u32, no solo las chicas.
+                let semilla = k.wrapping_mul(2_654_435_761);
+                assert_eq!(
+                    verificado::barajar_indices(n, semilla),
+                    barajar_f64(n, semilla),
+                    "n={n} semilla={semilla}"
+                );
+            }
+        }
+    }
 
     /// PART-057 (AC6): los «dominios» de specs.json (donde su agente publica) delatan como su interfaz.
     #[test]

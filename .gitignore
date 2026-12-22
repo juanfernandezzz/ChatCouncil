@@ -1,2 +1,3 @@
 target/
 prototipos/
+.claude/settings.local.json

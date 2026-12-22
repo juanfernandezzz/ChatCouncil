@@ -1,0 +1,141 @@
+{
+  "parte": "PART-063 AC5",
+  "fecha": "2026-12-22",
+  "que_se_midio": "Nanosegundos por llamada de parsear_hallazgos sobre tests/vectores/SalidaInvestigador.json (con P1 a P6) y de parsear_verificacion sobre tests/vectores/SalidaVerificador.json (con H12, H13, H24, H58, H59 y H60). En cada corrida, cada función: 9 muestras de 2000 llamadas; se guarda la mediana de las 9.",
+  "arnes": "el test ignorado parseos::pruebas::medir_parseo, el mismo texto en los dos lados. Antes: nucleo de 3966ecf (cierre de PART-062; parseos.rs igual a main 37eed12), en C:\\cc-target\\b63\\antes-src con su propio target. Después: nucleo de part-062 con PART-063 (lineas sobre partir, 547e1f0 más el arnés). Un proceso nuevo por corrida: C:\\cc-target\\b63\\bin\\antes.exe y despues.exe --ignored --exact parseos::pruebas::medir_parseo --nocapture --test-threads 1.",
+  "perfil_de_compilacion": "debug (cargo test --no-run): en la máquina de Juan no se compila release (D96); debug sobreestima los dos lados por igual",
+  "orden": "intercalado D16: antes, después, cinco veces",
+  "condiciones": "antes de cada corrida, sin cargo, rustc ni cargo-verus corriendo y con la CPU (Win32_Processor.LoadPercentage) entre 1 y 9 %: ninguna corrida es orientativa por CPU",
+  "misma_salida": "los dos lados leen 12 hallazgos y 16 correspondencias en cada corrida",
+  "filas": [
+    {
+      "lado": "antes",
+      "corrida": 1,
+      "cpu_porcentaje_antes_de_correr": 7,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 461594,
+      "verificacion_ns": 1559013,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "despues",
+      "corrida": 1,
+      "cpu_porcentaje_antes_de_correr": 2,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 476951,
+      "verificacion_ns": 1550279,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "antes",
+      "corrida": 2,
+      "cpu_porcentaje_antes_de_correr": 9,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 453001,
+      "verificacion_ns": 1701173,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "despues",
+      "corrida": 2,
+      "cpu_porcentaje_antes_de_correr": 2,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 439781,
+      "verificacion_ns": 1650093,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "antes",
+      "corrida": 3,
+      "cpu_porcentaje_antes_de_correr": 3,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 456059,
+      "verificacion_ns": 1612132,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "despues",
+      "corrida": 3,
+      "cpu_porcentaje_antes_de_correr": 2,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 511524,
+      "verificacion_ns": 1504752,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "antes",
+      "corrida": 4,
+      "cpu_porcentaje_antes_de_correr": 2,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 446264,
+      "verificacion_ns": 1487706,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "despues",
+      "corrida": 4,
+      "cpu_porcentaje_antes_de_correr": 1,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 428455,
+      "verificacion_ns": 1485915,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "antes",
+      "corrida": 5,
+      "cpu_porcentaje_antes_de_correr": 2,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 470378,
+      "verificacion_ns": 1628074,
+      "hallazgos": 12,
+      "correspondencias": 16
+    },
+    {
+      "lado": "despues",
+      "corrida": 5,
+      "cpu_porcentaje_antes_de_correr": 3,
+      "compiladores_corriendo": 0,
+      "hallazgos_ns": 439227,
+      "verificacion_ns": 1566955,
+      "hallazgos": 12,
+      "correspondencias": 16
+    }
+  ],
+  "resumen": {
+    "hallazgos_ns": {
+      "antes_mediana": 456059,
+      "despues_mediana": 439781,
+      "antes_min_max": [
+        446264,
+        470378
+      ],
+      "despues_min_max": [
+        428455,
+        511524
+      ],
+      "cambio_pct": -3.6
+    },
+    "verificacion_ns": {
+      "antes_mediana": 1612132,
+      "despues_mediana": 1550279,
+      "antes_min_max": [
+        1487706,
+        1701173
+      ],
+      "despues_min_max": [
+        1485915,
+        1650093
+      ],
+      "cambio_pct": -3.8
+    }
+  },
+  "conclusion": "Después no es más lento. parsear_hallazgos: mediana 456059 ns antes y 439781 ns después (-3.6 %); parsear_verificacion: 1612132 ns antes y 1550279 ns después (-3.8 %). Las dos diferencias quedan dentro de la dispersión de cada lado entre corridas, así que se leen como ruido, no como una mejora."
+}

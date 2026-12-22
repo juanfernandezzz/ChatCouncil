@@ -6,13 +6,12 @@ use std::io;
 
 use crate::json::Valor;
 use crate::nfd::{CLASES, DESCOMPOSICION, PUNTOS};
-use crate::registro::{Hecho, es_blanco};
+use crate::registro::Hecho;
 use crate::texto::Texto;
 
 type U = [u16];
 
 const SALTO: u16 = b'\n' as u16;
-const CR: u16 = b'\r' as u16;
 const BARRA: u16 = b'|' as u16;
 const ESTRELLA: u16 = b'*' as u16;
 const COMILLA: u16 = b'"' as u16;
@@ -22,10 +21,27 @@ const MAYOR: u16 = b'>' as u16;
 const BARRA_INCLINADA: u16 = b'/' as u16;
 const IGUAL: u16 = b'=' as u16;
 const DOS_PUNTOS: u16 = b':' as u16;
+/// PART-063 (revisión): los literales que busca verificado::buscar, armados al compilar para no asignar en cada llamada.
+const FIN_COMENTARIO: [u16; 3] = ascii("-->");
+const BANNER: [u16; 17] = ascii("code-block-banner");
 
-/// Js.EsBlanco sobre una unidad: la clase \s de JS (un surrogate nunca es blanco).
+/// Un literal ASCII como unidades UTF-16; si N no es su largo, no compila.
+const fn ascii<const N: usize>(s: &str) -> [u16; N] {
+    let b = s.as_bytes();
+    assert!(b.len() == N);
+    let mut r = [0; N];
+    let mut i = 0;
+    while i < N {
+        r[i] = b[i] as u16;
+        i += 1;
+    }
+    r
+}
+
+/// Js.EsBlanco sobre una unidad: la clase \s de JS (un surrogate nunca es blanco). D97 (PART-063): la de
+/// verificado.
 fn b(c: u16) -> bool {
-    char::from_u32(c as u32).is_some_and(es_blanco)
+    verificado::es_blanco(c)
 }
 
 /// [A-Za-z0-9_]: el lado "palabra" de Js.Borde.
@@ -63,22 +79,15 @@ pub(crate) fn ci(s: &U, i: usize, lit: &str) -> bool {
             .all(|(&c, x)| c < 128 && (c as u8).eq_ignore_ascii_case(&x))
 }
 
-pub(crate) fn saltar_blancos(s: &U, mut i: usize) -> usize {
-    while i < s.len() && b(s[i]) {
-        i += 1;
-    }
-    i
+/// D97 (PART-063 AC1): la de verificado, demostrada con Verus.
+pub(crate) fn saltar_blancos(s: &U, i: usize) -> usize {
+    verificado::saltar_blancos(s, i)
 }
 
-/// Js.Trim.
+/// Js.Trim. D97 (PART-063 AC1): el trozo lo elige verificado::trim, demostrada con Verus.
 pub(crate) fn trim(s: &U) -> &U {
-    let i = s.iter().position(|&c| !b(c)).unwrap_or(s.len());
-    let j = s.iter().rposition(|&c| !b(c)).map_or(i, |j| j + 1);
+    let (i, j) = verificado::trim(s);
     &s[i..j]
-}
-
-fn buscar(s: &U, desde: usize, lit: &str) -> Option<usize> {
-    (desde..s.len()).find(|&k| en(s, k, lit))
 }
 
 fn buscar_ci(s: &U, desde: usize, lit: &str) -> Option<usize> {
@@ -207,16 +216,9 @@ fn clase(c: u32) -> u8 {
 }
 
 /// Parseos.SplitCampos: exactamente n campos por "|", el último con el resto; None si faltan.
+/// D97 (PART-063 AC4): los campos los elige verificado::campos.
 fn campos(l: &U, n: usize) -> Option<Vec<&U>> {
-    let mut r = Vec::with_capacity(n);
-    let mut desde = 0;
-    for _ in 1..n {
-        let i = desde + l[desde..].iter().position(|&c| c == BARRA)?;
-        r.push(&l[desde..i]);
-        desde = i + 1;
-    }
-    r.push(&l[desde..]);
-    Some(r)
+    verificado::campos(l, n).map(|v| v.into_iter().map(|(a, b)| &l[a..b]).collect())
 }
 
 // ---------------------------------------------------------------- hallazgos (OPE-015)
@@ -834,23 +836,12 @@ pub fn parsear_verificacion<S: AsRef<str>>(salida: &Texto, ids_validos: &[S]) ->
 
 // ---------------------------------------------------------------- título y rescate (INT-005, INT-008)
 
-/// SaltoDeLinea.Split: partir por \r?\n.
+/// SaltoDeLinea.Split: partir por \r?\n. D97 (PART-063 AC3): las líneas las elige verificado::lineas.
 fn lineas(s: &U) -> Vec<&U> {
-    let mut r = Vec::new();
-    let mut desde = 0;
-    for (i, &c) in s.iter().enumerate() {
-        if c == SALTO {
-            let fin = if i > desde && s[i - 1] == CR {
-                i - 1
-            } else {
-                i
-            };
-            r.push(&s[desde..fin]);
-            desde = i + 1;
-        }
-    }
-    r.push(&s[desde..]);
-    r
+    verificado::lineas(s)
+        .into_iter()
+        .map(|(a, b)| &s[a..b])
+        .collect()
 }
 
 /// ^[B]*(?:#{1,6}[B]*)?(?:\*\*|__)?[B]*: donde sigue la palabra del encabezado.
@@ -1031,23 +1022,12 @@ pub(crate) fn referencias_h(s: &U) -> Vec<String> {
 
 /// SeparadorDeParrafos.Split (\r?\n[B]*\r?\n+): parte en cada tramo en blanco con dos saltos o más.
 /// Lo que el regex deja a cada lado del corte es blanco, y los párrafos se recortan después.
+/// D97 (PART-063 AC3): los cortes los elige verificado::parrafos.
 fn parrafos(s: &U) -> Vec<&U> {
-    let mut r = Vec::new();
-    let (mut desde, mut i) = (0, 0);
-    while i < s.len() {
-        if b(s[i]) {
-            let fin = saltar_blancos(s, i);
-            if s[i..fin].iter().filter(|&&c| c == SALTO).count() >= 2 {
-                r.push(&s[desde..i]);
-                desde = fin;
-            }
-            i = fin;
-        } else {
-            i += 1;
-        }
-    }
-    r.push(&s[desde..]);
-    r
+    verificado::parrafos(s)
+        .into_iter()
+        .map(|(a, b)| &s[a..b])
+        .collect()
 }
 
 /// Parseos.ParsearReferenciasIntegrador: toda referencia [H##] se conserva aunque no exista en la
@@ -1211,7 +1191,7 @@ fn sin_comentarios(s: &U) -> Vec<u16> {
     let mut i = 0;
     while i < s.len() {
         if en(s, i, "<!--")
-            && let Some(j) = buscar(s, i + 4, "-->")
+            && let Some(j) = verificado::buscar(s, &FIN_COMENTARIO, i + 4)
         {
             i = j + 3;
             continue;
@@ -1342,7 +1322,7 @@ fn es_control(a: &U) -> bool {
                             .iter()
                             .position(|&c| c == COMILLA)
                             .map_or(a.len(), |p| k + 1 + p);
-                        buscar(&a[..fin], k + 1, "code-block-banner").is_some()
+                        verificado::buscar(&a[..fin], &BANNER, k + 1).is_some()
                     }
                 })
     })
@@ -1902,10 +1882,195 @@ pub fn extraer_citas(
 }
 
 #[cfg(test)]
-mod pruebas {
+pub(crate) mod pruebas {
     use super::*;
     use crate::json::{self, vector};
+    use crate::registro::es_blanco;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+
+    /// PART-063: el \r solo lo usan las versiones de antes, para la paridad; lineas ya no lo nombra.
+    const CR: u16 = b'\r' as u16;
+
+    /// PART-063: todas las cadenas sobre `alfabeto` de largo 0 a `max`, para comparar cada primitiva verificada
+    /// con la de antes en todo un dominio chico.
+    pub(crate) fn todas(alfabeto: &[u16], max: usize) -> Vec<Vec<u16>> {
+        let mut r = vec![Vec::new()];
+        let mut nivel: Vec<Vec<u16>> = vec![Vec::new()];
+        for _ in 0..max {
+            nivel = nivel
+                .iter()
+                .flat_map(|s| {
+                    alfabeto.iter().map(move |&c| {
+                        let mut t = s.clone();
+                        t.push(c);
+                        t
+                    })
+                })
+                .collect();
+            r.extend(nivel.iter().cloned());
+        }
+        r
+    }
+
+    // PART-063: las primitivas de parseo de antes de D97, como referencia de paridad.
+    fn b_viejo(c: u16) -> bool {
+        char::from_u32(c as u32).is_some_and(es_blanco)
+    }
+
+    fn viejo_trim(s: &U) -> &U {
+        let i = s.iter().position(|&c| !b_viejo(c)).unwrap_or(s.len());
+        let j = s.iter().rposition(|&c| !b_viejo(c)).map_or(i, |j| j + 1);
+        &s[i..j]
+    }
+
+    fn viejo_saltar_blancos(s: &U, mut i: usize) -> usize {
+        while i < s.len() && b_viejo(s[i]) {
+            i += 1;
+        }
+        i
+    }
+
+    /// Blancos, un surrogate (nunca blanco) y una letra.
+    const CON_BLANCOS: [u16; 5] = [b'a' as u16, b' ' as u16, SALTO, 0x3000, 0xD800];
+
+    /// PART-063 (AC1): verificado::es_blanco es la clase \s de JS de antes en las 65.536 unidades.
+    #[test]
+    fn es_blanco_de_verificado_es_el_de_antes() {
+        for c in 0..=u16::MAX {
+            assert_eq!(verificado::es_blanco(c), b_viejo(c), "{c:#x}");
+        }
+    }
+
+    /// PART-063 (AC1): verificado::trim da el mismo trozo que el de antes.
+    #[test]
+    fn trim_de_verificado_es_el_de_antes() {
+        for s in todas(&CON_BLANCOS, 6) {
+            let (i, j) = verificado::trim(&s);
+            assert_eq!(&s[i..j], viejo_trim(&s), "{s:?}");
+        }
+    }
+
+    /// PART-063 (AC1): verificado::saltar_blancos da lo mismo que la de antes, también desde fuera del largo.
+    #[test]
+    fn saltar_blancos_de_verificado_es_el_de_antes() {
+        for s in todas(&CON_BLANCOS, 6) {
+            for i in 0..=s.len() + 1 {
+                assert_eq!(
+                    verificado::saltar_blancos(&s, i),
+                    viejo_saltar_blancos(&s, i),
+                    "{s:?} {i}"
+                );
+            }
+        }
+    }
+
+    fn viejo_lineas(s: &U) -> Vec<&U> {
+        let mut r = Vec::new();
+        let mut desde = 0;
+        for (i, &c) in s.iter().enumerate() {
+            if c == SALTO {
+                let fin = if i > desde && s[i - 1] == CR {
+                    i - 1
+                } else {
+                    i
+                };
+                r.push(&s[desde..fin]);
+                desde = i + 1;
+            }
+        }
+        r.push(&s[desde..]);
+        r
+    }
+
+    /// PART-063 (AC3): verificado::lineas da las mismas líneas que el lineas de antes.
+    #[test]
+    fn lineas_de_verificado_es_el_de_antes() {
+        for s in todas(&[b'a' as u16, CR, SALTO], 8) {
+            let nuevas: Vec<&U> = verificado::lineas(&s)
+                .into_iter()
+                .map(|(a, b)| &s[a..b])
+                .collect();
+            assert_eq!(nuevas, viejo_lineas(&s), "{s:?}");
+        }
+    }
+
+    /// PART-063 (AC3, E1): los bordes que nombra la Serie E, con lo que da hoy: el último trozo conserva su «\r» y
+    /// un trozo que es solo «\r» queda vacío.
+    #[test]
+    fn lineas_en_los_bordes() {
+        let casos: [(&str, &[&str]); 8] = [
+            ("", &[""]),
+            ("\n", &["", ""]),
+            ("\r\n", &["", ""]),
+            ("\r", &["\r"]),
+            ("a\n", &["a", ""]),
+            ("a\r", &["a\r"]),
+            ("a\r\nb\r", &["a", "b\r"]),
+            ("\r\r\n", &["\r", ""]),
+        ];
+        for (s, esperadas) in casos {
+            let s = u(s);
+            let esperadas: Vec<Vec<u16>> = esperadas.iter().map(|e| u(e)).collect();
+            let esperadas: Vec<&U> = esperadas.iter().map(Vec::as_slice).collect();
+            assert_eq!(lineas(&s), esperadas, "{s:?}");
+            assert_eq!(viejo_lineas(&s), esperadas, "{s:?}");
+        }
+    }
+
+    fn viejo_parrafos(s: &U) -> Vec<&U> {
+        let mut r = Vec::new();
+        let (mut desde, mut i) = (0, 0);
+        while i < s.len() {
+            if b_viejo(s[i]) {
+                let fin = viejo_saltar_blancos(s, i);
+                if s[i..fin].iter().filter(|&&c| c == SALTO).count() >= 2 {
+                    r.push(&s[desde..i]);
+                    desde = fin;
+                }
+                i = fin;
+            } else {
+                i += 1;
+            }
+        }
+        r.push(&s[desde..]);
+        r
+    }
+
+    /// PART-063 (AC3): verificado::parrafos corta donde cortaba el parrafos de antes.
+    #[test]
+    fn parrafos_de_verificado_es_el_de_antes() {
+        for s in todas(&[b'a' as u16, b' ' as u16, CR, SALTO], 8) {
+            let nuevos: Vec<&U> = verificado::parrafos(&s)
+                .into_iter()
+                .map(|(a, b)| &s[a..b])
+                .collect();
+            assert_eq!(nuevos, viejo_parrafos(&s), "{s:?}");
+        }
+    }
+
+    fn viejo_campos(l: &U, n: usize) -> Option<Vec<&U>> {
+        let mut r = Vec::with_capacity(n);
+        let mut desde = 0;
+        for _ in 1..n {
+            let i = desde + l[desde..].iter().position(|&c| c == BARRA)?;
+            r.push(&l[desde..i]);
+            desde = i + 1;
+        }
+        r.push(&l[desde..]);
+        Some(r)
+    }
+
+    /// PART-063 (AC4): verificado::campos da los mismos campos, y None en los mismos casos, que el campos de antes.
+    #[test]
+    fn campos_de_verificado_es_el_de_antes() {
+        for l in todas(&[b'a' as u16, BARRA], 8) {
+            for n in 0..=5 {
+                let nuevos = verificado::campos(&l, n)
+                    .map(|v| v.into_iter().map(|(a, b)| &l[a..b]).collect::<Vec<&U>>());
+                assert_eq!(nuevos, viejo_campos(&l, n), "{l:?} {n}");
+            }
+        }
+    }
 
     fn t(s: &str) -> Texto {
         Texto::from(s)
@@ -1940,6 +2105,45 @@ mod pruebas {
     }
 
     const P1_A_P6: [&str; 6] = ["P1", "P2", "P3", "P4", "P5", "P6"];
+
+    /// PART-063 (AC5): cuánto tarda cada llamada a parsear_hallazgos y parsear_verificacion sobre las salidas de
+    /// tests/vectores, para bench/resultados/parseo-63.json. Se corre a mano con el binario de prueba y
+    /// «--ignored --exact parseos::pruebas::medir_parseo --nocapture».
+    #[test]
+    #[ignore = "medición de PART-063 (AC5); se corre a mano"]
+    fn medir_parseo() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let investigador = crate::json::vector("SalidaInvestigador");
+        let verificador = crate::json::vector("SalidaVerificador");
+        let (salida_i, salida_v) = (texto_de(&investigador), texto_de(&verificador));
+        let ids = ["H12", "H13", "H24", "H58", "H59", "H60"];
+        const VUELTAS: u32 = 2000;
+        let mediana_ns = |f: &dyn Fn()| {
+            let mut ns: Vec<u128> = (0..9)
+                .map(|_| {
+                    let t = Instant::now();
+                    for _ in 0..VUELTAS {
+                        f();
+                    }
+                    t.elapsed().as_nanos() / u128::from(VUELTAS)
+                })
+                .collect();
+            ns.sort_unstable();
+            ns[ns.len() / 2]
+        };
+        let h = mediana_ns(&|| {
+            black_box(parsear_hallazgos(black_box(salida_i), &P1_A_P6));
+        });
+        let v = mediana_ns(&|| {
+            black_box(parsear_verificacion(black_box(salida_v), &ids));
+        });
+        let nh = parsear_hallazgos(salida_i, &P1_A_P6).hallazgos.len();
+        let nv = parsear_verificacion(salida_v, &ids).correspondencias.len();
+        println!(
+            "PARSEO hallazgos_ns={h} verificacion_ns={v} hallazgos={nh} correspondencias={nv}"
+        );
+    }
 
     fn hallazgos_como_json(r: &Hallazgos) -> Valor {
         obj(vec![

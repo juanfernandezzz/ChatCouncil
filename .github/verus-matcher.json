@@ -1,0 +1,20 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "verus",
+      "pattern": [
+        {
+          "regexp": "^(error|warning)(?:\\[[A-Za-z0-9]+\\])?: (.+)$",
+          "severity": 1,
+          "message": 2
+        },
+        {
+          "regexp": "^\\s*--> (.+?):(\\d+):(\\d+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3
+        }
+      ]
+    }
+  ]
+}

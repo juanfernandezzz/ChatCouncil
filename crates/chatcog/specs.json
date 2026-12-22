@@ -2,8 +2,6 @@
   "_nota": "Selectores DERIVADOS del DOM real de cada proveedor y validados en el navegador de Juan (v2, secciones 0.19 y 0.35). Es conocimiento del DOM ajeno, no del armazon que los usaba: sobrevive intacto a la reconstruccion. SOLO datos declarativos, nunca codigo.",
   "specs": {
     "chatgpt": {
-      "clase": "investigador",
-      "terminos": ["OpenAI", "ChatGPT", "GPT-5", "GPT-4", "GPT"],
       "adjuntos": {
         "maximo": 20,
         "rechaza": []
@@ -71,8 +69,6 @@
       "_notaEnvio": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): con el texto de prueba escrito, button[data-testid=\"send-button\"] dio 0 coincidencias; el boton de enviar es un button[type=submit] con aria-label \"Enviar\" y sin data-testid. form button[type=\"submit\"] aparece una vez, activo, y el clic lo envio. Se evita el aria-label porque depende del idioma."
     },
     "glm": {
-      "clase": "operador",
-      "terminos": ["GLM", "Zhipu", "Z.ai"],
       "adjuntos": {
         "maximo": 10,
         "rechaza": []
@@ -125,8 +121,6 @@
       "_notaIdioma": "derivado con la cuenta de Juan en INGLES: completion usa [aria-label=\"Stop\"] y modelLabel usa button[aria-label=\"Select a model\"]. Ambos son localizados. Si esa cuenta pasa a espanol, los dos dejan de matchear: el sintoma seria 'generating' siempre falso y el gate de modelo abortando por etiqueta ilegible, ninguno de los dos parecido a la causa. Latente desde la Fase 0; lo detecto guard:specs en su primera corrida."
     },
     "claude": {
-      "clase": "investigador",
-      "terminos": ["Anthropic", "Claude", "Sonnet", "Opus", "Haiku"],
       "adjuntos": {
         "maximo": 20,
         "rechaza": []
@@ -191,8 +185,6 @@
       "_notaFin": "claude, interfaz nueva medida el 2026-10-25: el mensaje del asistente es [data-testid=assistant-message] y lleva data-is-streaming (true mientras escribe, false al terminar). Antes el selector div.font-claude-response ya no encontraba nada: la respuesta nunca terminaba ni se capturaba. Se conserva como alternativa."
     },
     "gemini": {
-      "clase": "investigador",
-      "terminos": ["Google", "Gemini", "DeepMind", "Bard"],
       "adjuntos": {
         "maximo": 10,
         "rechaza": []
@@ -255,8 +247,6 @@
       "_notaUsuario": "Derivado por sondeo (contenedoresDeTextoLargo) el 2026-08-26, confirmado en dos corridas distintas: div.query-text contiene el ultimo mensaje del usuario, con el prefijo de accesibilidad \"Tu dijiste\" incluido en el texto -no se filtra porque esta funcion solo se usa para COMPARAR prompts entre proveedores, no para mostrar el texto; el prefijo no cambia si dos prompts son iguales o no. CORREGIDO 2026-09-06: pick paso de \"last\" a \"first\". Medido con una conversacion real de Deep Research: \"last\" traia \"Empezar la investigacion\" -el clic de confirmacion del plan, que gemini registra como un turno de usuario mas-, no la pregunta original. \"first\" es lo que hay que comparar entre proveedores para saber si recibieron la MISMA pregunta."
     },
     "grok": {
-      "clase": "investigador",
-      "terminos": ["Grok", "xAI"],
       "adjuntos": {
         "maximo": 30,
         "rechaza": []
@@ -316,8 +306,6 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-testid=user-message] antepone la etiqueta \"Tú\" a su textContent; el span con id (React) interior trae solo el texto."
     },
     "mistral": {
-      "clase": "investigador",
-      "terminos": ["Mistral"],
       "adjuntos": {
         "maximo": 8,
         "rechaza": []
@@ -370,8 +358,6 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-author-role=user] agrega la hora (\"16:41\") al textContent; el [dir=auto] interior trae solo el texto."
     },
     "qwen": {
-      "clase": "operador",
-      "terminos": ["Qwen3", "Qwen", "Alibaba"],
       "adjuntos": {
         "maximo": 5,
         "rechaza": [],
@@ -418,8 +404,6 @@
       "_notaFin": "qwen: sin indicador de generacion conocido en su DOM. El fin se INFIERE por quiescencia, mismo piso provisional que el resto."
     },
     "kimi": {
-      "clase": "operador",
-      "terminos": ["Kimi", "Moonshot"],
       "adjuntos": {
         "maximo": 10,
         "rechaza": ["webp"]
@@ -474,8 +458,6 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El span.user-content__text trae solo el texto enviado."
     },
     "deepseek": {
-      "clase": "operador",
-      "terminos": ["DeepSeek"],
       "adjuntos": {
         "maximo": 20,
         "rechaza": []
@@ -515,12 +497,10 @@
       "_notaEnvio": "submit es un div[role=\"button\"] (clase ds-button--primary), NO un <button>: el metodo de clic nativo sobre un HTMLElement funciona igual, y a diferencia de kimi el compositor es un TEXTAREA (kind:\"textarea\"), no un contenteditable rico -la misma categoria que qwen, donde el clic con escritura por DOM ya funciona-. No se le puso envioConfiable:true por eso: el corte medido entre kimi y el resto es el TIPO de compositor (contenteditable vs. textarea), no el proveedor (ver BLUEPRINT, regla de compositor). Sin confirmar todavia con un envio real en esta cuenta -promovido a INVESTIGADORES el 2026-08-23 sin haber gastado un envio de verificacion; se confirma en la primera ronda real."
     },
     "perplexity": {
-      "clase": "operador",
-      "terminos": ["Perplexity", "Sonar"],
       "adjuntos": {
         "maximo": 0,
         "rechaza": [],
-        "motivo": "su plan solo deja subir unos pocos archivos por semana"
+        "motivo": "weekly-upload-limit"
       },
       "_notaAdjuntosPART056": "2026-12-13, PART-056 (D82.3): con el plan gratis su cupo semanal de archivos no tiene numero publicado y se agoto en las pruebas; maximo 0: no se le adjunta nada y el aviso muestra el motivo.",
       "_notaAdjuntos": "2026-12-12, PART-053, perfil de prueba, compositor de un chat nuevo: plan gratis, dos cuentas: un pdf solo subio bien; los arrastres de 12 y 30 dieron \"Error al subir\" en todos y despues, con 2 y 3 archivos, aparecio \"Mejora tu plan para analizar mas documentos\": el 1 es la cuota de documentos del plan, no un tope por mensaje medido; rechaza vacio = formatos no medidos (se aceptan todos)",
@@ -590,8 +570,6 @@
       "_notaUsuario": "Medido el perfil de prueba (cuenta de pruebas), 2026-11-21 (PART-023 F): mensaje de usuario con el texto \"Responde solo con la palabra: listo.\", una sola coincidencia que devolvio el texto exacto por leerMensajeUsuario. El div[data-message-bubble=right] trae solo el texto enviado."
     },
     "muse": {
-      "clase": "investigador",
-      "terminos": ["Muse", "Meta AI"],
       "adjuntos": {
         "maximo": 30,
         "rechaza": []
@@ -618,15 +596,11 @@
         "boton": "[data-testid=\"hatch-chat-compose\"]"
       },
       "_notaNuevaConversacion2026-12-13": "Juan, 2026-12-13: Muse abre en «Chat principal»; la conversación nueva es un chat paralelo, del botón «+» junto a «Chats paralelos» (data-testid hatch-chat-compose, aria-label «Nuevo chat paralelo»), medido en el perfil de prueba. La URL no cambia al abrirlo (muse.ai/thread/new).",
-      "_notaEnLaRonda": "Entra en la ronda desde PART-044: puede ser investigador u operador y es investigador por defecto. Antes era solo panel (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",
-      "_notaMemoria": "Según la ayuda oficial de Meta (consultada el 2026-11-25), Muse \"stays aware across the main chat and side chats\". Se mide en PART-030 antes de darle un rol (D47).",
-      "_notaSkills": "Muse usa research-protocol y se invoca con /research-protocol (Juan, 2026-12-02), como dice el README.",
       "_notaSelectores": "Medidos por CDP el 2026-11-26 en un perfil de prueba (PART-030, Parte 2), con la cuenta de Juan en espanol y muse.ai ('Muse, Your Personal AI Agent from Meta'). Todos van por atributos que no cambian con el idioma: data-message-role, data-pel-click y data-hatch-*. El composer (textarea) solo tiene aria-label=Mensaje, que si es localizado: si la cuenta cambia de idioma, hay que volver a medirlo. Hay un input[type=file] (sr-only) y un boton 'Adjuntar archivo' (data-pel-click=chat_tap_attachment); no se probo subir archivos.",
       "_notaIdioma2026-12-02": "muse: el compositor por aria-label 'Mensaje' solo sirve en espanol; se agrega textarea.text-text-primary.resize-none, tomado de las clases del unico textarea en el diagnostico de Juan del 2026-12-02. No se midio en vivo (muse no esta en el perfil de prueba). El diagnostico no trae id ni name.",
       "_notaComposer": "textarea[aria-label=Mensaje]; el boton de enviar (button[data-pel-click=chat_send_message], aria 'Enviar') existe en el DOM aunque el composer este vacio. Con el texto de CC-2 entero (9134 caracteres) en un chat nuevo, el composer lo conservo completo e identico al archivo (T3). No se midio si Muse deshabilita Enviar con el composer vacio: antes del primer uso real en una ronda hay que medirlo.",
       "_notaFin": "Mientras responde hay un boton button[data-pel-click=chat_stop_response] (aria 'Detener') junto al de enviar. En T2 ese boton desaparecio y volvio a aparecer 1,3 s despues, y el ultimo mensaje terminaba de llegar ~1 s despues de que el boton se fuera por ultima vez (3 -> 138 caracteres): por eso el fin se deduce por quietud del texto (quiescence, 4000 ms) y no por la desaparicion del boton: con element-gone el motor solo mira si el boton existe y marcaria 'observado' con el mensaje a medias (revision independiente, 2026-11-26). Si algun dia se prefiere element-gone, el selector seria button[data-pel-click=chat_stop_response]. El indicador data-hatch-markdown-streaming=true dura ~0,5 s y no sirve como fin.",
       "_notaMensajes": "Cada mensaje es un [data-message-role=assistant] o [data-message-role=user] (data-message-item=true). Una respuesta puede venir en varios mensajes del asistente: T2 llego en 2 (el texto y una tarjeta de fuente con el enlace); T1 en 1 cada una. La captura con pick todosDesdeUsuario (leer-todos.js) junto los dos de T2 en una sola lectura (374 caracteres).",
-      "_notaRoles": "T1 (aislamiento) NO aprueba: en un chat paralelo nuevo Muse contesto 'girasol-47' (la memoria cruza los chats, como dice su ayuda). T2 (busqueda web) aprueba: dio fecha, titular y la URL de ellibero.cl, que abre (HTTP 200). T3 (largo) aprueba: el composer conservo los 9134 caracteres iguales al archivo. T4: respuestas en uno o varios mensajes; el pick nuevo los junta. Regla del lote: investigador posible si T1, T3 y T4 aprueban (no: falla T1); verificador posible si T1 y T2 aprueban (no: falla T1). Decide Juan en una ronda futura.",
       "escritura": "pegado",
       "composer": {
         "selector": "textarea[aria-label=Mensaje], textarea.text-text-primary.resize-none",
@@ -664,9 +638,6 @@
       }
     },
     "minimax": {
-      "clase": "investigador",
-      "terminos": ["MiniMax", "Mavis", "M3.1", "M4"],
-      "dominios": ["matrix-internal.oss-us-east-1.aliyuncs.com"],
       "newConversationUrl": "https://agent.minimax.io/",
       "escritura": "lineaParrafo",
       "binarios": {

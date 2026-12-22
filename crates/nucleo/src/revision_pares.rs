@@ -27,10 +27,10 @@ impl Delatores {
             let propios = datos::terminos_de(specs, id);
             // PART-057 (AC4): sin «terminos» se tapa al menos su nombre visible.
             if propios.is_empty() {
-                terminos.push(crate::dominio::nombre_proveedor(id));
+                terminos.push(chatcog::specs::provider_name(id));
             }
             terminos.extend(propios);
-            dominios.extend(datos::url_de(specs, id).map(|url| {
+            dominios.extend(chatcog::specs::url(specs, id).map(|url| {
                 let h = host_de(&u(&url));
                 String::from_utf16_lossy(&h)
             }));
@@ -1303,7 +1303,7 @@ mod pruebas {
             1
         );
         // MiniMax: el host de las imágenes que publica su agente (bench/resultados/minimax-57.json).
-        let d = Delatores::de_la_ronda(datos::SPECS_JSON, &["minimax"]);
+        let d = Delatores::de_la_ronda(&datos::SPECS_JSON, &["minimax"]);
         assert_eq!(
             f(
                 "https://matrix-internal.oss-us-east-1.aliyuncs.com/a/b.png",
@@ -1638,9 +1638,9 @@ mod pruebas {
 
     /// Todos los de specs.json investigando a la vez.
     fn todos() -> Delatores {
-        let ids = datos::ids_de_la_ronda(datos::SPECS_JSON);
+        let ids = datos::ids_de_la_ronda(&datos::SPECS_JSON);
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        Delatores::de_la_ronda(datos::SPECS_JSON, &ids)
+        Delatores::de_la_ronda(&datos::SPECS_JSON, &ids)
     }
 
     /// PART-055 (AC6): los términos de las specs son los de la Unity sin Groq ni OpenRouter (no son del consejo), más
@@ -1669,7 +1669,7 @@ mod pruebas {
     /// URL; Claude, que investiga, sí.
     #[test]
     fn revision_pares_tapa_y_bloquea_solo_lo_de_los_investigadores_de_la_ronda() {
-        let d = Delatores::de_la_ronda(datos::SPECS_JSON, &["chatgpt", "claude"]);
+        let d = Delatores::de_la_ronda(&datos::SPECS_JSON, &["chatgpt", "claude"]);
         let (s, n) = tapar(&u("Claude cita a Kimi y a Moonshot"), &d);
         assert_eq!(
             (mostrar(&s), n),

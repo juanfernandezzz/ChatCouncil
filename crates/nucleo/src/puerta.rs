@@ -529,7 +529,7 @@ impl Adjuntos {
         // PART-054 (AC4): agrupados por motivo, en el orden en que aparece cada uno.
         let mut grupos: Vec<(&str, Vec<String>)> = Vec::new();
         for (a, p, m) in &self.no_pasan {
-            let archivo = format!("{a} de {}", dominio::nombre_proveedor(p));
+            let archivo = format!("{a} de {}", chatcog::specs::provider_name(p));
             match grupos.iter_mut().find(|(g, _)| g == m) {
                 Some((_, v)) => v.push(archivo),
                 None => grupos.push((m, vec![archivo])),
@@ -541,7 +541,7 @@ impl Adjuntos {
             .collect();
         Some(format!(
             "A {} no pasaron {} de {} archivos de las respuestas: {}.",
-            dominio::nombre_proveedor(destino),
+            chatcog::specs::provider_name(destino),
             self.no_pasan.len(),
             self.archivos.len() + self.aparte.len() + self.no_pasan.len(),
             lista.join("; ")
@@ -959,7 +959,7 @@ fn archivos_de_respuesta(
             (
                 format!(
                     "{} — {}.{}",
-                    dominio::nombre_proveedor(proveedor),
+                    chatcog::specs::provider_name(proveedor),
                     n + 1,
                     archivos::extension(tipo)
                 ),
@@ -1160,7 +1160,7 @@ impl Puerta {
                 self.escribir(&h)?;
             }
             quitar_temporales();
-            let quien = dominio::nombre_proveedor(proveedor);
+            let quien = chatcog::specs::provider_name(proveedor);
             let aviso = if !faltan.is_empty() {
                 archivos::aviso_parcial(&quien, tipos.len(), tipos.len() + faltan.len(), &faltan)
             } else if !tipos.is_empty() {
@@ -1854,7 +1854,7 @@ impl Puerta {
         };
         // PART-058 (AC1): la revisión de pares y la verificación se envían con la búsqueda web activa (ESC-015).
         let con_busqueda = matches!(etapa, "revision-pares" | "verificacion");
-        let (maximo, rechaza) = datos::adjuntos_de(&self.specs, destino, con_busqueda);
+        let (maximo, rechaza) = chatcog::specs::attachments(&self.specs, destino, con_busqueda);
         let motivo = datos::motivo_adjuntos_de(&self.specs, destino);
         let todos = self.archivos_para_etapa(etapa, destino, &origenes)?;
         // D97 (PART-062 AC4): ningún archivo de un investigador va a su propio destino y todo archivo de otro va
@@ -1998,7 +1998,7 @@ impl Puerta {
             if !pool.contains(&investigador_id) {
                 return Err(falla(format!(
                     "\"{}\" no es un investigador del pool: no tiene cuerpo que operar",
-                    dominio::nombre_proveedor(investigador_id)
+                    chatcog::specs::provider_name(investigador_id)
                 )));
             }
             let (pregunta, resultado) = self.armar_y_persistir_cuerpos(pool)?;
@@ -2772,7 +2772,7 @@ impl Puerta {
                     informe::nombre_archivo_respuesta(i, op),
                     format!(
                         "{} — respuesta de investigador",
-                        dominio::nombre_proveedor(op)
+                        chatcog::specs::provider_name(op)
                     ),
                     informe::markdown_de_respuesta_investigador(
                         &pregunta,
@@ -2813,7 +2813,8 @@ impl Puerta {
                     else {
                         continue;
                     };
-                    let titulo = format!("{} — revisión de pares", dominio::nombre_proveedor(op));
+                    let titulo =
+                        format!("{} — revisión de pares", chatcog::specs::provider_name(op));
                     let cuerpo = salida.texto("salidaCruda").cloned().unwrap_or_default();
                     revisiones.push((
                         informe::nombre_archivo_respuesta(i, op),
@@ -3010,7 +3011,7 @@ impl Puerta {
             else {
                 return Ok((false, "no hay una ronda activa".into()));
             };
-            let nombre = dominio::nombre_proveedor(investigador_id);
+            let nombre = chatcog::specs::provider_name(investigador_id);
             if !pool.contains(&investigador_id) {
                 return Ok((
                     false,
@@ -3054,7 +3055,7 @@ impl Puerta {
             let cambiadas: Vec<String> = leidas
                 .iter()
                 .filter(|p| copia(p).is_none())
-                .map(|p| dominio::nombre_proveedor(p))
+                .map(|p| chatcog::specs::provider_name(p))
                 .collect();
             if !cambiadas.is_empty() {
                 return Ok((
@@ -3938,7 +3939,7 @@ impl Puerta {
             None => None,
         };
             let id = Text::from(ronda_id.as_str());
-            let nombre = dominio::nombre_proveedor(&lectura.id);
+            let nombre = chatcog::specs::provider_name(&lectura.id);
             if let Some(e) = error {
                 let etapa = self.etapa_vigente(&leido.hechos, &id);
                 let mensaje = format!(
@@ -4400,7 +4401,7 @@ fn seccion_avisos(hechos: &[Hecho], ronda: &Text) -> Vec<String> {
     for h in ultimos {
         let quien = format!(
             "{} ({})",
-            dominio::nombre_proveedor(&cad(h, "proveedorId")),
+            chatcog::specs::provider_name(&cad(h, "proveedorId")),
             ronda::nombre_de_etapa(&cad(h, "etapa"))
         );
         if let Some(n) = h.entero("mensajesDePersona").filter(|n| *n > 1) {
@@ -4465,7 +4466,7 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Text, specs: &str) -> Option<String
                     .iter()
                     .any(|h| cad(h, "etapa") == etapa && cad(h, "proveedorId") == *p)
             })
-            .map(|p| dominio::nombre_proveedor(&p))
+            .map(|p| chatcog::specs::provider_name(&p))
             .collect();
         if !sin_hecho.is_empty() {
             a_mano.push(format!(
@@ -4526,7 +4527,9 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Text, specs: &str) -> Option<String
             })
             .collect();
         let nombres = |v: &[&(String, i64, Option<i64>)]| -> Vec<String> {
-            v.iter().map(|u| dominio::nombre_proveedor(&u.0)).collect()
+            v.iter()
+                .map(|u| chatcog::specs::provider_name(&u.0))
+                .collect()
         };
         let todos: Vec<&(String, i64, Option<i64>)> = ultimos.iter().collect();
         let textos: Vec<i64> = ultimos.iter().map(|u| u.1).collect();
@@ -4556,8 +4559,8 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Text, specs: &str) -> Option<String
                 continue;
             }
             match grupos.iter_mut().find(|g| g.0 == recibidos) {
-                Some(g) => g.1.push(dominio::nombre_proveedor(p)),
-                None => grupos.push((recibidos, vec![dominio::nombre_proveedor(p)])),
+                Some(g) => g.1.push(chatcog::specs::provider_name(p)),
+                None => grupos.push((recibidos, vec![chatcog::specs::provider_name(p)])),
             }
         }
         for (recibidos, destinos) in &grupos {
@@ -4612,19 +4615,19 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Text, specs: &str) -> Option<String
             if n > 0 {
                 repetidos.push(format!(
                     "Se volvió a pegar en {} ({nombre_etapa}): {n} {}.",
-                    dominio::nombre_proveedor(p),
+                    chatcog::specs::provider_name(p),
                     if n == 1 { "vez" } else { "veces" }
                 ));
             }
         }
         for (p, _, archivo) in &ultimos {
-            let limite = datos::limite_archivo_bytes(specs, p);
+            let limite = chatcog::specs::max_file_bytes(specs, p);
             if let (Some(a), Some(l)) = (archivo, limite)
                 && usize::try_from(*a).is_ok_and(|a| a > l)
             {
                 excedidos.push(format!(
                     "El archivo de {nombre_etapa} supera lo que lee {} (unos {} KB): pudo leer solo una parte.",
-                    dominio::nombre_proveedor(p),
+                    chatcog::specs::provider_name(p),
                     l / 1000
                 ));
             }
@@ -4898,7 +4901,7 @@ pub fn aviso_prompts_de_captura<'a>(
                         && t.len() * 10 >= pregunta.len() * 9)
             })
         })
-        .map(|(id, _)| dominio::nombre_proveedor(id))
+        .map(|(id, _)| chatcog::specs::provider_name(id))
         .collect();
     match distintos.as_slice() {
         [] if leidos.is_empty() => String::new(),
@@ -7710,7 +7713,7 @@ mod pruebas {
         let pdf = VeLaSubcarpeta(RefCell::new(Vec::new()));
         let r = p.armar_informe(&HttpFalso::default(), &pdf);
         assert!(r.ok && r.completo, "{}", r.mensaje);
-        let quien = dominio::nombre_proveedor(&redactor);
+        let quien = chatcog::specs::provider_name(&redactor);
         let (imagen, paquete) = (format!("{quien} — 1.png"), format!("{quien} — 2.zip"));
         assert!(
             pdf.0.borrow().contains(&imagen),
@@ -8592,7 +8595,7 @@ Ronda: r{i}
             )
             .unwrap()
         };
-        assert_eq!(seccion_pegados(&[], &ronda, datos::SPECS_JSON), None);
+        assert_eq!(seccion_pegados(&[], &ronda, &datos::SPECS_JSON), None);
         let hechos = vec![
             pegado("investigacion", "chatgpt", false, 25, None),
             pegado("investigacion", "gemini", false, 25, None),
@@ -8602,7 +8605,7 @@ Ronda: r{i}
             pegado("redaccion", "deepseek", true, 200, Some(120000)),
             pegado("redaccion", "deepseek", true, 200, Some(120000)),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8618,7 +8621,7 @@ Ronda: r{i}
         );
         // Los de otra ronda no cuentan.
         assert_eq!(
-            seccion_pegados(&hechos, &Text::from("r2"), datos::SPECS_JSON),
+            seccion_pegados(&hechos, &Text::from("r2"), &datos::SPECS_JSON),
             None
         );
     }
@@ -8662,7 +8665,7 @@ Ronda: r{i}
             captura("salida-verificador", "verificadorId", "qwen"),
             captura("salida-verificador", "verificadorId", "deepseek"),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8679,12 +8682,12 @@ Ronda: r{i}
             pegado("investigacion", "chatgpt"),
             captura("respuesta", "proveedorId", "chatgpt"),
         ];
-        let s = seccion_pegados(&todos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&todos, &ronda, &datos::SPECS_JSON).unwrap();
         assert!(!s.contains("Pegado a mano"), "{s}");
         // Solo capturas, sin ningún pegado: la sección existe y dice todo a mano.
         let a_mano = vec![captura("respuesta", "proveedorId", "kimi")];
         assert_eq!(
-            seccion_pegados(&a_mano, &ronda, datos::SPECS_JSON).unwrap(),
+            seccion_pegados(&a_mano, &ronda, &datos::SPECS_JSON).unwrap(),
             "**Lo que se pegó**\n\nPegado a mano en Investigación: Kimi. La app no registró ese pegado."
         );
     }
@@ -8744,13 +8747,13 @@ Ronda: r{i}
         };
         assert!(con(&p).contains("(unos 90 KB)"), "{}", con(&p));
         let otras = datos::SPECS_JSON.replacen(
-            "\"limiteArchivoBytes\": 90000",
-            "\"limiteArchivoBytes\": 50000",
+            "\"limiteArchivoBytes\":90000",
+            "\"limiteArchivoBytes\":50000",
             1,
         );
         assert_ne!(
             otras,
-            datos::SPECS_JSON,
+            *datos::SPECS_JSON,
             "la spec de deepseek trae su límite"
         );
         p.usar_specs(otras);
@@ -8797,7 +8800,7 @@ Ronda: r{i}
             pegado("verificacion", "deepseek", &["P7-1.png", "P7-3.md"]),
             pegado("verificacion", "perplexity", &[]),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8867,7 +8870,7 @@ Ronda: r{i}
                 &[("P7-2.pdf", "nombra a un proveedor")],
             ),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -9329,7 +9332,7 @@ Ronda: r{i}
     fn ronda_el_nombre_visible_de_los_diez_conocidos() {
         let nombres: Vec<String> = crate::revision_pares::CONOCIDOS
             .iter()
-            .map(|id| dominio::nombre_proveedor(id))
+            .map(|id| chatcog::specs::provider_name(id))
             .collect();
         assert_eq!(
             nombres,
@@ -9346,7 +9349,7 @@ Ronda: r{i}
                 "Perplexity"
             ]
         );
-        assert_eq!(dominio::nombre_proveedor("minimax"), "MiniMax");
+        assert_eq!(chatcog::specs::provider_name("minimax"), "MiniMax");
     }
 
     /// La ronda hasta la redacción: integrador y verificadores capturados, el redactor sin pegar.

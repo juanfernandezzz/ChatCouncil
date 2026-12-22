@@ -207,7 +207,7 @@ async fn comprobar_los_elegir(a: &mut Anotador, i: &Rc<Interfaz>) {
     let de_clase = |clase: &str| -> Vec<String> {
         let mut v: Vec<String> = nucleo::datos::ids_de_clase(&i.specs, clase)
             .iter()
-            .map(|id| nucleo::dominio::nombre_proveedor(id))
+            .map(|id| chatcog::specs::provider_name(id))
             .collect();
         v.sort();
         v

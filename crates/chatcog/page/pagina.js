@@ -431,7 +431,7 @@ function diagnostico(spec) {
     return { url: location.origin + location.pathname, selectores, cuadrosDeTexto, textoLargo, controlesCercaDelCompositor: controles, iframes, shadowRoots };
 }
 function inputArchivo(spec) {
-    document.querySelectorAll("[data-cc-adjunto]").forEach((el) => el.removeAttribute("data-cc-adjunto"));
+    document.querySelectorAll("[data-chatcog-file]").forEach((el) => el.removeAttribute("data-chatcog-file"));
     let zona = buscar(spec.composer.selector);
     let input = null;
     const aceptaTexto = (i) => !i.accept || /text|\.txt|\*\/\*/.test(i.accept);
@@ -443,12 +443,12 @@ function inputArchivo(spec) {
     input = input ?? todos.find(aceptaTexto) ?? null;
     if (!input)
         return { encontrado: false, cantidad: 0 };
-    input.setAttribute("data-cc-adjunto", "1");
-    return { encontrado: true, cantidad: todos.length, selector: '[data-cc-adjunto="1"]', accept: input.accept, multiple: input.multiple, ...describir(input) };
+    input.setAttribute("data-chatcog-file", "1");
+    return { encontrado: true, cantidad: todos.length, selector: '[data-chatcog-file="1"]', accept: input.accept, multiple: input.multiple, ...describir(input) };
 }
 (() => {
     const w = window;
-    if (w.__cc)
+    if (w.__chatcog)
         return;
     const pedidos = new Map();
     const correr = (p) => {
@@ -471,7 +471,7 @@ function inputArchivo(spec) {
                 return Promise.reject(new Error(`operacion desconocida: ${String(p.op)}`));
         }
     };
-    w.__cc = {
+    w.__chatcog = {
         version: 1,
         pedir(json) {
             let p;

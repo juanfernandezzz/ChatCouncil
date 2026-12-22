@@ -37,7 +37,7 @@ impl HiloNucleo {
         pool: Vec<String>,
     ) -> HiloNucleo {
         let (ordenes, recibir) = mpsc::channel::<Orden>();
-        let specs = nucleo::datos::specs_en_uso(&datos);
+        let specs = chatcog::specs::from_folder(&datos);
         let hilo = std::thread::Builder::new()
             .name("nucleo".into())
             .spawn(move || {

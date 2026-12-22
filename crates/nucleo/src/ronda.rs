@@ -71,7 +71,7 @@ pub fn pegado_sin_anotar(fallos: &[(String, String)]) -> Option<String> {
     let (_, error) = fallos.first()?;
     let paneles: Vec<String> = fallos
         .iter()
-        .map(|(id, _)| crate::dominio::nombre_proveedor(id))
+        .map(|(id, _)| chatcog::specs::provider_name(id))
         .collect();
     Some(format!(
         "Lo que se pegó en {} no quedó anotado en el registro: {error}. La ronda sí se abrió y el pegado sí se hizo.",
@@ -268,7 +268,7 @@ pub const INVESTIGADORES_POR_DEFECTO: [&str; MAX_INVESTIGADORES] = [
 pub fn error_dos_lugares(id: &str) -> String {
     format!(
         "{} está en dos lugares. Un proveedor va en un solo lugar; solo el integrador y el redactor pueden ser el mismo.",
-        crate::dominio::nombre_proveedor(id)
+        chatcog::specs::provider_name(id)
     )
 }
 
@@ -349,7 +349,7 @@ pub fn fuera_de_clase(
     investigan: &[&str],
     operan: &[&str],
 ) -> Option<String> {
-    let nombre = crate::dominio::nombre_proveedor;
+    let nombre = chatcog::specs::provider_name;
     investigadores
         .iter()
         .find(|id| operan.contains(id))
@@ -844,7 +844,7 @@ mod pruebas {
 
     #[test]
     fn ronda_los_investigadores_por_defecto_son_los_de_ron_002() {
-        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let ids = crate::datos::ids_de_la_ronda(&crate::datos::SPECS_JSON);
         let c: Vec<&str> = ids.iter().map(String::as_str).collect();
         let d = RolesElegidos::por_defecto();
         assert_eq!(
@@ -860,7 +860,7 @@ mod pruebas {
 
     #[test]
     fn ronda_el_formato_viejo_migra_a_investigadores() {
-        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let ids = crate::datos::ids_de_la_ronda(&crate::datos::SPECS_JSON);
         let c: Vec<&str> = ids.iter().map(String::as_str).collect();
         let leer = |s: &str| leer_investigadores(Some(s), &c, &leer_roles(Some(s), &c));
         // Los marcados, en el orden de la lista, sin los operadores y hasta siete. PART-056: sin «verificador3», el

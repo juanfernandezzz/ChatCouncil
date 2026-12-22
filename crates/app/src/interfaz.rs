@@ -9,10 +9,11 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use chatcog::Text;
+use chatcog::specs::provider_name;
 use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
-use nucleo::dominio::{estado_de_sesion, nombre_proveedor};
+use nucleo::dominio::estado_de_sesion;
 use nucleo::puerta::{self, Lectura, Paso, RevisionPares, Situacion};
 use nucleo::ronda::{self, RolesElegidos};
 use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
@@ -640,7 +641,7 @@ impl Interfaz {
         fijar_escala(apariencia.texto);
         let ui = Ventana::new().map_err(|e| format!("No se pudo crear la ventana: {e}"))?;
 
-        let calientes = datos::specs_en_uso(&o.datos);
+        let calientes = chatcog::specs::from_folder(&o.datos);
         let specs = calientes
             .clone()
             .unwrap_or_else(|| datos::SPECS_JSON.to_string());
@@ -717,19 +718,19 @@ impl Interfaz {
         ui.set_plazas(modelo(&i.plazas));
         ui.set_nombres_investigador(ModelRc::new(VecModel::from(
             std::iter::once(texto("Ninguno"))
-                .chain(i.ids_inv.iter().map(|id| texto(&nombre_proveedor(id))))
+                .chain(i.ids_inv.iter().map(|id| texto(&provider_name(id))))
                 .collect::<Vec<SharedString>>(),
         )));
         let nombres: Vec<SharedString> = i
             .ids_op
             .iter()
-            .map(|id| texto(&nombre_proveedor(id)))
+            .map(|id| texto(&provider_name(id)))
             .collect();
         ui.set_nombres(ModelRc::new(VecModel::from(nombres)));
         ui.set_nombres_rol(ModelRc::new(VecModel::from(
             i.ids_de_rol()
                 .iter()
-                .map(|id| texto(&nombre_proveedor(id)))
+                .map(|id| texto(&provider_name(id)))
                 .collect::<Vec<SharedString>>(),
         )));
         let indice = |id: &str| {
@@ -743,7 +744,7 @@ impl Interfaz {
         ui.set_idx_verificador2(indice(&roles.verificador2));
         ui.set_nombres_verificador3(ModelRc::new(VecModel::from(
             std::iter::once(texto("Ninguno"))
-                .chain(i.ids_op.iter().map(|id| texto(&nombre_proveedor(id))))
+                .chain(i.ids_op.iter().map(|id| texto(&provider_name(id))))
                 .collect::<Vec<SharedString>>(),
         )));
         ui.set_idx_verificador3(if roles.verificador3.is_empty() {
@@ -891,7 +892,7 @@ impl Interfaz {
                 .chain(&self.solo_panel)
                 .map(|id| Cuenta {
                     id: texto(id),
-                    nombre: texto(&nombre_proveedor(id)),
+                    nombre: texto(&provider_name(id)),
                     estado: texto(ajustes::SIN_COMPROBAR),
                 })
                 .collect::<Vec<_>>(),
@@ -1066,7 +1067,7 @@ impl Interfaz {
             let p = crate::PAGINAS_LOCALES[indice % crate::PAGINAS_LOCALES.len()];
             return format!("https://cc-prueba.test/{p}");
         }
-        datos::url_de(&self.specs, id).unwrap_or_else(|| "about:blank".into())
+        chatcog::specs::url(&self.specs, id).unwrap_or_else(|| "about:blank".into())
     }
 
     fn estado_cuenta(&self, id: &str, estado: &str) {
@@ -1087,7 +1088,7 @@ impl Interfaz {
     pub fn entrar(self: &Rc<Self>, id: String) {
         *self.cuenta_visible.borrow_mut() = Some(id.clone());
         self.ui.set_vista_cuenta(true);
-        self.ui.set_cuenta_titulo(texto(&nombre_proveedor(&id)));
+        self.ui.set_cuenta_titulo(texto(&provider_name(&id)));
         self.estado_cuenta(&id, ajustes::ABRIENDO);
         let x = self.clone();
         let _ = slint::spawn_local(async move {
@@ -1147,7 +1148,7 @@ impl Interfaz {
         };
         let vigente = || self.vueltas.borrow().get(id) == Some(&vuelta);
         self.estado_cuenta(id, ajustes::COMPROBANDO);
-        let spec = datos::spec_de(&self.specs, id).unwrap_or_default();
+        let spec = chatcog::specs::page(&self.specs, id).unwrap_or_default();
         let limite = Instant::now() + Duration::from_millis(ajustes::ESPERA_COMPOSITOR_MS);
         loop {
             let leido = p.leer_compositor(&spec).await;
@@ -1421,7 +1422,7 @@ impl Interfaz {
             .iter()
             .map(|id| Fila {
                 id: texto(id),
-                nombre: texto(&nombre_proveedor(id)),
+                nombre: texto(&provider_name(id)),
                 estado: SharedString::new(),
                 icono: SharedString::new(),
                 rol: false,
@@ -1431,7 +1432,7 @@ impl Interfaz {
             .collect();
         filas.extend(r.funciones.iter().map(|(id, f)| Fila {
             id: texto(id),
-            nombre: texto(&nombre_proveedor(id)),
+            nombre: texto(&provider_name(id)),
             estado: texto(f),
             icono: SharedString::new(),
             rol: true,
@@ -1893,10 +1894,7 @@ impl Interfaz {
                         ui.invoke_area_cambio();
                     }
                     Err(e) => {
-                        let m = format!(
-                            "No se pudo abrir la página de {}: {e}",
-                            nombre_proveedor(id)
-                        );
+                        let m = format!("No se pudo abrir la página de {}: {e}", provider_name(id));
                         ui.set_resultado(texto(&m));
                         ui.set_resultado_problema(true);
                     }
@@ -1956,7 +1954,7 @@ impl Interfaz {
                 // PART-060 (AC2): el redactor de la prueba, con los «binarios» de GLM de specs.json, sobre la
                 // página falsa de GLM de ronda.html.
                 "deepseek" => {
-                    let spec = datos::spec_de(&self.specs, "glm").unwrap_or_default();
+                    let spec = chatcog::specs::page(&self.specs, "glm").unwrap_or_default();
                     let mut b = Vec::new();
                     if let Some(chatcog::json::Value::Object(o)) = chatcog::json::parse(&spec)
                         && let Some((_, v)) = o.iter().find(|(k, _)| k.as_str() == Some("binarios"))
@@ -1986,7 +1984,7 @@ impl Interfaz {
                 1,
             );
         }
-        datos::spec_de(&self.specs, id).unwrap_or_default()
+        chatcog::specs::page(&self.specs, id).unwrap_or_default()
     }
 
     fn resultado(&self, texto_: &str, problema: bool) {
@@ -2369,7 +2367,7 @@ impl Interfaz {
                 e => e,
             }
         };
-        let nombre = nombre_proveedor(&id);
+        let nombre = provider_name(&id);
         match res {
             Ok(()) => self.resultado(&format!("Pegada en {nombre}. Revísala y envíala."), false),
             Err(e) if puerta::es_aviso_completo(&e) => self.resultado(&e, true),
@@ -2423,7 +2421,7 @@ impl Interfaz {
                 x.ocupar(&r, false);
                 return x.resultado("No hay nada pegado sin enviar en esta etapa.", false);
             }
-            let nombres: Vec<String> = ids.iter().map(|id| nombre_proveedor(id)).collect();
+            let nombres: Vec<String> = ids.iter().map(|id| provider_name(id)).collect();
             // El diálogo suelta la acción; «Sí, enviar» la vuelve a tomar.
             x.ocupar(&r, false);
             x.abrir_dialogo(
@@ -2451,7 +2449,7 @@ impl Interfaz {
         let n = ids.len();
         self.resultado(
             &if n == 1 {
-                format!("Enviando en {}…", nombre_proveedor(&ids[0]))
+                format!("Enviando en {}…", provider_name(&ids[0]))
             } else {
                 format!("Enviando en {n} paneles…")
             },
@@ -2542,7 +2540,7 @@ impl Interfaz {
         let t = if ok == n && n == 1 {
             format!(
                 "Enviado en {}. Captura cuando termine.",
-                nombre_proveedor(&ids[0])
+                provider_name(&ids[0])
             )
         } else if ok == n {
             format!("Enviado en los {n} paneles. Captura cuando terminen.")
@@ -2690,7 +2688,7 @@ impl Interfaz {
                     let Ok(Some(parcial)) = r.nucleo.pedir(|p| p.carpeta_parcial()).await else {
                         continue;
                     };
-                    let quien = nombre_proveedor(&l.id);
+                    let quien = provider_name(&l.id);
                     let entregas = match panel.capturar_binarios(&spec, &parcial).await {
                         Ok(e) if e.is_empty() => continue,
                         Ok(e) => e,
@@ -2731,14 +2729,14 @@ impl Interfaz {
                 if let Some(n) = mensajes.filter(|n| *n > 1) {
                     dichos.push(format!(
                         "La conversación de {} tiene {n} mensajes tuyos. El registro guarda el que pegó la app y la última respuesta.",
-                        nombre_proveedor(id)
+                        provider_name(id)
                     ));
                 }
                 // PART-051: si la app ya guardó sus archivos, el aviso de los archivos reemplaza a este.
                 if *enlace && !con_archivos.contains(id) {
                     dichos.push(format!(
                         "La respuesta de {} trae un archivo o un enlace de descarga. La app solo recoge el texto del mensaje: si lo que pediste está en el archivo, pídele que lo escriba en el chat y vuelve a capturar.",
-                        nombre_proveedor(id)
+                        provider_name(id)
                     ));
                 }
                 for dicho in dichos {
@@ -2770,7 +2768,7 @@ impl Interfaz {
                         let largo = l.text.len_utf16();
                         let fallida = l.error.as_ref().is_some_and(|e| e.len_utf16() > 0)
                             || largo < puerta::UMBRAL_LECTURA_MINIMO;
-                        (nombre_proveedor(&l.id), largo, fallida)
+                        (provider_name(&l.id), largo, fallida)
                     })
                     .collect();
                 let (mut t, problema) = texto_de_captura(&filas, &aviso);
@@ -2947,7 +2945,7 @@ impl Interfaz {
                 &format!(
                     "Pegando la revisión de pares: {} de {n} ({})…",
                     i + 1,
-                    nombre_proveedor(id)
+                    provider_name(id)
                 ),
                 false,
             );
@@ -2966,7 +2964,7 @@ impl Interfaz {
         let fallaron: Vec<String> = ids
             .iter()
             .filter(|id| r.falla_revision_pares.borrow().contains_key(*id))
-            .map(|id| nombre_proveedor(id))
+            .map(|id| provider_name(id))
             .collect();
         let mut t = format!("Revisión de pares pegada en {ok} de {n}.");
         if !fallaron.is_empty() {
@@ -3333,7 +3331,7 @@ impl Interfaz {
         else {
             return;
         };
-        let nombre_panel = nombre_proveedor(id);
+        let nombre_panel = provider_name(id);
         match crate::diagnostico::escribir_adjunto(&self.datos, nombre, &cuerpo.to_string_lossy()) {
             Ok(ruta) => {
                 crate::diagnostico::evento("adjunto", || {
@@ -3589,9 +3587,9 @@ impl Interfaz {
         // PART-022, R17: un archivo más grande de lo que el proveedor lee se avisa antes de pegarlo.
         let excedido = archivo.as_ref().and_then(|a| {
             ids.iter().find_map(|id| {
-                let lim = datos::limite_archivo_bytes(&self.specs, id)?;
+                let lim = chatcog::specs::max_file_bytes(&self.specs, id)?;
                 let peso = a.peso_del_archivo();
-                (peso > lim).then(|| (nombre_proveedor(id), peso, lim))
+                (peso > lim).then(|| (provider_name(id), peso, lim))
             })
         });
         let Some((nombre, peso, lim)) = excedido else {
@@ -3636,7 +3634,7 @@ impl Interfaz {
     ) {
         let mut fallo = false;
         for id in &ids {
-            let nombre = nombre_proveedor(id);
+            let nombre = provider_name(id);
             self.resultado(&format!("Pegando el prompt en {nombre}…"), false);
             self.refrescar();
             let mut error = if self.mostrar_rol(r, id, true).await {
@@ -3703,7 +3701,7 @@ impl Interfaz {
         let nombres: Vec<String> = ids
             .iter()
             .filter(|id| !r.falla_rol.borrow().contains_key(*id))
-            .map(|id| nombre_proveedor(id))
+            .map(|id| provider_name(id))
             .collect();
         let mut t = format!("Prompt pegado en {}.", enumerar(&nombres));
         let fallaron = ids.len() - nombres.len();
@@ -3768,7 +3766,7 @@ impl Interfaz {
     /// VER-008: el prompt del verificador otra vez en ese panel, en una conversación nueva, aunque la ronda ya
     /// esté en la redacción. La respuesta se toma con «Recapturar la verificación».
     async fn repetir_verificacion(&self, r: &Rc<Ronda>, id: String) {
-        let nombre = nombre_proveedor(&id);
+        let nombre = provider_name(&id);
         let prompt = match r
             .nucleo
             .pedir(|p| p.armar_prompt_verificador())
@@ -3881,7 +3879,7 @@ impl Interfaz {
     // ---------------------------------------------------------------- mantenimiento del panel (DIA-001)
 
     async fn recargar(&self, r: &Rc<Ronda>, id: String) {
-        let nombre = nombre_proveedor(&id);
+        let nombre = provider_name(&id);
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             // La página existe pero su primera carga falló: si ahora carga bien, el aviso viejo se borra.
@@ -3903,7 +3901,7 @@ impl Interfaz {
     /// DIA-001: lo que el script de página encontró, de solo lectura, en un archivo de la carpeta de datos; se
     /// abre su carpeta para mandarlo (D18).
     async fn diagnosticar(&self, r: &Rc<Ronda>, id: String) {
-        let nombre = nombre_proveedor(&id);
+        let nombre = provider_name(&id);
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             None => Err("el panel no está abierto".to_string()),
@@ -3945,7 +3943,7 @@ impl Interfaz {
     }
 
     fn dialogo_cerrar_sesion(&self, id: String) {
-        let nombre = nombre_proveedor(&id);
+        let nombre = provider_name(&id);
         self.abrir_dialogo(
             &format!("Cerrar la sesión de {nombre}"),
             &format!("Se borra todo lo que el sitio de {nombre} guardó (la sesión, las cookies y sus datos) y su página vuelve a abrirse sin cuenta. Tu sesión de Google, la de los demás proveedores, las rondas y los informes no se tocan. Después puedes entrar con otra cuenta."),
@@ -3954,7 +3952,7 @@ impl Interfaz {
             "Cerrar la sesión",
             Box::new(move |x, _, _| {
                 x.en_accion(move |x, r| async move {
-                    let nombre = nombre_proveedor(&id);
+                    let nombre = provider_name(&id);
                     let panel = r.paneles.borrow().get(&id).cloned();
                     let i = r.ids().iter().position(|v| *v == id).unwrap_or(0);
                     let url = x.url_de(&id, i);
@@ -3977,7 +3975,7 @@ impl Interfaz {
     /// D60: el perfil es uno para todos; las cuentas de Google que se agregan quedan para el «Continuar con
     /// Google» de cada proveedor.
     async fn agregar_cuenta_google(&self, r: &Rc<Ronda>, id: String) {
-        let nombre = nombre_proveedor(&id);
+        let nombre = provider_name(&id);
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             None => Err("el panel no está abierto".to_string()),
@@ -4058,7 +4056,7 @@ impl Interfaz {
         let vista = r.vista.borrow();
         let accion = vista.accion_visible;
         let grupo = match &visible {
-            Some(v) => format!("Este panel: {}", nombre_proveedor(v)),
+            Some(v) => format!("Este panel: {}", provider_name(v)),
             None => "Este panel".into(),
         };
         let Some(v) = visible else {
@@ -4234,10 +4232,10 @@ impl Interfaz {
         let pegados: Vec<String> = ids
             .iter()
             .filter(|i| estado(i) == "pegado")
-            .map(|i| nombre_proveedor(i))
+            .map(|i| provider_name(i))
             .collect();
         let capturada = ids.iter().any(|i| estado(i) == "capturado");
-        let nombres: Vec<String> = ids.iter().map(|i| nombre_proveedor(i)).collect();
+        let nombres: Vec<String> = ids.iter().map(|i| provider_name(i)).collect();
         let n = nombres.first().cloned().unwrap_or_default();
         let (titulo, mut cuerpo) = if un_panel {
             (
@@ -4329,7 +4327,7 @@ impl Interfaz {
             };
             for id in &ids {
                 self.resultado(
-                    &format!("Pegando otra vez en {}…", nombre_proveedor(id)),
+                    &format!("Pegando otra vez en {}…", provider_name(id)),
                     false,
                 );
                 self.seleccionar(id);
@@ -4383,11 +4381,11 @@ impl Interfaz {
         let ok: Vec<String> = ids
             .iter()
             .filter(|i| !fallos.iter().any(|(f, _)| f == *i))
-            .map(|i| nombre_proveedor(i))
+            .map(|i| provider_name(i))
             .collect();
         let mut t: Vec<String> = fallos
             .iter()
-            .map(|(id, e)| no_se_pego_en(&nombre_proveedor(id), e))
+            .map(|(id, e)| no_se_pego_en(&provider_name(id), e))
             .collect();
         if !ok.is_empty() {
             t.push(format!(
@@ -4403,7 +4401,7 @@ impl Interfaz {
         let Some(v) = r.visible.borrow().clone() else {
             return Vec::new();
         };
-        let grupo = format!("Este panel: {}", nombre_proveedor(&v));
+        let grupo = format!("Este panel: {}", provider_name(&v));
         let sin_pagina = (!r.paneles.borrow().contains_key(&v))
             .then(|| "El panel no tiene su página abierta.".to_string());
         let con = |f: fn(Rc<Interfaz>, Rc<Ronda>, String) -> AccionFutura| -> AccionMenu {
@@ -4598,7 +4596,7 @@ impl Interfaz {
             .map(|id| {
                 let estado = vista.estados.get(&id).copied().unwrap_or("por-pegar");
                 let palabra = ronda::icono_y_palabra(estado).1;
-                let t = format!("{} · {palabra}", nombre_proveedor(&id));
+                let t = format!("{} · {palabra}", provider_name(&id));
                 let accion: AccionMenu = Rc::new(move |x: &Rc<Interfaz>| x.seleccionar(&id));
                 ("Paneles".to_string(), t, None, accion)
             })
@@ -5048,7 +5046,7 @@ fn mostrar_ronda(
     };
     {
         let (icono, palabra) = ronda::icono_y_palabra(estado_de(&v));
-        let nombre = nombre_proveedor(&v);
+        let nombre = provider_name(&v);
         ui.set_icono_visible(texto(icono));
         let zoom = sufijo_zoom(r.pagina.borrow().get(&v).and_then(|e| e.zoom));
         ui.set_cabecera_titulo(texto(&format!("{nombre} · {palabra}{zoom}")));

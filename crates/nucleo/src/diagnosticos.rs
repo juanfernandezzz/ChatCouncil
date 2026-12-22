@@ -3,9 +3,9 @@
 //! solo escribe lo que recibe: nunca abre el perfil del navegador ni ningún otro archivo
 //! (INV-DIA-001). El script de página (DIA-001) y abrir la carpeta son de los paneles (E7).
 
-use crate::dominio::nombre_proveedor;
 use crate::puerta::formatear_utc;
 use chatcog::json::{self, Value};
+use chatcog::specs::provider_name;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -26,7 +26,7 @@ pub fn pagina_no_abierta(falla: &str) -> String {
 pub fn mensaje_de_falla(proveedor: &str, error: &str) -> String {
     format!(
         "No se pudo hacer el diagnóstico de {}: {error}",
-        nombre_proveedor(proveedor)
+        provider_name(proveedor)
     )
 }
 
@@ -85,7 +85,7 @@ pub fn guardar(
     };
     let mensaje = format!(
         "Diagnóstico de {} guardado en {}. Mándalo junto con lo que pasó para que se corrijan los selectores.",
-        nombre_proveedor(proveedor),
+        provider_name(proveedor),
         ruta.display()
     );
     Ok((ruta, mensaje))

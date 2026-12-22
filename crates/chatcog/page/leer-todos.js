@@ -4,7 +4,7 @@
 // sin ellas no lee. No envía nada. Devuelve lo mismo que leer de pagina.js, con `text` y `html` de todos esos mensajes.
 (() => {
     const w = window;
-    if (w.__ccTodos?.huella === "cc-todos")
+    if (w.__chatcogAll?.huella === "chatcog-todos")
         return;
     async function leerTodos(spec) {
         if (typeof leer !== "function" || typeof buscarTodos !== "function" || typeof textoDelAsistente !== "function")
@@ -26,8 +26,8 @@
         };
     }
     const pedidos = new Map();
-    w.__ccTodos = {
-        huella: "cc-todos",
+    w.__chatcogAll = {
+        huella: "chatcog-todos",
         pedir(json) {
             let p;
             try {

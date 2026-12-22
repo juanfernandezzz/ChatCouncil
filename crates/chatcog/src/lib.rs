@@ -2,6 +2,7 @@
 //! person confirmed. It knows nothing about the app that uses it.
 
 pub mod json;
+pub mod specs;
 pub mod text;
 
 pub use text::Text;

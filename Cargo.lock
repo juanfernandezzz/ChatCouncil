@@ -4567,7 +4567,6 @@ version = "0.1.0"
 dependencies = [
  "chatcog",
  "nucleo",
- "sha2 0.11.1",
  "webview2-com",
  "windows",
  "wry",

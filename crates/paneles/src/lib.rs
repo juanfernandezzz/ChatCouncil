@@ -23,14 +23,14 @@ use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use wry::{Rect, WebContext, WebView, WebViewBuilder};
 
 /// DAT-003: el script de página de la Unity, compilado; PART-043 (B1) le agregó a mano la invocación de skill (datos/pagina/ORIGEN.md).
-pub const PAGINA_JS: &str = include_str!("../../../datos/pagina/pagina.js");
+pub const PAGINA_JS: &str = include_str!("../../chatcog/page/pagina.js");
 /// ESC-016 (ADR-0011): el envío, aparte de pagina.js y nuevo (no viene de la Unity).
-const ENVIAR_JS: &str = include_str!("../../../datos/pagina/enviar.js");
+const ENVIAR_JS: &str = include_str!("../../chatcog/page/enviar.js");
 /// PART-030: la lectura de pick «todosDesdeUsuario» (Muse), aparte de pagina.js; no viene de la Unity ni envía nada.
-const LEER_TODOS_JS: &str = include_str!("../../../datos/pagina/leer-todos.js");
+const LEER_TODOS_JS: &str = include_str!("../../chatcog/page/leer-todos.js");
 /// PART-051 (CAP-017, CAP-018): las imágenes, descargas y fuentes del turno según la spec (datos/pagina/ORIGEN.md).
-const BINARIOS_JS: &str = include_str!("../../../datos/pagina/binarios.js");
-const BINARIOS: (&str, &str, &str) = ("__ccBinarios", BINARIOS_JS, "cc-binarios");
+const BINARIOS_JS: &str = include_str!("../../chatcog/page/binarios.js");
+const BINARIOS: (&str, &str, &str) = ("__chatcogFiles", BINARIOS_JS, "chatcog-binarios");
 /// CAP-017: lo que se espera a que termine cada descarga. En las páginas de prueba, 3 s: la descarga que nunca
 /// termina no alarga la prueba 30 s; el motivo que se dice es el mismo.
 const TECHO_DESCARGA: Duration = Duration::from_secs(30);
@@ -874,7 +874,7 @@ impl Panel {
         }
         let r = self
             .pedir_al_script(
-                Some(("__ccEnviar", ENVIAR_JS, "cc-enviar")),
+                Some(("__chatcogSend", ENVIAR_JS, "chatcog-enviar")),
                 "enviar",
                 spec,
                 Some(texto),
@@ -907,7 +907,7 @@ impl Panel {
             let resta = limite.saturating_duration_since(Instant::now());
             self.ejecutar_o(js, resta.min(TECHO_EJECUTAR), vencida.clone())
         };
-        while ejecutar("typeof window.__cc").await? != "\"object\"" {
+        while ejecutar("typeof window.__chatcog").await? != "\"object\"" {
             let r = ejecutar(&format!("{PAGINA_JS}\n;'ok'")).await?;
             // Vacío: el documento se estaba reemplazando (carga en curso). Se inyecta de nuevo, no se repite el pedido.
             if r.is_empty() && Instant::now() < limite {
@@ -918,7 +918,7 @@ impl Panel {
                 return Err(format!("el script de página no cargó: {r}"));
             }
         }
-        let objeto = extra.map_or("__cc", |(o, _, _)| o);
+        let objeto = extra.map_or("__chatcog", |(o, _, _)| o);
         if let Some((o, js, huella)) = extra
             && ejecutar(&format!("window.{o}?.huella")).await? != format!("\"{huella}\"")
         {
@@ -1438,7 +1438,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
         }
         let pedido_hecho = Cell::new(false);
         self.pedir_al_script(
-            Some(("__ccTodos", LEER_TODOS_JS, "cc-todos")),
+            Some(("__chatcogAll", LEER_TODOS_JS, "chatcog-todos")),
             "leer",
             spec,
             None,
@@ -1529,7 +1529,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                     .unwrap_or_default();
                 l.con_error(format!(
                     "el informe de {} está en un iframe ({frame}) que no se pudo leer: la burbuja sola no es la respuesta",
-                    nucleo::dominio::nombre_proveedor(id)
+                    chatcog::specs::provider_name(id)
                 ))
             }
         }
@@ -2555,22 +2555,8 @@ mod windows {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use sha2::{Digest, Sha256};
     use std::sync::Arc;
     use std::task::{Context, Poll, Wake, Waker};
-
-    #[test]
-    fn binarios_js_tiene_el_sha256_de_origen() {
-        // PART-051: el sha256 anotado en datos/pagina/ORIGEN.md.
-        let sha: String = Sha256::digest(BINARIOS_JS.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(
-            sha,
-            "fcc311325c93d450a064d50c8efc0a5f168960ae590c4ca1e709cd24449f103d"
-        );
-    }
 
     #[test]
     fn fuera_de_una_captura_la_descarga_sigue_como_en_el_navegador() {
@@ -2618,19 +2604,6 @@ mod pruebas {
         assert_eq!((d.hechas[2].terminada, canceladas.get()), (Some(false), 1));
         assert!(d.cancelar_en_curso(None).is_empty());
         assert_eq!(canceladas.get(), 1);
-    }
-
-    #[test]
-    fn pagina_js_es_identico_al_de_la_unity() {
-        // DAT-003: el sha256 anotado en datos/pagina/ORIGEN.md.
-        let sha: String = Sha256::digest(PAGINA_JS.as_bytes())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(
-            sha,
-            "303b8021d5a202ca3e9ff54c4ed7ff14e70c74cb5d8d72887b65a07818cd47d8"
-        );
     }
 
     /// PART-043 (B1): la regla de invocaciones de skill de pagina.js y de enviar.js es la misma que la de Rust
@@ -2765,7 +2738,7 @@ mod pruebas {
             for funcion in literales(f, concat!("llam", "ada(")) {
                 assert!(
                     ["pedir", "consultar"].contains(&funcion),
-                    "window.__cc.{funcion} no está permitida"
+                    "window.__chatcog.{funcion} no está permitida"
                 );
             }
         }

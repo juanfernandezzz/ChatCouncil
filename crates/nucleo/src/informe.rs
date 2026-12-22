@@ -8,10 +8,10 @@
 use std::collections::{HashMap, HashSet};
 use std::io;
 
-use crate::dominio::nombre_proveedor;
 use crate::parseos;
 use crate::registro::{self, Hecho};
 use chatcog::Text;
+use chatcog::specs::provider_name;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct HallazgoResuelto {
@@ -61,7 +61,7 @@ fn linea_de_participacion(p: &ParticipacionInvestigador) -> String {
         .map_or(String::new(), |l| format!(" · lectura: {l}"));
     format!(
         "**{}** — {}: {}{lectura}",
-        nombre_proveedor(&p.investigador_id),
+        provider_name(&p.investigador_id),
         p.estado,
         p.detalle
     )
@@ -392,7 +392,7 @@ fn entrada_hallazgo(h: &HallazgoResuelto) -> Text {
     }
     l = l
         .s("\nRegistrado por: ")
-        .s(&nombre_proveedor(&h.investigador_real))
+        .s(&provider_name(&h.investigador_real))
         .s("\nEstado: ")
         .s(estado_legible(&h.estado))
         .s(".");
@@ -400,7 +400,7 @@ fn entrada_hallazgo(h: &HallazgoResuelto) -> Text {
         let nombres: Vec<String> = h
             .respuestas_reales
             .iter()
-            .map(|p| nombre_proveedor(p))
+            .map(|p| provider_name(p))
             .collect();
         l = l
             .s("\nRespuestas que lo sostienen: ")
@@ -424,7 +424,7 @@ fn fila_condicion(c: &CondicionProveedor) -> Text {
     T::de("| ")
         .s(c.codigo_estable.as_deref().unwrap_or("(sin sello)"))
         .s(" | ")
-        .s(&nombre_proveedor(&c.proveedor_id))
+        .s(&provider_name(&c.proveedor_id))
         .s(" | ")
         .t(&etiqueta)
         .s(&format!(
@@ -672,7 +672,7 @@ pub fn armar(input: &InformeFinalInput) -> Text {
             "".into(),
             format!(
                 "Aporte de un solo modelo ({}), basado en el análisis que sigue. No es un resultado del consejo.",
-                nombre_proveedor(&r.redactor_id)
+                provider_name(&r.redactor_id)
             )
             .into(),
             "".into(),
@@ -681,7 +681,7 @@ pub fn armar(input: &InformeFinalInput) -> Text {
             let clave: Vec<String> = r
                 .sello_verificaciones
                 .iter()
-                .map(|(etiqueta, id)| format!("{etiqueta} = {}", nombre_proveedor(id)))
+                .map(|(etiqueta, id)| format!("{etiqueta} = {}", provider_name(id)))
                 .collect();
             partes.extend([
                 format!(
@@ -722,7 +722,7 @@ pub fn armar(input: &InformeFinalInput) -> Text {
         .filter_map(|c| c.codigo_estable.as_deref())
         .collect();
     for v in input.verificaciones.iter().filter(|_| p.verificaciones) {
-        let nombre = dos.then(|| nombre_proveedor(&v.verificador_id));
+        let nombre = dos.then(|| provider_name(&v.verificador_id));
         partes.extend(secciones_verificacion(v, nombre.as_deref(), &codigos));
     }
     partes.extend([
@@ -790,7 +790,7 @@ pub fn armar(input: &InformeFinalInput) -> Text {
     }
     let integrador = match input.integrador.as_deref().filter(|i| !i.is_empty()) {
         None => "(no registrado)".to_string(),
-        Some(i) => nombre_proveedor(i),
+        Some(i) => provider_name(i),
     };
     partes.extend([
         "".into(),
@@ -805,7 +805,7 @@ pub fn armar(input: &InformeFinalInput) -> Text {
         partes.extend(
             cargados
                 .iter()
-                .map(|p| Text::from(format!("- {}", nombre_proveedor(p)))),
+                .map(|p| Text::from(format!("- {}", provider_name(p)))),
         );
         partes.push("".into());
     }
@@ -1023,7 +1023,7 @@ pub fn markdown_de_respuesta_investigador(pregunta: &Text, r: &RespuestaParaPdf)
         .clone()
         .unwrap_or_else(|| "(no observada)".into());
     let mut l = T::de("# ")
-        .s(&nombre_proveedor(&r.proveedor_id))
+        .s(&provider_name(&r.proveedor_id))
         .s("\n\n**Etiqueta de modelo:** ")
         .t(&etiqueta)
         .s(&format!(
@@ -1062,7 +1062,7 @@ pub fn markdown_de_revision_de_pares(titulo: &str, cuerpo: &Text) -> Text {
 /// «n - Proveedor», sin extensión: el número conserva el orden del pool en el explorador.
 pub fn nombre_archivo_respuesta(indice_en_pool: usize, proveedor_id: &str) -> String {
     let limpio =
-        parseos::limpiar_titulo_para_archivo(&nombre_proveedor(proveedor_id).as_str().into(), 80);
+        parseos::limpiar_titulo_para_archivo(&provider_name(proveedor_id).as_str().into(), 80);
     let limpio = limpio.to_string_lossy();
     format!(
         "{} - {}",
@@ -1556,7 +1556,7 @@ pub(crate) mod pruebas {
                 nombre_archivo_respuesta(n(campo(caso, "indice")), id),
                 str_de(campo(caso, "archivo"))
             );
-            assert_eq!(nombre_proveedor(id), str_de(campo(caso, "nombre")));
+            assert_eq!(provider_name(id), str_de(campo(caso, "nombre")));
         }
     }
 }

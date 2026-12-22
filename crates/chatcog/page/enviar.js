@@ -4,7 +4,7 @@
 (() => {
     const w = window;
     // La huella distingue este objeto de uno que la página haya definido con el mismo nombre.
-    if (w.__ccEnviar?.huella === "cc-enviar")
+    if (w.__chatcogSend?.huella === "chatcog-enviar")
         return;
     const COMPROBAR_MS = 15000;
     // La misma comparación con que pagina.js verifica lo escrito (INV-ESC-003).
@@ -81,8 +81,8 @@
         }
     }
     const pedidos = new Map();
-    w.__ccEnviar = {
-        huella: "cc-enviar",
+    w.__chatcogSend = {
+        huella: "chatcog-enviar",
         pedir(json) {
             let p;
             try {

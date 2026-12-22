@@ -4,7 +4,7 @@
 // previas, su cierre y el botón de fuentes que nombra la spec. Nunca envía nada.
 (() => {
     const w = window;
-    if (w.__ccBinarios?.huella === "cc-binarios")
+    if (w.__chatcogFiles?.huella === "chatcog-binarios")
         return;
     const TOPE_BYTES = 25 * 1024 * 1024;
     const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -168,8 +168,8 @@
         return enlaces;
     }
     const pedidos = new Map();
-    w.__ccBinarios = {
-        huella: "cc-binarios",
+    w.__chatcogFiles = {
+        huella: "chatcog-binarios",
         pedir(json) {
             let p;
             try {

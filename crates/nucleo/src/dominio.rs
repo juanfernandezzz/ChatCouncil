@@ -145,32 +145,6 @@ pub fn proveedores_cargados_de_ronda<'a>(
     (*v != chatcog::json::Value::Null).then_some(v)
 }
 
-/// El nombre de un proveedor como lo ve Juan; un id desconocido sale con la inicial en mayúscula.
-pub fn nombre_proveedor(id: &str) -> String {
-    let conocido = match id {
-        "chatgpt" => "ChatGPT",
-        "gemini" => "Gemini",
-        "claude" => "Claude",
-        "grok" => "Grok",
-        "mistral" => "Mistral",
-        "glm" => "GLM",
-        "kimi" => "Kimi",
-        "qwen" => "Qwen",
-        "deepseek" => "DeepSeek",
-        "muse" => "Muse",
-        // PART-055 (AC8): MiniMax investiga desde esta parte.
-        "minimax" => "MiniMax",
-        _ => {
-            let mut c = id.chars();
-            return c
-                .next()
-                .map(|p| p.to_uppercase().chain(c).collect())
-                .unwrap_or_default();
-        }
-    };
-    conocido.to_string()
-}
-
 /// PAN-006: hay sesión si la página muestra el compositor de su spec (leerCompositor devuelve texto,
 /// aunque esté vacío); nunca se miran cookies.
 pub fn estado_de_sesion(compositor: Option<&Text>) -> &'static str {

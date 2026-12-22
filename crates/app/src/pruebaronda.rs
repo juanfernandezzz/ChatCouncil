@@ -3376,7 +3376,7 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     drop(p.devtools("Page.crash", "{}"));
     let esperado = format!(
         "La página de {} se cerró sola y se volvió a abrir.",
-        nucleo::dominio::nombre_proveedor(&id)
+        chatcog::specs::provider_name(&id)
     );
     // PART-047 (E-1): ProcessFailed llega después de que WebView2 escribe el volcado, que tarda lo que tarde
     // en cada máquina; se espera el aviso con el techo de las operaciones y desde ahí corren los 20 s.
@@ -4145,7 +4145,7 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
     let visible = || r.visible.borrow().clone().unwrap_or_default();
     let resultado = || ui.get_resultado().to_string();
-    let nombre = |id: &str| nucleo::dominio::nombre_proveedor(id);
+    let nombre = |id: &str| chatcog::specs::provider_name(id);
 
     // PART-061 (AC4): un clic fuera de la ventana no se hace; si se hiciera, el frente pasaría a otra ventana.
     let (fuera, detalle) = clic_fuera_de_la_ventana(w);

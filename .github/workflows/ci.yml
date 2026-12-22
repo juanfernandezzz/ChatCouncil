@@ -17,7 +17,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # D97 (PART-062): crates/verificado se demuestra con Verus antes de compilar nada; si falla, los demás no corren.
+  # D97 (PART-062, PART-066): crates/verificado y crates/chatcog-verified se demuestran con Verus antes de compilar
+  # nada; si falla, los demás no corren.
   verus:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -29,11 +30,11 @@ jobs:
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: sin assume, admit ni external_body en crates/verificado
+      - name: sin assume, admit ni external_body en los crates demostrados
         run: |
-          if grep -rnE 'assume\s*\(|admit\s*\(|external_body|verifier::external|external_fn_specification|assume_specification|exec_allows_no_decreases_clause' crates/verificado > "$RUNNER_TEMP/prohibidos.txt"; then
+          if grep -rnE 'assume\s*\(|admit\s*\(|external_body|verifier::external|external_fn_specification|assume_specification|exec_allows_no_decreases_clause' crates/verificado crates/chatcog-verified > "$RUNNER_TEMP/prohibidos.txt"; then
             while IFS=: read -r f l _; do
-              echo "::error file=$f,line=$l::assume, admit, external_body ni otra salida de la verificación van en crates/verificado (D97)"
+              echo "::error file=$f,line=$l::assume, admit, external_body ni otra salida de la verificación van en un crate demostrado (D97)"
             done < "$RUNNER_TEMP/prohibidos.txt"
             exit 1
           fi
@@ -61,14 +62,15 @@ jobs:
           echo "::add-matcher::.github/verus-matcher.json"
           set -o pipefail
           cargo verus verify -p verificado 2>&1 | tee "$RUNNER_TEMP/verus.txt"
+          cargo verus verify -p chatcog-verified 2>&1 | tee -a "$RUNNER_TEMP/verus.txt"
       - name: resumen
         if: always()
         run: |
           f="$RUNNER_TEMP/verus.txt"
           {
-            echo "### Verus · crates/verificado"
+            echo "### Verus · crates/verificado y crates/chatcog-verified"
             if [ -f "$f" ]; then
-              grep -E 'verification results::' "$f" | tail -n 1
+              grep -E 'verification results::' "$f" || true
               echo '```'
               grep -E -A1 '^error' "$f" | grep -v '^--$' | head -n 20
               echo '```'

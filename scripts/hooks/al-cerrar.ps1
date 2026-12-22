@@ -1,4 +1,4 @@
-# D97 (PART-062 AC9): al cerrar, la última corrida del commit subido de la rama tiene que estar en verde. Si sigue
+﻿# D97 (PART-062 AC9): al cerrar, la última corrida del commit subido de la rama tiene que estar en verde. Si sigue
 # corriendo la espera; si falló devuelve el resumen de tras-push.ps1 con exit 2. Con stop_hook_active ya no bloquea:
 # solo muestra el resumen.
 $ErrorActionPreference = 'Continue'

@@ -1,4 +1,4 @@
-# D97 (PART-062 AC9): después de un git push que funcionó, espera la corrida del CI de ese commit y, si falla,
+﻿# D97 (PART-062 AC9): después de un git push que funcionó, espera la corrida del CI de ese commit y, si falla,
 # devuelve con exit 2 un resumen corto (las anotaciones o las primeras líneas con «error»), nunca el log completo.
 # al-cerrar.ps1 lo llama con -Corrida para la última corrida de la rama.
 param([string]$Corrida, [switch]$SinEsperar)

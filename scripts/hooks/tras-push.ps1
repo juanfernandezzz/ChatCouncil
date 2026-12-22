@@ -11,6 +11,9 @@ if (-not $Corrida) {
     $entrada = [Console]::In.ReadToEnd() | ConvertFrom-Json
     # El "if" de settings.json es best-effort: aquí se confirma que fue un git push.
     if ($entrada.tool_input.command -notmatch '(^|[;&|(]\s*)git\s+push\b') { exit 0 }
+    # ci.yml corre en push solo en main; fuera de main, sin un PR abierto no hay corrida que esperar.
+    $rama = git branch --show-current
+    if ($rama -ne 'main' -and -not (gh pr list --head $rama --state open --json number --jq '.[0].number // empty')) { exit 0 }
     $sha = (git rev-parse HEAD).Trim()
     for ($i = 0; $i -lt 12 -and -not $Corrida; $i++) {
         $Corrida = gh run list --commit $sha --workflow ci --limit 1 --json databaseId --jq '.[0].databaseId // empty'

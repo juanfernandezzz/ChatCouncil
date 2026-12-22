@@ -11,7 +11,7 @@ pub fn mulberry32(estado: u32) -> (u32, u32) {
     let a = estado.wrapping_add(0x6d2b79f5);
     let mut t = a;
     t = (t ^ (t >> 15u32)).wrapping_mul(t | 1);
-    t = t ^ t.wrapping_add((t ^ (t >> 7u32)).wrapping_mul(t | 61));
+    t ^= t.wrapping_add((t ^ (t >> 7u32)).wrapping_mul(t | 61));
     (a, t ^ (t >> 14u32))
 }
 
@@ -74,7 +74,7 @@ pub fn barajar_indices(n: usize, semilla: u32) -> (r: Vec<usize>)
         decreases n - k,
     {
         r.push(k);
-        k = k + 1;
+        k += 1;
     }
     let mut estado = semilla;
     let mut i = n;
@@ -87,7 +87,7 @@ pub fn barajar_indices(n: usize, semilla: u32) -> (r: Vec<usize>)
             forall|a: int, b: int| 0 <= a < n && 0 <= b < n && a != b ==> #[trigger] r@[a] != #[trigger] r@[b],
         decreases i,
     {
-        i = i - 1;
+        i -= 1;
         let (nuevo, t) = mulberry32(estado);
         estado = nuevo;
         let j = indice(t, i);
@@ -112,7 +112,7 @@ pub fn barajar_indices(n: usize, semilla: u32) -> (r: Vec<usize>)
 
 /// PART-062 (AC3), RON-003 e INV-RON-001 sobre índices: los índices libres (no ocupados por un rol), en su orden.
 /// Ningún índice ocupado está, todo índice libre está y el orden de entrada se conserva.
-pub fn libres(ocupado: &Vec<bool>) -> (r: Vec<usize>)
+pub fn libres(ocupado: &[bool]) -> (r: Vec<usize>)
     ensures
         forall|k: int| 0 <= k < r@.len() ==> #[trigger] r@[k] < ocupado@.len() && !ocupado@[r@[k] as int],
         forall|i: int|
@@ -147,7 +147,7 @@ pub fn libres(ocupado: &Vec<bool>) -> (r: Vec<usize>)
                 }
             }
         }
-        i = i + 1;
+        i += 1;
     }
     r
 }
@@ -156,7 +156,7 @@ pub fn libres(ocupado: &Vec<bool>) -> (r: Vec<usize>)
 /// del archivo i; destino, la del destino (una fuera del pool si no investiga). Ningún archivo de un investigador
 /// va a su propio destino y todo archivo de otro investigador va; lo que pasó el anonimato y entra en el tope de la
 /// página lo decide después filtrar_para_la_pagina.
-pub fn van_al_destino(duenos: &Vec<usize>, destino: usize) -> (van: Vec<bool>)
+pub fn van_al_destino(duenos: &[usize], destino: usize) -> (van: Vec<bool>)
     ensures
         van@.len() == duenos@.len(),
         forall|i: int| 0 <= i < duenos@.len() ==> (#[trigger] van@[i] <==> duenos@[i] != destino),
@@ -171,7 +171,7 @@ pub fn van_al_destino(duenos: &Vec<usize>, destino: usize) -> (van: Vec<bool>)
         decreases duenos@.len() - i,
     {
         van.push(duenos[i] != destino);
-        i = i + 1;
+        i += 1;
     }
     van
 }

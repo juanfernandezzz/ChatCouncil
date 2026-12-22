@@ -93,6 +93,8 @@ pub enum Error {
     CommandLine { status: i32 },
 }
 
+// Solo lo usa lo que toca una página.
+#[cfg(windows)]
 impl Error {
     pub(crate) fn system(e: impl ToString) -> Error {
         Error::System {
@@ -232,7 +234,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod tests {
     use super::*;
 

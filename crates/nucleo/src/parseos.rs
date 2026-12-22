@@ -2140,7 +2140,9 @@ pub(crate) mod pruebas {
         });
         let nh = parsear_hallazgos(salida_i, &P1_A_P6).hallazgos.len();
         let nv = parsear_verificacion(salida_v, &ids).correspondencias.len();
-        println!("PARSEO hallazgos_ns={h} verificacion_ns={v} hallazgos={nh} correspondencias={nv}");
+        println!(
+            "PARSEO hallazgos_ns={h} verificacion_ns={v} hallazgos={nh} correspondencias={nv}"
+        );
     }
 
     fn hallazgos_como_json(r: &Hallazgos) -> Valor {

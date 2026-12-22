@@ -100,7 +100,10 @@ fn mostrar(u: &[u16]) -> String {
 /// D97 (PART-063 AC3): los trozos los elige verificado::partir, demostrada con Verus. El separador no va vacío
 /// (todos son literales); con uno vacío tampoco terminaba el de antes.
 fn partir<'a>(t: &'a [u16], separador: &[u16]) -> Vec<&'a [u16]> {
-    debug_assert!(!separador.is_empty(), "partir con un separador vacío no termina");
+    debug_assert!(
+        !separador.is_empty(),
+        "partir con un separador vacío no termina"
+    );
     verificado::partir(t, separador)
         .into_iter()
         .map(|(a, b)| &t[a..b])

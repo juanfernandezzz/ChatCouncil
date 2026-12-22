@@ -257,7 +257,7 @@ pub fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> (r: Option<usize>)
             None => forall|q: int| desde <= q ==> !esta_en(t@, aguja@, q),
         }),
 {
-    if aguja.len() == 0 {
+    if aguja.is_empty() {
         return Some(desde);
     }
     // n es usize: así Verus sabe que p + k no desborda.

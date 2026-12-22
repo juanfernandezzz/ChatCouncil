@@ -241,4 +241,66 @@ pub fn trim(s: &[u16]) -> (r: (usize, usize))
     (i, j)
 }
 
+/// La aguja está en t desde p.
+pub open spec fn esta_en(t: Seq<u16>, aguja: Seq<u16>, p: int) -> bool {
+    0 <= p && p + aguja.len() <= t.len() && t.subrange(p, p + aguja.len()) == aguja
+}
+
+/// PART-063 (AC2), IndexOf ordinal desde `desde`: si devuelve una posición, la aguja está ahí y no está antes,
+/// desde `desde`; si no devuelve nada, la aguja no está desde ese punto. Una aguja vacía está en `desde`.
+pub fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> (r: Option<usize>)
+    ensures
+        aguja@.len() == 0 ==> r == Some(desde),
+        aguja@.len() > 0 ==> (match r {
+            Some(p) => desde <= p && esta_en(t@, aguja@, p as int) && (forall|q: int|
+                desde <= q < p ==> !esta_en(t@, aguja@, q)),
+            None => forall|q: int| desde <= q ==> !esta_en(t@, aguja@, q),
+        }),
+{
+    if aguja.len() == 0 {
+        return Some(desde);
+    }
+    if desde > t.len() || aguja.len() > t.len() - desde {
+        return None;
+    }
+    let mut p = desde;
+    while p <= t.len() - aguja.len()
+        invariant
+            desde <= p,
+            0 < aguja@.len() <= t@.len(),
+            forall|q: int| desde <= q < p ==> !esta_en(t@, aguja@, q),
+        decreases t@.len() - p,
+    {
+        let mut k: usize = 0;
+        while k < aguja.len() && t[p + k] == aguja[k]
+            invariant
+                k <= aguja@.len(),
+                p + aguja@.len() <= t@.len(),
+                forall|m: int| 0 <= m < k ==> t@[p + m] == #[trigger] aguja@[m],
+            decreases aguja@.len() - k,
+        {
+            k += 1;
+        }
+        if k == aguja.len() {
+            proof {
+                assert(t@.subrange(p as int, p + aguja@.len()) =~= aguja@);
+            }
+            return Some(p);
+        }
+        proof {
+            assert(t@.subrange(p as int, p + aguja@.len())[k as int] == t@[p + k]);
+            assert(!esta_en(t@, aguja@, p as int));
+        }
+        p += 1;
+    }
+    proof {
+        assert forall|q: int| desde <= q implies !esta_en(t@, aguja@, q) by {
+            if q >= p {
+                assert(q + aguja@.len() > t@.len());
+            }
+        }
+    }
+    None
+}
+
 } // verus!

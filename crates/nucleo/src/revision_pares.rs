@@ -6,6 +6,8 @@ use crate::datos;
 use crate::registro::es_blanco;
 use crate::texto::Texto;
 use std::collections::HashMap;
+// D97 (PART-063 AC2): IndexOf ordinal desde `desde`, demostrado con Verus; parseos.rs usa el mismo.
+use verificado::buscar;
 
 /// PART-055 (AC6, AC7): lo que delata a los investigadores de la ronda: sus «terminos» (los largos primero), sus ids
 /// en la query de una URL, el host de su newConversationUrl (sin «www.») y sus «dominios» (PART-057). Los de un operador no cuentan mientras no
@@ -93,17 +95,6 @@ fn u(s: &str) -> Vec<u16> {
 
 fn mostrar(u: &[u16]) -> String {
     String::from_utf16_lossy(u)
-}
-
-/// IndexOf ordinal desde `desde`.
-fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> Option<usize> {
-    if aguja.is_empty() {
-        return Some(desde);
-    }
-    t.get(desde..)?
-        .windows(aguja.len())
-        .position(|w| w == aguja)
-        .map(|p| p + desde)
 }
 
 fn partir<'a>(t: &'a [u16], separador: &[u16]) -> Vec<&'a [u16]> {
@@ -1188,7 +1179,47 @@ pub fn aviso_de_lectura(lectura: &str) -> Option<String> {
 mod pruebas {
     use super::*;
     use crate::json::{self, Valor, vector};
+    use crate::parseos::pruebas::todas;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+
+    // PART-063 (AC2): los dos buscar de antes de D97: el IndexOf de aquí y el de parseos.rs, con literal ASCII.
+    fn viejo_buscar(t: &[u16], aguja: &[u16], desde: usize) -> Option<usize> {
+        if aguja.is_empty() {
+            return Some(desde);
+        }
+        t.get(desde..)?
+            .windows(aguja.len())
+            .position(|w| w == aguja)
+            .map(|p| p + desde)
+    }
+
+    fn viejo_buscar_de_parseos(s: &[u16], desde: usize, lit: &[u16]) -> Option<usize> {
+        (desde..s.len())
+            .find(|&k| s.len() >= k + lit.len() && s[k..].iter().zip(lit).all(|(a, b)| a == b))
+    }
+
+    /// PART-063 (AC2): verificado::buscar es el IndexOf de antes y, con una aguja no vacía (las únicas que pasa
+    /// parseos.rs), también el buscar de parseos.rs: queda uno solo.
+    #[test]
+    fn buscar_de_verificado_es_el_de_antes() {
+        let ab = [b'a' as u16, b'b' as u16];
+        let agujas = todas(&ab, 3);
+        for t in todas(&ab, 7) {
+            for aguja in &agujas {
+                for desde in 0..=t.len() + 1 {
+                    let r = verificado::buscar(&t, aguja, desde);
+                    assert_eq!(r, viejo_buscar(&t, aguja, desde), "{t:?} {aguja:?} {desde}");
+                    if !aguja.is_empty() {
+                        assert_eq!(
+                            r,
+                            viejo_buscar_de_parseos(&t, desde, aguja),
+                            "{t:?} {aguja:?} {desde}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     // PART-062 (AC2): la versión f64 de barajar de antes de D97, como referencia de paridad.
     fn barajar_f64(n: usize, semilla: u32) -> Vec<usize> {

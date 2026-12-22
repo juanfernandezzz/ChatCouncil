@@ -75,10 +75,6 @@ pub(crate) fn trim(s: &U) -> &U {
     &s[i..j]
 }
 
-fn buscar(s: &U, desde: usize, lit: &str) -> Option<usize> {
-    (desde..s.len()).find(|&k| en(s, k, lit))
-}
-
 fn buscar_ci(s: &U, desde: usize, lit: &str) -> Option<usize> {
     (desde..s.len()).find(|&k| ci(s, k, lit))
 }
@@ -1209,7 +1205,7 @@ fn sin_comentarios(s: &U) -> Vec<u16> {
     let mut i = 0;
     while i < s.len() {
         if en(s, i, "<!--")
-            && let Some(j) = buscar(s, i + 4, "-->")
+            && let Some(j) = verificado::buscar(s, &u("-->"), i + 4)
         {
             i = j + 3;
             continue;
@@ -1340,7 +1336,7 @@ fn es_control(a: &U) -> bool {
                             .iter()
                             .position(|&c| c == COMILLA)
                             .map_or(a.len(), |p| k + 1 + p);
-                        buscar(&a[..fin], k + 1, "code-block-banner").is_some()
+                        verificado::buscar(&a[..fin], &u("code-block-banner"), k + 1).is_some()
                     }
                 })
     })
@@ -1900,7 +1896,7 @@ pub fn extraer_citas(
 }
 
 #[cfg(test)]
-mod pruebas {
+pub(crate) mod pruebas {
     use super::*;
     use crate::json::{self, vector};
     use crate::registro::es_blanco;

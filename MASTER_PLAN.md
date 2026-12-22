@@ -319,10 +319,10 @@
   - Outcome: Las primitivas de parseo sobre &[u16] están en crates/verificado, sin pánicos demostrados y con su forma especificada; los vectores de paridad siguen en verde; el costo del parseo está medido.
   - Evidence: recorded
 
-- [ ] Part 65: Read `plans/PART65_PLAN.ai.md`
+- [x] Part 65: Read `plans/PART65_PLAN.ai.md`
   - Scenario: SCN-065
   - Outcome: El repo completo está respaldado fuera de GitHub y el respaldo se restauró y se contó; las comprobaciones de hoy están anotadas por nombre; el binario con el código de la 0.2.54 está guardado para medir.
-  - Evidence: pending
+  - Evidence: recorded
 
 - [ ] Part 66: Read `plans/PART66_PLAN.ai.md`
   - Scenario: SCN-066

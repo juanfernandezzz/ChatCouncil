@@ -55,7 +55,8 @@ spec fn trueque(x: int, i: int, j: int) -> int {
 }
 
 /// PART-062 (AC2): Fisher-Yates con mulberry32 sobre 0..n, en el mismo orden de sorteos que la Unity. Da una
-/// permutación de 0..n: el largo es n, cada valor es menor que n y no hay repetidos.
+/// permutación de 0..n: el largo es n, cada valor es menor que n y no hay repetidos. Verus demuestra la
+/// permutación; que el orden sea el de la Unity lo prueba el test de paridad de revision_pares.rs.
 pub fn barajar_indices(n: usize, semilla: u32) -> (r: Vec<usize>)
     requires
         n < 0x20_0000,
@@ -155,7 +156,8 @@ pub fn libres(ocupado: &[bool]) -> (r: Vec<usize>)
 /// PART-062 (AC4): qué archivos van a la página de un destino. duenos[i] es la posición en el pool del investigador
 /// del archivo i; destino, la del destino (una fuera del pool si no investiga). Ningún archivo de un investigador
 /// va a su propio destino y todo archivo de otro investigador va; lo que pasó el anonimato y entra en el tope de la
-/// página lo decide después filtrar_para_la_pagina.
+/// página lo decide después filtrar_para_la_pagina. Verus demuestra el filtro; las posiciones las calcula
+/// Puerta::adjuntos_para y las prueba su test de nucleo.
 pub fn van_al_destino(duenos: &[usize], destino: usize) -> (van: Vec<bool>)
     ensures
         van@.len() == duenos@.len(),

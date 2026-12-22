@@ -409,9 +409,42 @@ pub open spec fn salto_en(s: Seq<u16>, a: int, b: int) -> bool {
     (b == a + 1 && s[a] == 10) || (b == a + 2 && s[a] == 13 && s[a + 1] == 10)
 }
 
+/// En [a, b) de s no está c.
+#[verifier::opaque]
+pub open spec fn no_esta(s: Seq<u16>, c: u16, a: int, b: int) -> bool {
+    forall|q: int| a <= q < b ==> #[trigger] s[q] != c
+}
+
+proof fn lema_no_esta_vacio(s: Seq<u16>, c: u16, a: int)
+    ensures
+        no_esta(s, c, a, a),
+{
+    reveal(no_esta);
+}
+
+proof fn lema_sigue_no_esta(s: Seq<u16>, c: u16, a: int, i: int)
+    requires
+        no_esta(s, c, a, i),
+        s[i] != c,
+    ensures
+        no_esta(s, c, a, i + 1),
+{
+    reveal(no_esta);
+}
+
+proof fn lema_no_esta_prefijo(s: Seq<u16>, c: u16, a: int, b: int, m: int)
+    requires
+        b <= m,
+        no_esta(s, c, a, m),
+    ensures
+        no_esta(s, c, a, b),
+{
+    reveal(no_esta);
+}
+
 /// En [a, b) de s no hay \n.
 pub open spec fn sin_salto(s: Seq<u16>, a: int, b: int) -> bool {
-    forall|q: int| a <= q < b ==> #[trigger] s[q] != 10
+    no_esta(s, 10, a, b)
 }
 
 /// PART-063 (AC3), SaltoDeLinea.Split por \r?\n: las líneas [a, b) de s. Unidas con sus saltos rehacen s (la
@@ -433,6 +466,9 @@ pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
     let mut r: Vec<(usize, usize)> = Vec::new();
     let mut desde: usize = 0;
     let mut i: usize = 0;
+    proof {
+        lema_no_esta_vacio(s@, 10, 0);
+    }
     while i < s.len()
         invariant
             desde <= i <= s@.len(),
@@ -460,11 +496,15 @@ pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
             } else {
                 i
             };
+            proof {
+                lema_no_esta_prefijo(s@, 10, desde as int, fin as int, i as int);
+            }
             let ghost antes = r@;
             r.push((desde, fin));
             proof {
                 assert(r@[r@.len() - 1] == (desde, fin));
                 assert(salto_en(s@, fin as int, i + 1));
+                lema_no_esta_vacio(s@, 10, i + 1);
                 if antes.len() > 0 {
                     assert(r@[0] == antes[0]);
                 }
@@ -490,6 +530,10 @@ pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
                 }
             }
             desde = i + 1;
+        } else {
+            proof {
+                lema_sigue_no_esta(s@, 10, desde as int, i as int);
+            }
         }
         i += 1;
     }
@@ -818,11 +862,12 @@ proof fn lema_cuenta_suma(s: Seq<u16>, c: u16, a: int, m: int, b: int)
 
 proof fn lema_cuenta_cero(s: Seq<u16>, c: u16, a: int, b: int)
     requires
-        forall|q: int| a <= q < b ==> #[trigger] s[q] != c,
+        no_esta(s, c, a, b),
     ensures
         cuenta(s, c, a, b) == 0,
     decreases b - a,
 {
+    reveal(no_esta);
     if b > a {
         lema_cuenta_cero(s, c, a, b - 1);
     }
@@ -849,7 +894,7 @@ pub open spec fn esperados(n: usize) -> int {
 
 /// En [a, b) de l no hay "|".
 pub open spec fn sin_barra(l: Seq<u16>, a: int, b: int) -> bool {
-    forall|q: int| a <= q < b ==> #[trigger] l[q] != 124
+    no_esta(l, 124, a, b)
 }
 
 /// PART-063 (AC4), Parseos.SplitCampos: exactamente esperados(n) campos [a, b) de l separados por "|", el
@@ -898,12 +943,18 @@ pub fn campos(l: &[u16], n: usize) -> (r: Option<Vec<(usize, usize)>>)
         decreases n - j,
     {
         let mut p = desde;
+        proof {
+            lema_no_esta_vacio(l@, 124, desde as int);
+        }
         while p < l.len() && l[p] != 124
             invariant
                 desde <= p <= l@.len(),
                 sin_barra(l@, desde as int, p as int),
             decreases l@.len() - p,
         {
+            proof {
+                lema_sigue_no_esta(l@, 124, desde as int, p as int);
+            }
             p += 1;
         }
         proof {

@@ -772,12 +772,10 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
                 decreases fin - k,
             {
                 if s[k] == 10 {
-                    if saltos == 0 {
-                        proof {
+                    proof {
+                        if saltos == 0 {
                             primero = k as int;
-                        }
-                    } else {
-                        proof {
+                        } else {
                             lema_dos_saltos(s@, i as int, primero, k as int, fin as int);
                         }
                     }

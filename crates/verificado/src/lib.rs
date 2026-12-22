@@ -181,6 +181,7 @@ pub fn van_al_destino(duenos: &[usize], destino: usize) -> (van: Vec<bool>)
 // ------------------------------------------------------------------ parseo (PART-063)
 
 /// La clase \s de JS sobre una unidad UTF-16 (Js.EsBlanco); un surrogate nunca es blanco.
+// Verus no admite RangeInclusive::contains: las comparaciones van a mano.
 #[allow(clippy::manual_range_contains)]
 pub open spec fn blanco(c: u16) -> bool {
     (0x9 <= c && c <= 0xd) || c == 0x20 || c == 0xa0 || c == 0x1680 || (0x2000 <= c && c <= 0x200a) || c
@@ -188,6 +189,7 @@ pub open spec fn blanco(c: u16) -> bool {
 }
 
 /// PART-063 (AC1): blanco, en ejecución.
+// Verus no admite RangeInclusive::contains: las comparaciones van a mano.
 #[allow(clippy::manual_range_contains)]
 pub fn es_blanco(c: u16) -> (r: bool)
     ensures
@@ -247,7 +249,8 @@ pub open spec fn esta_en(t: Seq<u16>, aguja: Seq<u16>, p: int) -> bool {
 }
 
 /// PART-063 (AC2), IndexOf ordinal desde `desde`: si devuelve una posición, la aguja está ahí y no está antes,
-/// desde `desde`; si no devuelve nada, la aguja no está desde ese punto. Una aguja vacía está en `desde`.
+/// desde `desde`; si no devuelve nada, la aguja no está desde ese punto. Con una aguja vacía devuelve `desde`, aunque
+/// pase del largo (como el IndexOf de antes).
 pub fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> (r: Option<usize>)
     ensures
         aguja@.len() == 0 ==> r == Some(desde),

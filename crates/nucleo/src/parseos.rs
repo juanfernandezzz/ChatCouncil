@@ -21,6 +21,22 @@ const MAYOR: u16 = b'>' as u16;
 const BARRA_INCLINADA: u16 = b'/' as u16;
 const IGUAL: u16 = b'=' as u16;
 const DOS_PUNTOS: u16 = b':' as u16;
+/// PART-063 (revisión): los literales que busca verificado::buscar, armados al compilar para no asignar en cada llamada.
+const FIN_COMENTARIO: [u16; 3] = ascii("-->");
+const BANNER: [u16; 17] = ascii("code-block-banner");
+
+/// Un literal ASCII como unidades UTF-16; si N no es su largo, no compila.
+const fn ascii<const N: usize>(s: &str) -> [u16; N] {
+    let b = s.as_bytes();
+    assert!(b.len() == N);
+    let mut r = [0; N];
+    let mut i = 0;
+    while i < N {
+        r[i] = b[i] as u16;
+        i += 1;
+    }
+    r
+}
 
 /// Js.EsBlanco sobre una unidad: la clase \s de JS (un surrogate nunca es blanco). D97 (PART-063): la de
 /// verificado.
@@ -1175,7 +1191,7 @@ fn sin_comentarios(s: &U) -> Vec<u16> {
     let mut i = 0;
     while i < s.len() {
         if en(s, i, "<!--")
-            && let Some(j) = verificado::buscar(s, &u("-->"), i + 4)
+            && let Some(j) = verificado::buscar(s, &FIN_COMENTARIO, i + 4)
         {
             i = j + 3;
             continue;
@@ -1306,7 +1322,7 @@ fn es_control(a: &U) -> bool {
                             .iter()
                             .position(|&c| c == COMILLA)
                             .map_or(a.len(), |p| k + 1 + p);
-                        verificado::buscar(&a[..fin], &u("code-block-banner"), k + 1).is_some()
+                        verificado::buscar(&a[..fin], &BANNER, k + 1).is_some()
                     }
                 })
     })

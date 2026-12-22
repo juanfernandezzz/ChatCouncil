@@ -3,7 +3,10 @@
 
 mod actualizador;
 mod autoprueba;
+mod del_motor;
 mod diagnostico;
+#[cfg(test)]
+mod guarda;
 mod hilo;
 mod interfaz;
 mod lector;
@@ -18,13 +21,13 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use paneles::{Navegador, Panel};
+use chatcog::{Browser, BrowserOptions, Panel, TEST_HOSTS};
 use slint::ComponentHandle;
 
 use crate::ventana::Lienzo;
 
 /// Las páginas de prueba viajan dentro del ejecutable (ADR-0010, consecuencias) y se escriben en la
-/// carpeta de datos que se esté usando, para servirlas como cc-prueba.test.
+/// carpeta de datos que se esté usando, para servirlas como chatcog.test.
 const PAGINAS_DE_PRUEBA: [(&str, &[u8]); 13] = [
     (
         "adjuntar.html",
@@ -265,7 +268,7 @@ pub(crate) fn registrar_panicos(datos: &Path) {
 
 /// Los puntos por pulgada que Windows da al monitor de la ventana (GetDpiForWindow).
 fn ppp_de_la_ventana(ventana: &slint::Window) -> Result<u32, String> {
-    use paneles::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use chatcog::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let manija = ventana.window_handle();
     let RawWindowHandle::Win32(w) = manija.window_handle().map_err(|e| e.to_string())?.as_raw()
     else {
@@ -281,6 +284,17 @@ fn spec_de(proveedor: &str) -> Option<String> {
     chatcog::specs::page(chatcog::specs::SPECS, proveedor)
 }
 
+/// El navegador de la app: su carpeta dentro de los datos, el título de sus emergentes y F1 a F5 para la app (PAN-012).
+fn navegador(datos: &Path, paginas_de_prueba: Option<PathBuf>) -> Browser {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F1, VK_F5};
+    Browser::new(BrowserOptions {
+        data: datos.join("navegador"),
+        popup_title: "ChatCouncil".into(),
+        app_keys: (VK_F1.0..=VK_F5.0).collect(),
+        test_pages: paginas_de_prueba,
+    })
+}
+
 fn escribir_paginas_de_prueba(datos: &Path) -> Result<PathBuf, String> {
     let carpeta =
         std::path::absolute(datos.join("paginas-de-prueba")).map_err(|e| e.to_string())?;
@@ -290,6 +304,12 @@ fn escribir_paginas_de_prueba(datos: &Path) -> Result<PathBuf, String> {
         if let Some(padre) = ruta.parent() {
             std::fs::create_dir_all(padre).map_err(|e| e.to_string())?;
         }
+        // Las páginas nombran el otro host de prueba con su nombre de antes del motor.
+        // shortcut: se cambia al escribirlas porque tests/ no entra en PART-066; sale en PART-068, con las páginas.
+        let bytes = match std::str::from_utf8(bytes) {
+            Ok(t) => t.replace("cc-otro.test", TEST_HOSTS[1]).into_bytes(),
+            Err(_) => bytes.to_vec(),
+        };
         std::fs::write(ruta, bytes).map_err(|e| e.to_string())?;
     }
     Ok(carpeta)
@@ -298,18 +318,18 @@ fn escribir_paginas_de_prueba(datos: &Path) -> Result<PathBuf, String> {
 /// Crea el panel en cuanto la ventana existe: su handle aparece recién después de una vuelta del
 /// bucle tras show() (documentación de slint::Window::window_handle, 1.18).
 async fn crear_panel(
-    navegador: &Navegador,
+    navegador: &Browser,
     ventana: &slint::Window,
     perfil: &str,
     rect: (f64, f64, f64, f64),
 ) -> Result<Panel, String> {
     let mut ultimo = String::new();
     for _ in 0..200 {
-        match navegador.crear_panel(&ventana.window_handle(), perfil, rect) {
+        match navegador.create_panel(&ventana.window_handle(), perfil, rect) {
             Ok(p) => return Ok(p),
             Err(e) => ultimo = e,
         }
-        paneles::dormir(Duration::from_millis(10)).await?;
+        chatcog::sleep(Duration::from_millis(10)).await?;
     }
     Err(ultimo)
 }

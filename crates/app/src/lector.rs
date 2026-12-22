@@ -248,7 +248,7 @@ pub fn en_hilo<T: Send + 'static>(
 
 /// El HWND de la ventana de Slint.
 pub fn hwnd_de(ventana: &slint::Window) -> Option<isize> {
-    use paneles::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use chatcog::raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let manija = ventana.window_handle();
     match manija.window_handle().ok()?.as_raw() {
         RawWindowHandle::Win32(w) => Some(w.hwnd.get()),

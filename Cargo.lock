@@ -218,7 +218,6 @@ dependencies = [
  "chatcog",
  "informe-pdf",
  "nucleo",
- "paneles",
  "slint",
  "verificacion",
  "windows",
@@ -857,6 +856,11 @@ dependencies = [
 [[package]]
 name = "chatcog"
 version = "0.1.0"
+dependencies = [
+ "webview2-com",
+ "windows",
+ "wry",
+]
 
 [[package]]
 name = "chatcog-verified"
@@ -4559,17 +4563,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e6eb142958d64335fb0e345c5b9ead2ecd6fc438c307e9d7d3c4fd428dbaf12"
 dependencies = [
  "libm",
-]
-
-[[package]]
-name = "paneles"
-version = "0.1.0"
-dependencies = [
- "chatcog",
- "nucleo",
- "webview2-com",
- "windows",
- "wry",
 ]
 
 [[package]]

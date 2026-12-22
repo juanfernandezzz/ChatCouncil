@@ -2,7 +2,21 @@
 //! person confirmed. It knows nothing about the app that uses it.
 
 pub mod json;
+#[cfg(windows)]
+mod panel;
+mod reply;
 pub mod specs;
 pub mod text;
+#[cfg(windows)]
+mod windows;
 
+#[cfg(windows)]
+pub use panel::{
+    AnswerFile, BROWSER_SWITCHES, Browser, BrowserOptions, ErrorEnvio, EstadoPagina,
+    FalloEscritura, FileProblem, MAX_FILES, OPERACIONES, Origin, POLL_EVERY, Panel, Reading,
+    SCRIPT_TIMEOUT, TEST_HOSTS, sondear,
+};
+pub use reply::{Reply, ReplySender, channel, sleep};
 pub use text::Text;
+#[cfg(windows)]
+pub use wry::raw_window_handle;

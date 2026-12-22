@@ -26,7 +26,7 @@ const INVESTIGADORES_ESPERADOS: [&str; 6] =
     ["gemini", "chatgpt", "claude", "grok", "mistral", "muse"];
 
 async fn esperar(ms: u64) {
-    let _ = paneles::dormir(Duration::from_millis(ms)).await;
+    let _ = chatcog::sleep(Duration::from_millis(ms)).await;
 }
 
 /// Espera hasta que la condición se cumpla o pase el límite.
@@ -861,7 +861,7 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let sin_riel = ui.get_compacta() && !ui.get_riel_visible();
     ui.set_cajon_abierto(true);
     esperar(200).await;
-    let apartada = i.panel_visible().is_some_and(|p| p.rect_real().0 < 0);
+    let apartada = i.panel_visible().is_some_and(|p| p.real_rect().0 < 0);
     ui.invoke_ir(SharedString::from("historial"));
     esperar(50).await;
     a.anotar(
@@ -1127,7 +1127,7 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         if let Some(r) = i.ronda.borrow().as_ref() {
             r.pagina.borrow_mut().insert(
                 id_visible.clone(),
-                paneles::EstadoPagina {
+                chatcog::EstadoPagina {
                     generando: None,
                     fin: None,
                     zoom: Some(z),

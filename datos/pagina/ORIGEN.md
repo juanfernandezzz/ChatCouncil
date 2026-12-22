@@ -1,3 +1,5 @@
+Desde PART-066 los cuatro scripts y specs.json viven en el motor (crates/chatcog/page y crates/chatcog/specs.json), que los mantiene: ya no se comparan con un sha256 de origen. Lo que sigue es su historia; las rutas y los nombres `__cc…` son los de entonces.
+
 # Origen de pagina.js (DAT-003)
 
 - Repo: ChatCouncil-Unity (ChatCouncil-main), tag `referencia-port-chatcouncil`, commit 953fbbc (ADR-0009).

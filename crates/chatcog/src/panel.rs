@@ -1,0 +1,1758 @@
+//! The panels: the providers' pages in webviews that are children of the program's window.
+//! There is no loose click or key press on a page, and nothing reads cookies or storage.
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::rc::{Rc, Weak};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use wry::dpi::{LogicalPosition, LogicalSize};
+use wry::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use wry::{Rect, WebContext, WebView, WebViewBuilder};
+
+use crate::json::{self, Value};
+use crate::reply::{Reply, ReplySender, channel, sleep};
+use crate::{Text, windows};
+
+/// DAT-003: el script de página de la Unity, compilado; PART-043 (B1) le agregó a mano la invocación de skill (datos/pagina/ORIGEN.md).
+const PAGINA_JS: &str = include_str!("../page/pagina.js");
+/// ESC-016 (ADR-0011): el envío, aparte de pagina.js y nuevo (no viene de la Unity).
+const ENVIAR_JS: &str = include_str!("../page/enviar.js");
+/// PART-030: la lectura de pick «todosDesdeUsuario» (Muse), aparte de pagina.js; no viene de la Unity ni envía nada.
+const LEER_TODOS_JS: &str = include_str!("../page/leer-todos.js");
+/// PART-051 (CAP-017, CAP-018): las imágenes, descargas y fuentes del turno según la spec (datos/pagina/ORIGEN.md).
+const BINARIOS_JS: &str = include_str!("../page/binarios.js");
+const BINARIOS: (&str, &str, &str) = ("__chatcogFiles", BINARIOS_JS, "chatcog-binarios");
+/// CAP-017: lo que se espera a que termine cada descarga. En las páginas de prueba, 3 s: la descarga que nunca
+/// termina no alarga la prueba 30 s; el motivo que se dice es el mismo.
+const TECHO_DESCARGA: Duration = Duration::from_secs(30);
+const TECHO_DESCARGA_PRUEBA: Duration = Duration::from_secs(3);
+/// PART-052 (CAP-017): lo que se espera a que la página empiece la descarga de cada candidato, y la captura entera
+/// de una respuesta. En las páginas de prueba son más cortos; los motivos dicen los de verdad.
+/// PART-061: con 1 s y 8 s la prueba de MiniMax (unos 7 s nominales) fallaba con la máquina cargada; con 2 s la
+/// descarga tardía de prueba (3,5 s) sigue cayendo en la cuarentena (de 2 a 5 s).
+const TECHO_EMPEZAR: Duration = Duration::from_secs(10);
+const TECHO_EMPEZAR_PRUEBA: Duration = Duration::from_secs(2);
+const TECHO_RESPUESTA: Duration = Duration::from_secs(90);
+const TECHO_RESPUESTA_PRUEBA: Duration = Duration::from_secs(20);
+/// Tras un candidato que no empezó, lo que se espera sin aceptar descargas: la tardía se cancela ahí y no pasa al
+/// siguiente. En las páginas de prueba, 3 s: la descarga tardía de prueba empieza a los 3,5 s del clic.
+const CUARENTENA: Duration = Duration::from_secs(5);
+const CUARENTENA_PRUEBA: Duration = Duration::from_secs(3);
+/// Después de terminar las descargas de un candidato, lo que se espera por una segunda del mismo clic.
+const QUIETUD: Duration = Duration::from_millis(500);
+/// Lo que espera un envío: el botón hasta submitReadyMs (8 s) más la comprobación de 15 s, con margen.
+const ESPERA_ENVIAR: Duration = Duration::from_secs(40);
+
+/// The switches that keep hidden panels running.
+pub const BROWSER_SWITCHES: [&str; 3] = [
+    "--disable-backgrounding-occluded-windows",
+    "--disable-renderer-backgrounding",
+    "--disable-background-timer-throttling",
+];
+
+/// The hosts that serve the test pages.
+pub const TEST_HOSTS: [&str; 2] = ["chatcog.test", "chatcog-other.test"];
+
+/// The longest a script may run in a page.
+pub const SCRIPT_TIMEOUT: Duration = Duration::from_secs(90);
+/// La espera de una navegación (Paneles.EsperaMs) y, por defecto, de una revisión de pares del script de página.
+const ESPERA: Duration = Duration::from_secs(30);
+/// Los techos de PantallaRonda.cs: leer 60 s, estado y chat vacío 5 s, diagnóstico 30 s.
+const ESPERA_LEER: Duration = Duration::from_secs(60);
+const ESPERA_CORTA: Duration = Duration::from_secs(5);
+const ESPERA_DIAGNOSTICO: Duration = Duration::from_secs(30);
+/// How often to ask each page whether it is still answering.
+pub const POLL_EVERY: Duration = Duration::from_millis(1500);
+
+/// INV-ESC-001: las únicas operaciones del script de página que la app pide. Ninguna envía.
+pub const OPERACIONES: [&str; 7] = [
+    "escribir",
+    "leer",
+    "leerCompositor",
+    "chatVacio",
+    "estado",
+    "diagnostico",
+    "inputArchivo",
+];
+
+/// El lector del informe en un iframe, tal cual Paneles.LectorInforme de la Unity.
+const LECTOR_INFORME: &str = "(sel) => { const docs = [document]; for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} } for (const d of docs) { const el = Array.from(d.querySelectorAll(sel)).pop(); if (!el) continue; const c = el.cloneNode(true); c.querySelectorAll('style, script').forEach((n) => n.remove()); const t = c.textContent || ''; if (t.trim().length > 0) return { texto: t, html: el.outerHTML }; } return null; }";
+
+/// CAP-014: lo que la página dice de su generación. Sin dato de la página no hay estado (INV-CAP-003).
+#[derive(Debug, Clone, PartialEq)]
+pub struct EstadoPagina {
+    pub generando: Option<bool>,
+    /// «observado» o «deducido»; None mientras no hay fin.
+    pub fin: Option<String>,
+    /// El zoom que la página informa; None si no lo dijo (PantallaRonda toma 100).
+    pub zoom: Option<i64>,
+}
+
+fn fallida<T>(error: impl ToString) -> Reply<T> {
+    let (enviar, respuesta) = channel();
+    enviar.fail(error.to_string());
+    respuesta
+}
+
+// ------------------------------------------------------------------ navegador y panel
+
+fn rectangulo(x: f64, y: f64, ancho: f64, alto: f64) -> Rect {
+    Rect {
+        position: LogicalPosition::new(x, y).into(),
+        size: LogicalSize::new(ancho, alto).into(),
+    }
+}
+
+/// D27, A2: a quién se avisa una caída de un proceso del navegador, con su tipo («ProcessFailed …»).
+pub(crate) type AlFallar = Rc<dyn Fn(&str)>;
+
+/// How the program wants its browser.
+pub struct BrowserOptions {
+    /// The browser's own folder: its profiles, sessions and cache.
+    pub data: PathBuf,
+    /// The title of the windows a page opens.
+    pub popup_title: String,
+    /// The virtual keys that go to the program even while a page has the keyboard.
+    pub app_keys: Vec<u16>,
+    /// The folder served as `TEST_HOSTS`; only for tests.
+    pub test_pages: Option<PathBuf>,
+}
+
+/// One browser, shared by all its panels.
+pub struct Browser {
+    contexto: Rc<RefCell<WebContext>>,
+    titulo: String,
+    teclas: Vec<u16>,
+    paginas_de_prueba: Option<PathBuf>,
+    al_fallar: RefCell<Option<AlFallar>>,
+}
+
+impl Browser {
+    /// Prepares the browser; it starts with the first panel.
+    pub fn new(o: BrowserOptions) -> Browser {
+        Browser {
+            contexto: Rc::new(RefCell::new(WebContext::new(Some(o.data)))),
+            titulo: o.popup_title,
+            teclas: o.app_keys,
+            paginas_de_prueba: o.test_pages,
+            al_fallar: RefCell::default(),
+        }
+    }
+
+    /// Panels created from now on report here each browser process that fails, only by its kind.
+    pub fn on_failure(&self, f: impl Fn(&str) + 'static) {
+        *self.al_fallar.borrow_mut() = Some(Rc::new(f));
+    }
+
+    /// A panel inside the window, at the given rectangle in logical pixels, still without a page.
+    pub fn create_panel(
+        &self,
+        ventana: &impl HasWindowHandle,
+        perfil: &str,
+        (x, y, ancho, alto): (f64, f64, f64, f64),
+    ) -> Result<Panel, String> {
+        let padre = match ventana.window_handle().map_err(|e| e.to_string())?.as_raw() {
+            RawWindowHandle::Win32(h) => h.hwnd.get(),
+            _ => 0,
+        };
+        let comun = Rc::new(Comun {
+            contexto: self.contexto.clone(),
+            titulo: self.titulo.clone(),
+            teclas: self.teclas.clone(),
+            paginas_de_prueba: self.paginas_de_prueba.clone(),
+            perfil: perfil.to_string(),
+            padre,
+            al_fallar: self.al_fallar.borrow().clone(),
+            descargas: Rc::new(RefCell::new(Descargas {
+                // Paneles que capturan a la vez comparten la carpeta .parcial de la ronda.
+                prefijo: perfil.chars().filter(char::is_ascii_alphanumeric).collect(),
+                ..Default::default()
+            })),
+        });
+        let emergente = Rc::default();
+        let mut contexto = self.contexto.borrow_mut();
+        let constructor = WebViewBuilder::new_with_web_context(&mut contexto)
+            .with_bounds(rectangulo(x, y, ancho, alto))
+            // PART-046: wry le da el teclado a cada webview al crearlo; un panel nace sin ser el visible.
+            .with_focused(false);
+        let webview = preparar(constructor, &comun, &emergente)
+            .build_as_child(ventana)
+            .map_err(|e| e.to_string())?;
+        drop(contexto);
+        enganchar(webview, &comun, emergente, None)
+    }
+}
+
+/// Lo que comparten un panel y las emergentes que abre (PAN-004: el mismo perfil).
+pub(crate) struct Comun {
+    contexto: Rc<RefCell<WebContext>>,
+    pub(crate) titulo: String,
+    teclas: Vec<u16>,
+    paginas_de_prueba: Option<PathBuf>,
+    perfil: String,
+    /// La ventana de la app: a ella vuelven el Tab que sale de la página y las teclas de la app (PAN-012).
+    pub(crate) padre: isize,
+    al_fallar: Option<AlFallar>,
+    /// PART-051: las descargas del panel y de sus emergentes, para la captura de binarios.
+    descargas: Rc<RefCell<Descargas>>,
+}
+
+/// PART-051 (CAP-017): las descargas de una captura de binarios del panel. Fuera de una captura, sin carpeta.
+#[derive(Default)]
+pub(crate) struct Descargas {
+    pub(crate) carpeta: Option<PathBuf>,
+    prefijo: String,
+    siguiente: u32,
+    /// PART-052: el candidato que espera su descarga. En una captura, sin candidato que espere, toda descarga se
+    /// cancela: así una tardía nunca pasa al siguiente.
+    espera: Option<usize>,
+    pub(crate) hechas: Vec<Descarga>,
+}
+
+pub(crate) struct Descarga {
+    /// El candidato que esperaba cuando empezó: las dos descargas de un mismo clic son suyas.
+    candidato: usize,
+    /// El nombre que dio la página: solo texto, nunca forma la ruta.
+    nombre: String,
+    ruta: PathBuf,
+    pub(crate) terminada: Option<bool>,
+    /// Cancela su DownloadOperation (Windows).
+    pub(crate) cancelar: Option<Box<dyn Fn()>>,
+}
+
+#[derive(Debug, PartialEq)]
+pub(crate) enum AlEmpezar {
+    /// AC8: fuera de una captura la descarga no se toca y sigue como en el navegador.
+    DelNavegador,
+    /// En una captura, sin candidato que la espere.
+    Cancelar,
+    /// La ruta propia en la carpeta .parcial.
+    Guardar(PathBuf),
+}
+
+impl Descargas {
+    /// Marca como no terminadas las descargas en curso del candidato (o de todos) y devuelve cómo cancelarlas. Se
+    /// llaman con el préstamo suelto: WebView2 puede avisar el cambio de estado dentro de Cancel.
+    #[must_use]
+    fn cancelar_en_curso(&mut self, candidato: Option<usize>) -> Vec<Box<dyn Fn()>> {
+        self.hechas
+            .iter_mut()
+            .filter(|x| x.terminada.is_none() && candidato.is_none_or(|c| c == x.candidato))
+            .filter_map(|x| {
+                x.terminada = Some(false);
+                x.cancelar.take()
+            })
+            .collect()
+    }
+}
+
+/// En una captura, la descarga va al candidato que espera, con la ruta propia en .parcial; el nombre que sugirió
+/// la página solo se anota.
+pub(crate) fn al_empezar_descarga(d: &mut Descargas, sugerida: &Path) -> AlEmpezar {
+    let Some(carpeta) = d.carpeta.as_ref() else {
+        return AlEmpezar::DelNavegador;
+    };
+    let Some(candidato) = d.espera else {
+        return AlEmpezar::Cancelar;
+    };
+    d.siguiente += 1;
+    // Con el pid: un temporal huérfano de otra ejecución nunca tiene el mismo nombre.
+    let nueva = carpeta.join(format!(
+        "{}-{}-{}.parcial",
+        d.prefijo,
+        std::process::id(),
+        d.siguiente
+    ));
+    let nombre = sugerida
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    d.hechas.push(Descarga {
+        candidato,
+        nombre,
+        ruta: nueva.clone(),
+        terminada: None,
+        cancelar: None,
+    });
+    AlEmpezar::Guardar(nueva)
+}
+
+pub(crate) fn al_terminar_descarga(d: &mut Descargas, ruta: &Path, ok: bool) {
+    if let Some(x) = d
+        .hechas
+        .iter_mut()
+        .find(|x| x.ruta == ruta && x.terminada.is_none())
+    {
+        x.terminada = Some(ok);
+    }
+}
+
+/// La última emergente que abrió un panel. Débil: la emergente es de windows::EMERGENTES hasta que se cierra.
+pub(crate) type Emergente = Rc<RefCell<Weak<Panel>>>;
+
+/// Lo que se fija antes de crear el webview: perfil, switches y ventanas emergentes.
+pub(crate) fn preparar<'a>(
+    constructor: WebViewBuilder<'a>,
+    comun: &Rc<Comun>,
+    emergente: &Emergente,
+) -> WebViewBuilder<'a> {
+    {
+        use wry::{NewWindowResponse, WebViewBuilderExtWindows};
+        let (comun2, emergente) = (comun.clone(), emergente.clone());
+        // Reemplaza los argumentos por defecto de wry: la Unity pasa solo los tres switches.
+        constructor
+            .with_additional_browser_args(BROWSER_SWITCHES.join(" "))
+            .with_profile_name(&comun.perfil)
+            // PART-044 (C5): las páginas en «automático» se ven oscuras; no se toca la configuración de cada una.
+            .with_theme(wry::Theme::Dark)
+            // IFZ-005: wry apaga el zoom con Ctrl + rueda por defecto; la Unity lo deja como WebView2.
+            .with_hotkeys_zoom(true)
+            .with_new_window_req_handler(move |_, pedido| {
+                match windows::abrir_emergente(&comun2, pedido) {
+                    Ok(panel) => {
+                        let webview = panel.vista();
+                        let panel = Rc::new(panel);
+                        *emergente.borrow_mut() = Rc::downgrade(&panel);
+                        windows::registrar(panel);
+                        NewWindowResponse::Create { webview }
+                    }
+                    Err(e) => {
+                        eprintln!("No se pudo abrir la ventana emergente: {e}");
+                        NewWindowResponse::Deny
+                    }
+                }
+            })
+    }
+}
+
+/// Lo que se engancha al webview ya creado: contadores, teclado y páginas de prueba.
+pub(crate) fn enganchar(
+    webview: WebView,
+    comun: &Rc<Comun>,
+    emergente: Emergente,
+    ventana: Option<windows::VentanaPropia>,
+) -> Result<Panel, String> {
+    let nav = Rc::<RefCell<Navegaciones>>::default();
+    let caidas = Rc::<Caidas>::default();
+    // Una emergente vive en su ventana propia y siempre está a la vista; un panel, solo desde que pasa al frente.
+    let a_la_vista = Rc::new(Cell::new(ventana.is_some()));
+    let marcos = windows::seguir_marcos(&webview)?;
+    let contenedor = {
+        windows::seguir_navegaciones(&webview, &nav)?;
+        windows::al_fallar(&webview, comun.al_fallar.clone(), caidas.clone())?;
+        windows::permitir_descargas(&webview, comun.descargas.clone())?;
+        windows::seguir_descargas(&webview, comun.descargas.clone())?;
+        windows::teclado(
+            &webview,
+            comun.padre,
+            a_la_vista.clone(),
+            comun.teclas.clone(),
+        )?;
+        if let Some(v) = &ventana {
+            windows::cerrar_con_la_pagina(&webview, v)?;
+        }
+        if let Some(carpeta) = &comun.paginas_de_prueba {
+            windows::servir_carpeta(&webview, carpeta)?;
+        }
+        windows::contenedor(&webview)?
+    };
+    Ok(Panel {
+        webview,
+        nav,
+        siguiente_id: Cell::new(1),
+        emergente,
+        contenedor,
+        a_la_vista,
+        de_prueba: comun.paginas_de_prueba.is_some(),
+        descargas: comun.descargas.clone(),
+        caidas,
+        marcos,
+        _ventana: ventana,
+        _contexto: comun.contexto.clone(),
+    })
+}
+
+/// D27, A2: lo que el panel sabe de las caídas de sus procesos.
+#[derive(Default)]
+pub(crate) struct Caidas {
+    pub(crate) renderer: Cell<u64>,
+    pub(crate) navegador: Cell<bool>,
+}
+
+/// El tipo de ProcessFailed como lo nombra WebView2 (COREWEBVIEW2_PROCESS_FAILED_KIND).
+pub(crate) fn tipo_de_caida(k: i32) -> &'static str {
+    const TIPOS: [&str; 10] = [
+        "BROWSER_PROCESS_EXITED",
+        "RENDER_PROCESS_EXITED",
+        "RENDER_PROCESS_UNRESPONSIVE",
+        "FRAME_RENDER_PROCESS_EXITED",
+        "UTILITY_PROCESS_EXITED",
+        "SANDBOX_HELPER_PROCESS_EXITED",
+        "GPU_PROCESS_EXITED",
+        "PPAPI_PLUGIN_PROCESS_EXITED",
+        "PPAPI_BROKER_PROCESS_EXITED",
+        "UNKNOWN_PROCESS_EXITED",
+    ];
+    usize::try_from(k)
+        .ok()
+        .and_then(|i| TIPOS.get(i))
+        .copied()
+        .unwrap_or("UNKNOWN_PROCESS_EXITED")
+}
+
+/// PAN-005: `/(logout|log-out|signout|sign-out)(\b|/|\?|$)`, sin distinguir mayúsculas, como panel.cpp.
+pub(crate) fn es_cierre_de_sesion(url: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    let b = url.as_bytes();
+    b.iter().enumerate().any(|(i, &c)| {
+        c == b'/'
+            && ["logout", "log-out", "signout", "sign-out"]
+                .iter()
+                .any(|w| {
+                    let fin = i + 1 + w.len();
+                    // \b de ECMAScript tras la palabra: lo que sigue no es [A-Za-z0-9_]; «/», «?» y el final ya lo cumplen.
+                    b[i + 1..].starts_with(w.as_bytes())
+                        && b.get(fin)
+                            .is_none_or(|&s| !(s.is_ascii_alphanumeric() || s == b'_'))
+                })
+    })
+}
+
+/// Lo que cuentan los eventos de navegación del panel, como panel.cpp.
+#[derive(Default)]
+pub(crate) struct Navegaciones {
+    iniciadas: u64,
+    terminadas: u64,
+    /// Navegaciones canceladas por ir a un cierre de sesión (PAN-005).
+    pub(crate) bloqueadas: u64,
+    pub(crate) ultima_bloqueada: String,
+    /// La espera de `navegar` y el id de la navegación que le toca, en cuanto empieza.
+    espera: Option<(Option<u64>, ReplySender<()>)>,
+    /// La URL que pidió `navegar`: una navegación anterior que empieza tarde no se toma por la suya.
+    url_esperada: Option<String>,
+}
+
+/// La URL como la compara la espera: esquema y host en minúsculas, sin el puerto por defecto ni la barra final.
+// shortcut: no decodifica escapes %XX; si WebView2 los reescribe, la espera cae en su techo y avisa.
+fn url_comparable(u: &str) -> String {
+    let u = u.trim_end_matches('/');
+    let Some((esquema, resto)) = u.split_once("://") else {
+        return u.to_string();
+    };
+    let esquema = esquema.to_ascii_lowercase();
+    let (host, camino) = resto.split_at(resto.find(['/', '?', '#']).unwrap_or(resto.len()));
+    let mut host = host.to_ascii_lowercase();
+    let defecto = if esquema == "https" { ":443" } else { ":80" };
+    if host.ends_with(defecto) {
+        host.truncate(host.len() - defecto.len());
+    }
+    format!("{esquema}://{host}{camino}")
+}
+
+impl Navegaciones {
+    /// `url` None (recargar): vale la primera navegación que empiece.
+    fn esperar(&mut self, url: Option<&str>, enviar: ReplySender<()>) {
+        self.espera = Some((None, enviar));
+        self.url_esperada = url.map(url_comparable);
+    }
+
+    /// Una navegación nueva (no una redirección) empezó.
+    pub(crate) fn empezo(&mut self, id: u64, uri: &str) {
+        self.iniciadas += 1;
+        let suya = self
+            .url_esperada
+            .as_deref()
+            .is_none_or(|u| u == url_comparable(uri));
+        if let Some((esperada, _)) = &mut self.espera
+            && suya
+        {
+            *esperada = Some(id);
+        }
+    }
+
+    /// Una navegación terminó; si es la que espera `navegar`, devuelve a quién avisar.
+    // Revisión PART-011, hallazgo 9: la de una navegación anterior trae otro id y no resuelve la nueva.
+    pub(crate) fn termino(&mut self, id: u64) -> Option<ReplySender<()>> {
+        self.terminadas += 1;
+        match self.espera {
+            Some((Some(esperada), _)) if esperada == id => self.espera.take().map(|(_, e)| e),
+            _ => None,
+        }
+    }
+}
+
+/// Un envío que falló. `tras_el_pedido`: el pedido ya salió hacia la página, así que el clic pudo ocurrir; antes
+/// del pedido (panel sin abrir, guarda de pruebas, script que no cargó) se sabe que no se pulsó nada.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ErrorEnvio {
+    pub mensaje: String,
+    pub tras_el_pedido: bool,
+}
+
+pub struct Panel {
+    webview: WebView,
+    nav: Rc<RefCell<Navegaciones>>,
+    siguiente_id: Cell<u64>,
+    /// La última ventana emergente que abrió (window.open), en su mismo perfil.
+    emergente: Emergente,
+    /// La ventana hija donde wry pone el webview: con ella se apila, se mide y se sabe si sigue abierto.
+    contenedor: isize,
+    /// Si es el que se ve. Un panel que no se ve no se queda con el teclado (PART-046).
+    a_la_vista: Rc<Cell<bool>>,
+    /// Abierto con las páginas de prueba: solo así se puede borrar el perfil entero.
+    de_prueba: bool,
+    /// PART-051: las descargas del panel (las mismas de Comun).
+    descargas: Rc<RefCell<Descargas>>,
+    /// D27, A2: las veces que cayó el proceso de su página y si cayó el del navegador entero.
+    caidas: Rc<Caidas>,
+    /// Los iframes del marco principal con su URL, para leer el informe en uno de otro origen.
+    marcos: windows::Marcos,
+    /// Revisión PART-011, hallazgo 5: los campos se sueltan en orden, así el contexto sobrevive al webview,
+    /// y la ventana propia de una emergente se cierra después de soltar su webview.
+    pub(crate) _ventana: Option<windows::VentanaPropia>,
+    _contexto: Rc<RefCell<WebContext>>,
+}
+
+/// What a page gave when its answer was read.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Reading {
+    /// The answer, as text.
+    pub text: Text,
+    /// The answer, as the page's own HTML.
+    pub html: Option<Text>,
+    /// The sources the page shows apart from the answer: title and address.
+    pub sources: Vec<(String, String)>,
+    /// Whether the page was still writing.
+    pub generating: Option<bool>,
+    /// How the page tells that it finished, from its spec.
+    pub completion_kind: Option<String>,
+    /// How long the answer had been still, in milliseconds.
+    pub quiescence_ms: Option<i64>,
+    /// The model the page says it used.
+    pub model_label: Option<Text>,
+    /// The person's message the answer belongs to.
+    pub user_text: Option<Text>,
+    /// How many links the answer has.
+    pub source_links: Option<i64>,
+    /// Why the reading is not good.
+    pub problem: Option<Text>,
+}
+
+/// Where a file of an answer comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Origin {
+    /// An image shown in the answer.
+    Image,
+    /// A download the answer offers.
+    Download,
+}
+
+/// Why a file of an answer could not be saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileProblem {
+    /// The answer had more than `MAX_FILES`.
+    TooMany,
+    /// The time for the whole answer ran out.
+    OutOfTime,
+    /// The page did not hand it over.
+    NotDelivered,
+    /// It is over the size limit.
+    TooBig,
+    /// The download did not start.
+    NotStarted,
+    /// The download did not finish.
+    NotFinished,
+}
+
+/// A file of an answer, saved or not.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnswerFile {
+    /// Where it comes from.
+    pub origin: Origin,
+    /// The name the page gives it.
+    pub name: String,
+    /// Where it was saved, or why it was not.
+    pub file: Result<PathBuf, FileProblem>,
+}
+
+/// The most files taken from one answer.
+pub const MAX_FILES: usize = 12;
+
+/// Un pegado que no asentó, con lo que la página devolvió (pagina.js escribir).
+#[derive(Debug, Default, Clone)]
+pub struct FalloEscritura {
+    pub error: String,
+    /// Lo que quedó en el compositor al terminar.
+    pub texto_final: String,
+    pub escritos: i64,
+    pub presentes: i64,
+}
+
+impl Panel {
+    pub fn set_rect(&self, x: f64, y: f64, ancho: f64, alto: f64) -> Result<(), String> {
+        self.webview
+            .set_bounds(rectangulo(x, y, ancho, alto))
+            .map_err(|e| e.to_string())
+    }
+
+    /// Navega y termina cuando esta navegación terminó de cargar (Paneles.Navegar, 30 s). Un cierre de
+    /// sesión se bloquea antes de navegar, porque WebView2 cuenta Navigate como iniciada por la persona.
+    /// La navegación empieza al llamar, aunque no se espere el resultado.
+    pub fn navigate(&self, url: &str) -> impl Future<Output = Result<(), String>> + 'static {
+        let bloqueada = format!("La navegación a {url} se bloqueó: es un cierre de sesión.");
+        let (nav, antes) = (self.nav.clone(), self.blocked());
+        let carga = if es_cierre_de_sesion(url) {
+            let mut n = self.nav.borrow_mut();
+            n.bloqueadas += 1;
+            n.ultima_bloqueada = url.to_string();
+            fallida(bloqueada.clone())
+        } else {
+            let (enviar, respuesta) = channel();
+            self.nav.borrow_mut().esperar(Some(url), enviar);
+            match self.webview.load_url(url) {
+                Ok(()) => respuesta.with_timeout(
+                    ESPERA,
+                    format!(
+                        "No se pudo navegar a {url}: sin respuesta en {} s.",
+                        segundos(ESPERA)
+                    ),
+                ),
+                Err(e) => {
+                    self.nav.borrow_mut().espera.take();
+                    fallida(e)
+                }
+            }
+        };
+        async move {
+            carga.await?;
+            // WebView2 da por terminada también la navegación cancelada: sin esto, una bloqueada pasaría por éxito.
+            if nav.borrow().bloqueadas > antes {
+                return Err(bloqueada);
+            }
+            Ok(())
+        }
+    }
+
+    /// Recarga desde el navegador, sin depender de un script de la página, y espera a que termine.
+    pub fn reload(&self) -> Reply<()> {
+        let (enviar, respuesta) = channel();
+        self.nav.borrow_mut().esperar(None, enviar);
+        if let Err(e) = self.webview.reload() {
+            self.nav.borrow_mut().espera.take();
+            return fallida(e);
+        }
+        respuesta.with_timeout(
+            ESPERA,
+            format!(
+                "No se pudo recargar: sin respuesta en {} s.",
+                segundos(ESPERA)
+            ),
+        )
+    }
+
+    /// Espera la primera carga de un panel que abrió la página (una emergente). Si pasa la espera,
+    /// el panel se queda y la página termina sola, como Panel.EsperarCarga.
+    pub async fn wait_loaded(&self) {
+        let limite = Instant::now() + ESPERA;
+        while self.nav.borrow().terminadas == 0 && Instant::now() < limite {
+            let _ = sleep(Duration::from_millis(50)).await;
+        }
+    }
+
+    /// Navegaciones del marco principal que empezaron (las bloqueadas no cuentan).
+    pub fn navigations(&self) -> u64 {
+        self.nav.borrow().iniciadas
+    }
+
+    /// D27, A2: las veces que cayó el proceso de su página y el panel se recargó solo.
+    pub fn crashes(&self) -> u64 {
+        self.caidas.renderer.get()
+    }
+
+    /// D27, A2: cayó el proceso del navegador; este panel ya no sirve y hay que crearlo de nuevo.
+    pub fn browser_gone(&self) -> bool {
+        self.caidas.navegador.get()
+    }
+
+    /// Navegaciones canceladas por ir a un cierre de sesión.
+    pub fn blocked(&self) -> u64 {
+        self.nav.borrow().bloqueadas
+    }
+
+    pub fn last_blocked(&self) -> String {
+        self.nav.borrow().ultima_bloqueada.clone()
+    }
+
+    /// La última ventana emergente que abrió este panel, o ninguna.
+    pub fn popup(&self) -> Option<Rc<Panel>> {
+        self.emergente.borrow().upgrade()
+    }
+
+    /// Pone el foco del teclado dentro de la página (WCAG 2.1.1).
+    pub fn focus(&self) -> Result<(), String> {
+        self.webview.focus().map_err(|e| e.to_string())
+    }
+    /// Ejecuta un script en la página; responde el resultado como JSON. Un panel colgado corta a los 90 s.
+    pub fn run_script(&self, js: &str) -> Reply<String> {
+        self.run_script_for(js, SCRIPT_TIMEOUT)
+    }
+
+    /// Como `ejecutar`, con otro techo (Paneles.Ejecutar con techoMs).
+    pub fn run_script_for(&self, js: &str, techo: Duration) -> Reply<String> {
+        let error = format!(
+            "No se pudo ejecutar un script: sin respuesta en {} s.",
+            segundos(techo)
+        );
+        self.ejecutar_o(js, techo, error)
+    }
+
+    /// Ejecuta con `techo`; si vence, responde `error`.
+    fn ejecutar_o(&self, js: &str, techo: Duration, error: String) -> Reply<String> {
+        let (enviar, respuesta) = channel();
+        let enviar = Mutex::new(Some(enviar));
+        let r = self
+            .webview
+            .evaluate_script_with_callback(js, move |resultado| {
+                if let Some(e) = enviar.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                    e.send(resultado);
+                }
+            });
+        match r {
+            Ok(()) => respuesta.with_timeout(techo, error),
+
+            Err(e) => fallida(e),
+        }
+    }
+
+    /// Una operación del script de página (escribir, leerCompositor, chatVacio…), como Paneles.cs:
+    /// inyecta el script si la página no lo tiene, lo pide y consulta cada 100 ms hasta el techo.
+    pub async fn correr(
+        &self,
+        op: &str,
+        spec: &str,
+        texto: Option<&Text>,
+        espera: Duration,
+    ) -> Result<Value, String> {
+        if !OPERACIONES.contains(&op) {
+            return Err(format!(
+                "{op} no es una operación permitida del script de página."
+            ));
+        }
+        self.pedir_al_script(None, op, spec, texto, espera, &Cell::new(false))
+            .await
+    }
+
+    /// ESC-016 y ESC-017: pulsa enviar con enviar.js solo si el compositor sigue con `texto` y el chat no tiene
+    /// un mensaje enviado; responde el estado de enviar.js y si se comprobó que salió. Nunca reintenta.
+    /// INV-ESC-001: en las pruebas, solo en las páginas de prueba.
+    pub async fn pulsar_enviar(
+        &self,
+        spec: &str,
+        texto: &Text,
+    ) -> Result<(String, bool), ErrorEnvio> {
+        let pedido_hecho = Cell::new(false);
+        let error = |mensaje: String| ErrorEnvio {
+            mensaje,
+            tras_el_pedido: pedido_hecho.get(),
+        };
+        if self.de_prueba {
+            let host = self
+                .ejecutar_o("location.hostname", ESPERA_CORTA, "sin host".into())
+                .await
+                .map_err(error)?;
+            if !TEST_HOSTS.iter().any(|h| host == format!("\"{h}\"")) {
+                return Err(error(format!(
+                    "en las pruebas solo se envía en las páginas de prueba, no en {host}"
+                )));
+            }
+        }
+        let r = self
+            .pedir_al_script(
+                Some(("__chatcogSend", ENVIAR_JS, "chatcog-enviar")),
+                "enviar",
+                spec,
+                Some(texto),
+                ESPERA_ENVIAR,
+                &pedido_hecho,
+            )
+            .await
+            .map_err(error)?;
+        Ok((
+            texto_de(campo(&r, "estado")).unwrap_or_default(),
+            campo(&r, "comprobado") == Some(&Value::Bool(true)),
+        ))
+    }
+
+    /// Inyecta pagina.js (y, si viene, el script de `extra` con su objeto global) y hace el pedido al objeto.
+    async fn pedir_al_script(
+        &self,
+        extra: Option<(&str, &str, &str)>,
+        op: &str,
+        spec: &str,
+        texto: Option<&Text>,
+        espera: Duration,
+        pedido_hecho: &Cell<bool>,
+    ) -> Result<Value, String> {
+        // Revisión PART-011, hallazgo 3: cada script de adentro corta en lo que le queda a la operación,
+        // así una página colgada no estira la espera hasta el techo de 90 s de cada ejecutar.
+        let limite = Instant::now() + espera;
+        let vencida = format!("pagina.js, {op}: sin resultado en {} s.", espera.as_secs());
+        let ejecutar = |js: &str| {
+            let resta = limite.saturating_duration_since(Instant::now());
+            self.ejecutar_o(js, resta.min(SCRIPT_TIMEOUT), vencida.clone())
+        };
+        while ejecutar("typeof window.__chatcog").await? != "\"object\"" {
+            let r = ejecutar(&format!("{PAGINA_JS}\n;'ok'")).await?;
+            // Vacío: el documento se estaba reemplazando (carga en curso). Se inyecta de nuevo, no se repite el pedido.
+            if r.is_empty() && Instant::now() < limite {
+                let _ = sleep(Duration::from_millis(100)).await;
+                continue;
+            }
+            if r != "\"ok\"" {
+                return Err(format!("el script de página no cargó: {r}"));
+            }
+        }
+        let objeto = extra.map_or("__chatcog", |(o, _, _)| o);
+        if let Some((o, js, huella)) = extra
+            && ejecutar(&format!("window.{o}?.huella")).await? != format!("\"{huella}\"")
+        {
+            let r = ejecutar(&format!("{js}\n;'ok'")).await?;
+            if r != "\"ok\"" {
+                return Err(format!("{o} no cargó: {r}"));
+            }
+        }
+        let id = format!("pedido-{}", self.siguiente_id.get());
+        self.siguiente_id.set(self.siguiente_id.get() + 1);
+        let mut pedido = b"{\"id\":".to_vec();
+        json::escape(&id.as_str().into(), &mut pedido);
+        pedido.extend_from_slice(b",\"op\":");
+        json::escape(&op.into(), &mut pedido);
+        pedido.extend_from_slice(b",\"spec\":");
+        pedido.extend_from_slice(spec.as_bytes());
+        if let Some(t) = texto {
+            pedido.extend_from_slice(b",\"texto\":");
+            // escapar deja cada surrogate suelto como \uXXXX: el pedido es UTF-8 válido y nada se pierde.
+            json::escape(t, &mut pedido);
+        }
+        pedido.push(b'}');
+        // Desde aquí el clic pudo ocurrir aunque la respuesta falle (revisión PART-021, hallazgo 6).
+        pedido_hecho.set(true);
+        let pedir = llamada("pedir", &String::from_utf8_lossy(&pedido), objeto);
+        let r = ejecutar(&pedir).await?;
+        if r != "\"ok\"" {
+            return Err(format!("el script de página no tomó el pedido: {r}"));
+        }
+        let consultar = llamada("consultar", &id, objeto);
+        loop {
+            let crudo = ejecutar(&consultar).await?;
+            let estado = json::parse(&crudo)
+                .and_then(|v| match v {
+                    Value::Text(t) => t.as_str().and_then(json::parse),
+                    _ => None,
+                })
+                .ok_or_else(|| format!("consultar respondió algo que no es JSON: {crudo}"))?;
+            match texto_de(campo(&estado, "estado")).as_deref() {
+                Some("listo") => {
+                    return Ok(campo(&estado, "resultado").cloned().unwrap_or(Value::Null));
+                }
+                Some("error") => {
+                    return Err(texto_de(campo(&estado, "error")).unwrap_or_default());
+                }
+                _ => {}
+            }
+            let resta = limite.saturating_duration_since(Instant::now());
+            if resta.is_zero() {
+                return Err(vencida);
+            }
+            sleep(resta.min(Duration::from_millis(100))).await?;
+        }
+    }
+
+    /// PART-051 (CAP-017): las imágenes (128 × 128 o más) y las descargas del turno según spec.binarios, una por
+    /// una, a `parcial`. Solo pulsa lo que nombra la spec; nunca envía. Vacío si la spec no tiene «binarios».
+    pub async fn capturar_binarios(
+        &self,
+        spec: &str,
+        parcial: &Path,
+    ) -> Result<Vec<AnswerFile>, String> {
+        let (empezar, terminar, respuesta, cuarentena) = if self.de_prueba {
+            (
+                TECHO_EMPEZAR_PRUEBA,
+                TECHO_DESCARGA_PRUEBA,
+                TECHO_RESPUESTA_PRUEBA,
+                CUARENTENA_PRUEBA,
+            )
+        } else {
+            (TECHO_EMPEZAR, TECHO_DESCARGA, TECHO_RESPUESTA, CUARENTENA)
+        };
+        // CAP-017: la captura de una respuesta no pasa de su techo, contando lo que tarda la página en contestar.
+        let vence = Instant::now() + respuesta;
+        let resta = || vence.saturating_duration_since(Instant::now());
+        let o_vencido = |m| {
+            if resta().is_zero() {
+                FileProblem::OutOfTime
+            } else {
+                m
+            }
+        };
+        let pedir = |op: &'static str, k: Option<Text>| async move {
+            self.pedir_al_script(
+                Some(BINARIOS),
+                op,
+                spec,
+                k.as_ref(),
+                ESPERA_LEER.min(resta()),
+                &Cell::new(false),
+            )
+            .await
+        };
+        let candidatos: Vec<(Origin, String)> = match pedir("listar", None).await? {
+            Value::List(l) => l
+                .iter()
+                .map(|c| {
+                    let origen = match texto_de(campo(c, "origen")).as_deref() {
+                        Some("imagen") => Origin::Image,
+                        _ => Origin::Download,
+                    };
+                    (origen, texto_de(campo(c, "nombre")).unwrap_or_default())
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if candidatos.is_empty() {
+            return Ok(Vec::new());
+        }
+        std::fs::create_dir_all(parcial)
+            .map_err(|e| format!("no se pudo crear {}: {e}", parcial.display()))?;
+        {
+            let mut d = self.descargas.borrow_mut();
+            d.carpeta = Some(parcial.to_path_buf());
+            d.espera = None;
+            d.hechas.clear();
+        }
+        // Al salir, también por un error, se cancela lo que siga en curso y las descargas vuelven a ser las del
+        // navegador.
+        struct Fin<'a>(&'a RefCell<Descargas>);
+        impl Drop for Fin<'_> {
+            fn drop(&mut self) {
+                let cancelar = {
+                    let mut d = self.0.borrow_mut();
+                    d.espera = None;
+                    d.carpeta = None;
+                    let c = d.cancelar_en_curso(None);
+                    // Suelta las operaciones terminadas: su manejador guarda una referencia a las descargas.
+                    d.hechas.iter_mut().for_each(|x| x.cancelar = None);
+                    c
+                };
+                cancelar.iter().for_each(|c| c());
+            }
+        }
+        let _fin = Fin(&self.descargas);
+        let esperar = |hasta: Instant| {
+            sleep(
+                hasta
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(100)),
+            )
+        };
+        let mut entregas = Vec::new();
+        for (k, (origen, nombre)) in candidatos.into_iter().enumerate() {
+            let con = |file| AnswerFile {
+                origin: origen,
+                name: nombre.clone(),
+                file,
+            };
+            if k >= MAX_FILES {
+                entregas.push(con(Err(FileProblem::TooMany)));
+                continue;
+            }
+            if resta().is_zero() {
+                entregas.push(con(Err(FileProblem::OutOfTime)));
+                continue;
+            }
+            self.descargas.borrow_mut().espera = Some(k);
+            let pedido = pedir("entregar", Some(k.to_string().into())).await;
+            let motivo = match &pedido {
+                Err(_) => Some(o_vencido(FileProblem::NotDelivered)),
+                Ok(v) if matches!(campo(v, "omitir"), Some(Value::Bool(true))) => {
+                    self.descargas.borrow_mut().espera = None;
+                    continue;
+                }
+                Ok(v) => match texto_de(campo(v, "motivo")).as_deref() {
+                    None => None,
+                    Some("grande") => Some(FileProblem::TooBig),
+                    Some(_) => Some(FileProblem::NotDelivered),
+                },
+            };
+            // Sin candidato que espere, una descarga tardía de este (el clic pudo pedirla) se cancela al empezar.
+            let aislar = async || {
+                let hasta = (Instant::now() + cuarentena).min(vence);
+                while Instant::now() < hasta {
+                    esperar(hasta).await?;
+                }
+                Ok::<(), String>(())
+            };
+            if let Some(m) = motivo {
+                self.descargas.borrow_mut().espera = None;
+                entregas.push(con(Err(m)));
+                if origen == Origin::Download {
+                    aislar().await?;
+                }
+                continue;
+            }
+            let suyas = |d: &Descargas| d.hechas.iter().filter(|x| x.candidato == k).count();
+            // Que empiece: hasta 10 s (y nunca después del techo de la respuesta).
+            let limite = (Instant::now() + empezar).min(vence);
+            while suyas(&self.descargas.borrow()) == 0 && Instant::now() < limite {
+                esperar(limite).await?;
+            }
+            if suyas(&self.descargas.borrow()) == 0 {
+                self.descargas.borrow_mut().espera = None;
+                entregas.push(con(Err(o_vencido(FileProblem::NotStarted))));
+                aislar().await?;
+                continue;
+            }
+            // Que terminen todas las suyas, con un momento de quietud por si el mismo clic baja otra.
+            let limite = (Instant::now() + terminar).min(vence);
+            let mut quieto: Option<(Instant, usize)> = None;
+            while Instant::now() < limite {
+                let (n, abiertas) = {
+                    let d = self.descargas.borrow();
+                    let n = suyas(&d);
+                    let abiertas = d
+                        .hechas
+                        .iter()
+                        .any(|x| x.candidato == k && x.terminada.is_none());
+                    (n, abiertas)
+                };
+                quieto = match quieto {
+                    _ if abiertas => None,
+                    Some((desde, m)) if m == n => {
+                        if desde.elapsed() >= QUIETUD {
+                            break;
+                        }
+                        Some((desde, m))
+                    }
+                    _ => Some((Instant::now(), n)),
+                };
+                esperar(limite).await?;
+            }
+            let mut d = self.descargas.borrow_mut();
+            d.espera = None;
+            let vencida = o_vencido(FileProblem::NotFinished);
+            for x in d.hechas.iter().filter(|x| x.candidato == k) {
+                entregas.push(match x.terminada {
+                    // La descarga trae el nombre que le da la página; la imagen, el de su alt.
+                    Some(true) if origen == Origin::Download && !x.nombre.is_empty() => {
+                        AnswerFile {
+                            origin: origen,
+                            name: x.nombre.clone(),
+                            file: Ok(x.ruta.clone()),
+                        }
+                    }
+                    Some(true) => con(Ok(x.ruta.clone())),
+                    Some(false) => con(Err(FileProblem::NotDelivered)),
+                    None => con(Err(vencida)),
+                });
+            }
+            let cancelar = d.cancelar_en_curso(Some(k));
+            drop(d);
+            cancelar.iter().for_each(|c| c());
+        }
+        Ok(entregas)
+    }
+
+    /// La versión del navegador, como la informa WebView2.
+    pub fn browser_version(&self) -> Result<String, String> {
+        windows::version(&self.webview)
+    }
+
+    /// La línea de comandos del proceso del navegador, leída del sistema operativo.
+    pub fn browser_command_line(&self) -> Result<String, String> {
+        windows::linea_de_comandos(&self.webview)
+    }
+
+    /// El perfil según WebView2, no el nombre que se pidió.
+    pub fn profile(&self) -> Result<String, String> {
+        windows::perfil(&self.webview)
+    }
+
+    /// IFZ-005: si Ctrl + rueda (y Ctrl + y Ctrl -) cambian el zoom de la página, según WebView2.
+    pub fn zoom_keys_enabled(&self) -> Result<bool, String> {
+        windows::zoom_con_teclas(&self.webview)
+    }
+
+    /// Los paneles se apilan en el mismo rectángulo: el activo pasa arriba, sin ocultar los demás.
+    pub fn bring_to_front(&self) {
+        self.a_la_vista.set(true);
+        windows::apilar(self.contenedor, true);
+    }
+
+    /// Saca la página fuera de la ventana con ese tamaño; si tenía el teclado, vuelve a la app.
+    pub fn move_out(&self, ancho: f64, alto: f64) -> Result<(), String> {
+        self.a_la_vista.set(false);
+        let tenia = windows::con_teclado(self.contenedor);
+        // El teclado vuelve aunque no se haya podido mover: ya no está a la vista.
+        let movido = self.set_rect(-ancho - 100.0, 0.0, ancho, alto);
+        if tenia {
+            self.webview.focus_parent().map_err(|e| e.to_string())?;
+        }
+        movido
+    }
+
+    pub fn is_shown(&self) -> bool {
+        self.a_la_vista.get()
+    }
+
+    pub fn send_to_back(&self) {
+        windows::apilar(self.contenedor, false);
+    }
+
+    /// Medido con el orden real de las ventanas: ¿es el primer panel desde arriba?
+    pub fn is_front(&self) -> bool {
+        windows::es_frente(self.contenedor)
+    }
+
+    /// El rectángulo de la ventana del panel en píxeles de la ventana que lo contiene.
+    pub fn real_rect(&self) -> (i32, i32, i32, i32) {
+        windows::rect_real(self.contenedor)
+    }
+
+    /// false cuando el panel se cerró (también una emergente con window.close()).
+    pub fn is_open(&self) -> bool {
+        windows::existe(self.contenedor)
+    }
+
+    /// Un método del protocolo de DevTools sobre este panel; responde el JSON de la respuesta.
+    pub fn devtools(&self, metodo: &str, parametros: &str) -> Reply<String> {
+        match windows::devtools(&self.webview, metodo, parametros) {
+            Ok(r) => r.with_timeout(
+                SCRIPT_TIMEOUT,
+                format!(
+                    "No se pudo llamar a DevTools {metodo}: sin respuesta en {} s.",
+                    segundos(SCRIPT_TIMEOUT)
+                ),
+            ),
+            Err(e) => fallida(e),
+        }
+    }
+
+    /// PART-059 (AC4): la página tal como se ve, en PNG (CapturePreview de WebView2).
+    pub fn preview(&self) -> Reply<Vec<u8>> {
+        match windows::capturar_vista(&self.webview) {
+            Ok(r) => r.with_timeout(
+                SCRIPT_TIMEOUT,
+                format!(
+                    "No se pudo capturar la página: sin respuesta en {} s.",
+                    segundos(SCRIPT_TIMEOUT)
+                ),
+            ),
+            Err(e) => fallida(e),
+        }
+    }
+
+    /// Borra todos los datos de navegación del perfil de este panel (cookies, almacenamiento, caché).
+    pub fn forget_everything(&self) -> Reply<()> {
+        if !self.de_prueba {
+            return fallida(
+                "Borrar todos los datos del perfil solo se permite en las pruebas: en el perfil real cerraría todas las sesiones.",
+            );
+        }
+        match windows::borrar_datos(&self.webview) {
+            Ok(r) => r.with_timeout(
+                SCRIPT_TIMEOUT,
+                format!(
+                    "No se pudo borrar los datos del perfil: sin respuesta en {} s.",
+                    segundos(SCRIPT_TIMEOUT)
+                ),
+            ),
+            Err(e) => fallida(e),
+        }
+    }
+
+    /// INV-PAN-003: borra solo lo que guardó el sitio de esa URL; en el perfil compartido, la sesión de un
+    /// proveedor sin tocar la de Google ni la de los demás.
+    pub fn borrar_sitio(&self, url: &str) -> Reply<String> {
+        let origen = match origen(url) {
+            Ok(o) => o,
+            Err(e) => return fallida(e),
+        };
+        let mut p = b"{\"origin\":".to_vec();
+        json::escape(&origen.as_str().into(), &mut p);
+        p.extend_from_slice(b",\"storageTypes\":\"all\"}");
+        self.devtools("Storage.clearDataForOrigin", &String::from_utf8_lossy(&p))
+    }
+
+    /// PAN-013 (D25): suelta el archivo sobre el compositor con un arrastre simulado de DevTools
+    /// (dragEnter, dragOver, drop), como Paneles.Adjuntar: Gemini y Mistral no tienen `<input type=file>`
+    /// hasta abrir su menú y Qwen ignora el suyo. Un solo camino.
+    pub async fn adjuntar(&self, spec: &str, rutas: &[PathBuf]) -> Result<(), String> {
+        // PART-053: varios archivos en un solo arrastre, como los suelta una persona.
+        if let Some(falta) = rutas.iter().find(|r| !r.is_file()) {
+            return Err(format!(
+                "No existe el archivo {}: no se puede adjuntar.",
+                falta.display()
+            ));
+        }
+        let selector = json::parse(spec)
+            .and_then(|s| texto_de(campo(&s, "composer").and_then(|c| campo(c, "selector"))))
+            .unwrap_or_default();
+        let mut js = b"JSON.stringify((() => { const el = document.querySelector(".to_vec();
+        json::escape(&selector.as_str().into(), &mut js);
+        js.extend_from_slice(
+            b"); if (!el) return null; const r = el.getBoundingClientRect(); \
+const arriba = Math.max(r.top, 0), abajo = Math.min(r.bottom, innerHeight); \
+return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2) }; })())",
+        );
+        let crudo = self.run_script(&String::from_utf8_lossy(&js)).await?;
+        let punto = json::parse(&crudo).and_then(|v| match v {
+            Value::Text(t) => t.as_str().and_then(json::parse),
+            _ => None,
+        });
+        let xy = |k| match punto.as_ref().and_then(|p| campo(p, k)) {
+            Some(Value::Integer(n)) => Some(*n),
+            _ => None,
+        };
+        let (Some(x), Some(y)) = (xy("x"), xy("y")) else {
+            return Err("No está el compositor: no hay dónde soltar el archivo.".into());
+        };
+        let mut datos = b"{\"items\":[],\"files\":[".to_vec();
+        for (i, ruta) in rutas.iter().enumerate() {
+            let ruta = std::path::absolute(ruta).map_err(|e| e.to_string())?;
+            if i > 0 {
+                datos.push(b',');
+            }
+            json::escape(&ruta.to_string_lossy().as_ref().into(), &mut datos);
+        }
+        datos.extend_from_slice(b"],\"dragOperationsMask\":1}");
+        let datos = String::from_utf8_lossy(&datos);
+        for tipo in ["dragEnter", "dragOver", "drop"] {
+            let p = format!("{{\"type\":\"{tipo}\",\"x\":{x},\"y\":{y},\"data\":{datos}}}");
+            self.devtools("Input.dispatchDragEvent", &p).await?;
+            sleep(Duration::from_millis(150)).await?;
+        }
+        Ok(())
+    }
+
+    /// ESC-001 a ESC-004: escribe sin enviar. El script no pisa un borrador y verifica que el texto asentó.
+    pub async fn escribir(&self, spec: &str, texto: &Text, espera: Duration) -> Result<(), String> {
+        self.escribir_detallado(spec, texto, espera)
+            .await
+            .map(|_| ())
+            .map_err(|f| f.error)
+    }
+
+    /// Lo mismo que `escribir`, con lo que el script devolvió: PART-040 usa el texto que quedó para decir dónde
+    /// cambió. Con éxito: (caracteres escritos, presentes).
+    pub async fn escribir_detallado(
+        &self,
+        spec: &str,
+        texto: &Text,
+        espera: Duration,
+    ) -> Result<(i64, i64), FalloEscritura> {
+        let r = self
+            .correr("escribir", spec, Some(texto), espera)
+            .await
+            .map_err(|error| FalloEscritura {
+                error,
+                ..Default::default()
+            })?;
+        let (escritos, presentes) = (
+            entero_de(campo(&r, "caracteresEscritos")).unwrap_or(0),
+            entero_de(campo(&r, "caracteresPresentes")).unwrap_or(0),
+        );
+        // El script no lanza: responde ok:false con su error (compositor ausente, borrador, texto que no asentó).
+        if campo(&r, "ok") == Some(&Value::Bool(true)) {
+            Ok((escritos, presentes))
+        } else {
+            Err(FalloEscritura {
+                error: texto_de(campo(&r, "error"))
+                    .unwrap_or_else(|| format!("escribir no dijo ok: {r:?}")),
+                texto_final: texto_de(campo(&r, "textoFinal")).unwrap_or_default(),
+                escritos,
+                presentes,
+            })
+        }
+    }
+
+    /// El texto del compositor, sin pérdida; None si no está.
+    pub async fn leer_compositor(&self, spec: &str) -> Result<Option<Text>, String> {
+        Ok(
+            match self.correr("leerCompositor", spec, None, ESPERA).await? {
+                Value::Text(t) => Some(t),
+                _ => None,
+            },
+        )
+    }
+
+    /// Si el chat no tiene mensajes; None si la página no lo puede decir.
+    pub async fn chat_vacio(&self, spec: &str) -> Result<Option<bool>, String> {
+        Ok(
+            match self.correr("chatVacio", spec, None, ESPERA_CORTA).await? {
+                Value::Bool(b) => Some(b),
+                _ => None,
+            },
+        )
+    }
+
+    /// CAP-014: generando, fin y zoom, como los da la página.
+    pub async fn estado(&self, spec: &str) -> Result<EstadoPagina, String> {
+        let e = self.correr("estado", spec, None, ESPERA_CORTA).await?;
+        Ok(EstadoPagina {
+            generando: bool_de(campo(&e, "generando")),
+            fin: texto_de(campo(&e, "fin")),
+            zoom: entero_de(campo(&e, "zoom")),
+        })
+    }
+
+    /// DIA-001: el diagnóstico de selectores, de solo lectura, tal como lo arma el script.
+    pub async fn diagnostico(&self, spec: &str) -> Result<Value, String> {
+        self.correr("diagnostico", spec, None, ESPERA_DIAGNOSTICO)
+            .await
+    }
+
+    /// La operación leer de pagina.js o, con assistantMessage.pick = «todosDesdeUsuario», la de leer-todos.js (PART-030).
+    async fn leer_crudo(&self, spec: &str) -> Result<Value, String> {
+        if pick_del_asistente(spec).as_deref() != Some("todosDesdeUsuario") {
+            return self.correr("leer", spec, None, ESPERA_LEER).await;
+        }
+        let pedido_hecho = Cell::new(false);
+        self.pedir_al_script(
+            Some(("__chatcogAll", LEER_TODOS_JS, "chatcog-todos")),
+            "leer",
+            spec,
+            None,
+            ESPERA_LEER,
+            &pedido_hecho,
+        )
+        .await
+    }
+
+    /// CAP-001 y CAP-002, como PantallaRonda.Leer: la respuesta con su html crudo y, si el informe está en un
+    /// iframe, el informe a continuación. Un fallo queda en el error de la lectura.
+    pub async fn leer(&self, id: &str, spec: &str) -> Reading {
+        let con_fallo = |e: String| Reading {
+            generating: Some(false),
+            problem: Some(e.into()),
+            ..Default::default()
+        };
+        let j = match self.leer_crudo(spec).await {
+            Ok(j) => j,
+            Err(e) => return con_fallo(e),
+        };
+        let t = |k: &str| match campo(&j, k) {
+            Some(Value::Text(t)) => Some(t.clone()),
+            _ => None,
+        };
+        let mut l = Reading {
+            text: t("text").unwrap_or_default(),
+            generating: bool_de(campo(&j, "generating")),
+            completion_kind: texto_de(campo(&j, "completionKind")),
+            quiescence_ms: entero_de(campo(&j, "quiescenceMs")),
+            model_label: t("modelLabel"),
+            user_text: t("userText"),
+            source_links: entero_de(campo(&j, "fuentesHref")),
+            html: t("html"),
+            problem: t("error"),
+            ..Default::default()
+        };
+        // PART-051 (CAP-018): las fuentes que la página muestra aparte, en cualquier etapa.
+        let sin_error = !l.problem.as_ref().is_some_and(|e| e.len_utf16() > 0);
+        if sin_error && json::parse(spec).is_some_and(|s| campo(&s, "fuentes").is_some()) {
+            match self
+                .pedir_al_script(
+                    Some(BINARIOS),
+                    "fuentes",
+                    spec,
+                    None,
+                    ESPERA_LEER,
+                    &Cell::new(false),
+                )
+                .await
+            {
+                Ok(Value::List(f)) => {
+                    let t = |x, k| texto_de(campo(x, k)).unwrap_or_default();
+                    l.sources = f.iter().map(|x| (t(x, "texto"), t(x, "url"))).collect();
+                }
+                Ok(_) => {}
+                // Las fuentes son un agregado: si la página no las da, la respuesta se captura igual.
+                Err(e) => eprintln!("No se pudieron leer las fuentes: {e}"),
+            }
+        }
+        if campo(&j, "informeEnIframe") != Some(&Value::Bool(true)) {
+            return l;
+        }
+        match self.leer_informe_en_iframe(spec).await {
+            Err(e) => con_fallo(e),
+            Ok(Some((texto, html))) if !en_blanco(&texto) => {
+                l.text = if en_blanco(&l.text) {
+                    texto
+                } else {
+                    unir(&[&l.text, &Text::from("\n\n"), &texto])
+                };
+                let antes = l.html.take().unwrap_or_default();
+                l.html = Some(unir(&[&antes, &Text::from("\n"), &html]));
+                l
+            }
+            Ok(_) => {
+                let frame = json::parse(spec)
+                    .and_then(|s| texto_de(campo(campo(&s, "informeEnIframe")?, "frameUrl")))
+                    .unwrap_or_default();
+                l.problem = Some(
+                    format!(
+                    "el informe de {} está en un iframe ({frame}) que no se pudo leer: la burbuja sola no es la respuesta",
+                    crate::specs::provider_name(id)
+                ).into());
+                l
+            }
+        }
+    }
+
+    /// CAP-002, como LeerInformeEnIframe de Paneles.cs: el lector corre en el último iframe vivo cuya URL
+    /// contiene frameUrl, también de otro origen. Solo lee. None si la spec no lo pide o no hay ese iframe.
+    pub async fn leer_informe_en_iframe(&self, spec: &str) -> Result<Option<(Text, Text)>, String> {
+        let Some(cfg) = json::parse(spec).and_then(|s| campo(&s, "informeEnIframe").cloned())
+        else {
+            return Ok(None);
+        };
+        let frame = texto_de(campo(&cfg, "frameUrl")).unwrap_or_default();
+        let contenido = match campo(&cfg, "contenido") {
+            Some(Value::Text(t)) => t.clone(),
+            _ => Text::default(),
+        };
+        let mut js = format!("JSON.stringify(({LECTOR_INFORME})(").into_bytes();
+        json::escape(&contenido, &mut js);
+        js.extend_from_slice(b"))");
+        let Some(r) =
+            windows::ejecutar_en_iframe(&self.marcos, &frame, &String::from_utf8_lossy(&js))?
+        else {
+            return Ok(None);
+        };
+        let crudo = r
+            .with_timeout(
+                SCRIPT_TIMEOUT,
+                format!(
+                    "No se pudo leer el iframe: sin respuesta en {} s.",
+                    segundos(SCRIPT_TIMEOUT)
+                ),
+            )
+            .await?;
+        let v = json::parse(&crudo)
+            .and_then(|v| match v {
+                Value::Text(t) => t.as_str().and_then(json::parse),
+                _ => None,
+            })
+            .ok_or_else(|| format!("el iframe respondió algo que no es JSON: {crudo}"))?;
+        let t = |k: &str| match campo(&v, k) {
+            Some(Value::Text(t)) => t.clone(),
+            _ => Text::default(),
+        };
+        Ok((v != Value::Null).then(|| (t("texto"), t("html"))))
+    }
+
+    fn vista(&self) -> webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2 {
+        use wry::WebViewExtWindows;
+        self.webview.webview()
+    }
+}
+
+/// CAP-014 e INV-CAP-003, una vuelta de PantallaRonda.Sondear: pide el estado a cada página (techo 5 s) y la
+/// que no responde pierde su dato, en vez de quedarse con uno viejo.
+pub async fn sondear(
+    paneles: &[(&str, &Panel, &str)],
+    estados: &mut HashMap<String, EstadoPagina>,
+) {
+    for (id, panel, spec) in paneles {
+        match panel.estado(spec).await {
+            Ok(e) => {
+                estados.insert(id.to_string(), e);
+            }
+            Err(_) => {
+                estados.remove(*id);
+            }
+        }
+    }
+}
+
+fn bool_de(v: Option<&Value>) -> Option<bool> {
+    match v {
+        Some(Value::Bool(b)) => Some(*b),
+        _ => None,
+    }
+}
+
+/// Como (int?) de Newtonsoft: un real se redondea.
+fn entero_de(v: Option<&Value>) -> Option<i64> {
+    match v {
+        Some(Value::Integer(n)) => Some(*n),
+        Some(Value::Real(r)) => Some(r.round() as i64),
+        _ => None,
+    }
+}
+
+/// El iframe sirve si está vivo y su URL contiene el patrón de la spec, como CC_EjecutarEnIframe.
+/// Un patrón vacío no sirve: contains("") daría cualquier iframe.
+pub(crate) fn marco_sirve(vivo: bool, url: &str, patron: &str) -> bool {
+    vivo && !patron.is_empty() && url.contains(patron)
+}
+
+/// string.IsNullOrWhiteSpace.
+fn en_blanco(t: &Text) -> bool {
+    t.to_string_lossy().trim().is_empty()
+}
+
+/// La concatenación de string de C#, por unidades UTF-16: un surrogate suelto se conserva.
+fn unir(partes: &[&Text]) -> Text {
+    let u: Vec<u16> = partes.iter().flat_map(|t| t.to_utf16()).collect();
+    Text::from_utf16(&u)
+}
+
+/// El origen de una URL (esquema y autoridad), como Uri.GetLeftPart(UriPartial.Authority).
+/// Sin usuario ni clave y sin el puerto por defecto, que Uri también quita; sin esquema o sin host, error.
+fn origen(url: &str) -> Result<String, String> {
+    let error = || format!("La URL {url} no tiene esquema y host: no se puede borrar su sitio.");
+    let (esquema, resto) = url.split_once("://").ok_or_else(error)?;
+    let autoridad = resto.split(['/', '?', '#']).next().unwrap_or_default();
+    let host = autoridad.rsplit_once('@').map_or(autoridad, |(_, h)| h);
+    let (esquema, host) = (esquema.to_ascii_lowercase(), host.to_ascii_lowercase());
+    let host = match esquema.as_str() {
+        "https" => host.strip_suffix(":443"),
+        "http" => host.strip_suffix(":80"),
+        _ => None,
+    }
+    .unwrap_or(&host);
+    if esquema.is_empty() || host.is_empty() || host.starts_with(':') {
+        return Err(error());
+    }
+    Ok(format!("{esquema}://{host}"))
+}
+
+/// Los segundos como `{ms / 1000.0:0.#}` de C#: «3», «0.5», «90».
+fn segundos(d: Duration) -> String {
+    let s = format!("{:.1}", d.as_secs_f64());
+    s.strip_suffix(".0").map(str::to_string).unwrap_or(s)
+}
+
+/// `window.<objeto>.<funcion>("<argumento>")`, con el argumento escapado como JSON.stringify.
+fn llamada(funcion: &str, argumento: &str, objeto: &str) -> String {
+    let mut js = format!("window.{objeto}.{funcion}(").into_bytes();
+    json::escape(&Text::from(argumento), &mut js);
+    js.push(b')');
+    String::from_utf8_lossy(&js).into_owned()
+}
+
+fn campo<'a>(objeto: &'a Value, nombre: &str) -> Option<&'a Value> {
+    match objeto {
+        Value::Object(campos) => campos
+            .iter()
+            .find(|(k, _)| k.as_str() == Some(nombre))
+            .map(|(_, v)| v),
+        _ => None,
+    }
+}
+
+/// assistantMessage.pick de una spec («last» por defecto; «todosDesdeUsuario» para los que responden en varios mensajes).
+fn pick_del_asistente(spec: &str) -> Option<String> {
+    let spec = json::parse(spec)?;
+    texto_de(campo(campo(&spec, "assistantMessage")?, "pick"))
+}
+
+fn texto_de(v: Option<&Value>) -> Option<String> {
+    match v {
+        Some(Value::Text(t)) => Some(t.to_string_lossy().into_owned()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn fuera_de_una_captura_la_descarga_sigue_como_en_el_navegador() {
+        // AC8: sin captura, la ruta intacta; nada queda anotado.
+        let guardar = |a| match a {
+            AlEmpezar::Guardar(r) => r,
+            otro => panic!("{otro:?}"),
+        };
+        let mut d = Descargas::default();
+        let original = PathBuf::from(r"C:\Users\x\Downloads\informe.pdf");
+        assert_eq!(
+            al_empezar_descarga(&mut d, &original),
+            AlEmpezar::DelNavegador
+        );
+        assert!(d.hechas.is_empty());
+        // PART-052: en una captura sin candidato que espere, se cancela y no se anota.
+        let parcial = PathBuf::from(r"C:\datos\archivos\r1\.parcial");
+        d.carpeta = Some(parcial.clone());
+        d.prefijo = "grok".into();
+        assert_eq!(al_empezar_descarga(&mut d, &original), AlEmpezar::Cancelar);
+        assert!(d.hechas.is_empty());
+        // Con un candidato esperando va a .parcial con un nombre propio: el de la página no forma la ruta.
+        d.espera = Some(2);
+        let malo = PathBuf::from(r"C:\Users\x\Downloads\..\..\malo.exe");
+        let ruta = guardar(al_empezar_descarga(&mut d, &malo));
+        assert_eq!(
+            ruta,
+            parcial.join(format!("grok-{}-1.parcial", std::process::id()))
+        );
+        assert_eq!(d.hechas[0].nombre, "malo.exe");
+        // Las dos descargas de un mismo clic son del candidato que esperaba.
+        let otra = guardar(al_empezar_descarga(&mut d, &original));
+        assert_eq!((d.hechas[0].candidato, d.hechas[1].candidato), (2, 2));
+        // Una descarga ajena que termina no se toma por la de la captura; la fallida se reconoce por su ruta.
+        al_terminar_descarga(&mut d, &original, true);
+        assert_eq!(d.hechas[0].terminada, None);
+        al_terminar_descarga(&mut d, &otra, false);
+        al_terminar_descarga(&mut d, &ruta, true);
+        assert_eq!(d.hechas[0].terminada, Some(true));
+        assert_eq!(d.hechas[1].terminada, Some(false));
+        // Al vencer un techo, solo la que sigue en curso se cancela, y la cancelada no vuelve a terminar bien.
+        let tercera = guardar(al_empezar_descarga(&mut d, &original));
+        let canceladas = Rc::new(Cell::new(0));
+        let c = canceladas.clone();
+        d.hechas[2].cancelar = Some(Box::new(move || c.set(c.get() + 1)));
+        d.cancelar_en_curso(Some(2)).iter().for_each(|c| c());
+        al_terminar_descarga(&mut d, &tercera, true);
+        assert_eq!((d.hechas[2].terminada, canceladas.get()), (Some(false), 1));
+        assert!(d.cancelar_en_curso(None).is_empty());
+        assert_eq!(canceladas.get(), 1);
+    }
+
+    /// PART-043 (B1): la regla de invocaciones de skill de pagina.js y de enviar.js es la misma, y la misma
+    /// de la app que compara lo pegado; el comportamiento en la página lo prueba la app.
+    #[test]
+    fn la_regla_de_invocaciones_es_la_misma_en_pagina_y_enviar() {
+        let regla = r"/^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u";
+        assert_eq!(PAGINA_JS.matches(regla).count(), 2);
+        assert_eq!(ENVIAR_JS.matches(regla).count(), 2);
+    }
+
+    #[test]
+    fn un_patron_vacio_no_elige_cualquier_iframe() {
+        // Revisión PART-013, hallazgo 8: sin frameUrl no se lee el último iframe que haya (un anuncio, por ejemplo).
+        assert!(!marco_sirve(true, "https://anuncios.test/x.html", ""));
+        assert!(marco_sirve(
+            true,
+            "https://chatcog-other.test/informe.html",
+            "chatcog-other.test"
+        ));
+        assert!(!marco_sirve(
+            false,
+            "https://chatcog-other.test/informe.html",
+            "chatcog-other.test"
+        ));
+    }
+
+    #[test]
+    fn la_carga_de_una_navegacion_anterior_no_resuelve_la_nueva() {
+        // Revisión PART-011, hallazgo 9.
+        let mut n = Navegaciones::default();
+        n.empezo(1, "https://x.test/a");
+        let (enviar, _respuesta) = channel::<()>();
+        n.esperar(None, enviar);
+        assert!(
+            n.termino(1).is_none(),
+            "terminó la anterior antes de que empiece la nueva"
+        );
+        n.empezo(2, "https://x.test/b");
+        assert!(n.termino(1).is_none(), "una carga vieja tardía");
+        assert!(n.termino(2).is_some());
+        assert_eq!((n.iniciadas, n.terminadas), (2, 3));
+    }
+
+    #[test]
+    fn la_anterior_que_empieza_tarde_no_toma_la_espera_de_la_nueva() {
+        // D27, A1: la release dio «/textarea.html|loading» 1 de 4 veces; la anterior empezó y terminó
+        // después de pedir la nueva.
+        let mut n = Navegaciones::default();
+        let (enviar, _respuesta) = channel::<()>();
+        n.esperar(Some("https://chatcog.test/textarea.html"), enviar);
+        n.empezo(1, "https://chatcog.test/cierre.html");
+        assert!(
+            n.termino(1).is_none(),
+            "resolvió con la carga de la anterior"
+        );
+        n.empezo(2, "https://chatcog.test/textarea.html");
+        assert!(n.termino(2).is_some());
+        // Sin URL (recargar) vale la primera que empieza; la barra final no distingue.
+        let (enviar, _respuesta) = channel::<()>();
+        n.esperar(None, enviar);
+        n.empezo(3, "https://x.test/a");
+        assert!(n.termino(3).is_some());
+        let (enviar, _respuesta) = channel::<()>();
+        n.esperar(Some("https://x.test"), enviar);
+        n.empezo(4, "https://x.test/");
+        assert!(n.termino(4).is_some());
+        // Revisión PART-016: WebView2 puede normalizar el host y el puerto por defecto.
+        let (enviar, _respuesta) = channel::<()>();
+        n.esperar(Some("https://X.test:443/b"), enviar);
+        n.empezo(5, "https://x.test/b");
+        assert!(n.termino(5).is_some());
+    }
+
+    #[test]
+    fn los_cierres_de_sesion_se_reconocen_como_en_panel_cpp() {
+        // PAN-005: /(logout|log-out|signout|sign-out)(\b|/|\?|$), sin distinguir mayúsculas.
+        for si in [
+            "https://chatcog.test/logout",
+            "https://chatcog.test/auth/sign-out?vuelta=1",
+            "https://chatcog.test/signout",
+            "https://x.test/Log-Out/",
+            "https://x.test/LOGOUT#a",
+            "https://x.test/sign-out.html",
+            // Revisión PART-012: la regex de panel.cpp mira la URL entera, también la consulta con «/» literal.
+            "https://x.test/a?next=/logout",
+        ] {
+            assert!(es_cierre_de_sesion(si), "{si}");
+        }
+        for no in [
+            "https://chatcog.test/cierre.html?ir=%2Flogout",
+            "https://x.test/logouts",
+            "https://x.test/signout_x",
+            "https://x.test/logout1",
+            "https://x.test/milogout",
+            "https://x.test/new",
+            // Revisión PART-012: como la regex, no decodifica: %6C no es «l».
+            "https://x.test/%6Cogout",
+        ] {
+            assert!(!es_cierre_de_sesion(no), "{no}");
+        }
+    }
+
+    #[test]
+    fn el_origen_es_esquema_y_autoridad() {
+        assert_eq!(
+            origen("https://ChatCog.test/textarea.html?x=1").as_deref(),
+            Ok("https://chatcog.test")
+        );
+        assert_eq!(
+            origen("https://x.test:8443").as_deref(),
+            Ok("https://x.test:8443")
+        );
+        // Revisión PART-012, hallazgo 2: un origen de DevTools no lleva usuario ni el puerto por defecto,
+        // y una URL sin esquema es un error, como new Uri(url) en la Unity.
+        assert_eq!(
+            origen("https://u:clave@x.test/a").as_deref(),
+            Ok("https://x.test")
+        );
+        assert_eq!(
+            origen("https://x.test:443/").as_deref(),
+            Ok("https://x.test")
+        );
+        assert_eq!(origen("http://x.test:80").as_deref(), Ok("http://x.test"));
+        assert!(origen("x.test/p").is_err());
+        assert!(origen("https:///p").is_err());
+    }
+
+    #[test]
+    fn los_segundos_se_escriben_como_en_la_unity() {
+        assert_eq!(segundos(Duration::from_secs(3)), "3");
+        assert_eq!(segundos(Duration::from_millis(500)), "0.5");
+        assert_eq!(segundos(Duration::from_secs(90)), "90");
+    }
+}

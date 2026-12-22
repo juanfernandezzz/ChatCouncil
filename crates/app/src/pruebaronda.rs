@@ -73,7 +73,7 @@ async fn espera_las_partes(ui: &crate::ventana::Ventana, segundos: u64) -> bool 
 }
 
 async fn esperar(ms: u64) {
-    let _ = paneles::dormir(Duration::from_millis(ms)).await;
+    let _ = chatcog::sleep(Duration::from_millis(ms)).await;
 }
 
 /// Espera hasta que la condición se cumpla o pase el límite; dice si se cumplió.
@@ -106,7 +106,7 @@ async fn en(i: &Interfaz, id: &str, js: &str) -> Result<String, String> {
     let p = i
         .panel_de(id)
         .ok_or_else(|| format!("no está el panel de {id}"))?;
-    p.ejecutar(js).await
+    p.run_script(js).await
 }
 
 async fn compositor(i: &Interfaz, id: &str) -> String {
@@ -559,7 +559,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     ui.invoke_paso();
     hasta(5, || ui.get_capa_abierta()).await;
     let capa = ui.get_capa_abierta() && ui.get_dialogo_titulo() == "Antes de pegar la pregunta";
-    let apartada = i.panel_visible().is_some_and(|p| p.rect_real().0 < 0);
+    let apartada = i.panel_visible().is_some_and(|p| p.real_rect().0 < 0);
     a.anotar(
         capa && apartada,
         "aviso de capacidades",
@@ -1002,7 +1002,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         enviar(i, id).await?;
     }
     // PART-059 (AC1): enviado o no, el estado es el mismo: la app no lee si la página responde.
-    esperar(2 * paneles::SONDEO.as_millis() as u64).await;
+    esperar(2 * chatcog::POLL_EVERY.as_millis() as u64).await;
     let siguen = POOL
         .iter()
         .filter(|id| **id != "grok")
@@ -1061,7 +1061,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
 
     // INV-CAP-002: el estado solo avisa. Con seis «Pegado» y varios sondeos sin tocar nada,
     // el registro no tiene ninguna Respuesta.
-    esperar(4 * paneles::SONDEO.as_millis() as u64).await;
+    esperar(4 * chatcog::POLL_EVERY.as_millis() as u64).await;
     let solas = de_tipo(&hechos(i).await, "respuesta").len();
     a.anotar(
         solas == 0,
@@ -1422,7 +1422,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     en(
         i,
         "gemini",
-        "(() => { const r = [...document.querySelectorAll('.respuesta')].pop(); const a = document.createElement('a'); a.href = 'blob:https://cc-prueba.test/informe'; a.setAttribute('download', 'informe.pdf'); a.textContent = 'informe.pdf'; r.append(a); return 'ok'; })()",
+        "(() => { const r = [...document.querySelectorAll('.respuesta')].pop(); const a = document.createElement('a'); a.href = 'blob:https://chatcog.test/informe'; a.setAttribute('download', 'informe.pdf'); a.textContent = 'informe.pdf'; r.append(a); return 'ok'; })()",
     )
     .await?;
     i.capturar(vec!["chatgpt".into(), "gemini".into(), "claude".into()])
@@ -1579,7 +1579,7 @@ async fn abrir_conversacion_nueva(a: &mut Anotador, i: &Interfaz, id: &str) -> R
     let p = i
         .panel_de(id)
         .ok_or_else(|| format!("no está el panel de {id}"))?;
-    p.navegar(&format!("https://cc-prueba.test/ronda.html?p={id}"))
+    p.navigate(&format!("https://chatcog.test/ronda.html?p={id}"))
         .await?;
     let limite = Instant::now() + Duration::from_secs(20);
     while !(chat_vacio(i, id).await && compositor(i, id).await.is_empty()) {
@@ -1606,7 +1606,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     i.sucios.borrow_mut().insert("mistral".into());
     let nav_antes: Vec<u64> = POOL
         .iter()
-        .map(|id| i.panel_de(id).map_or(0, |p| p.navegaciones()))
+        .map(|id| i.panel_de(id).map_or(0, |p| p.navigations()))
         .collect();
 
     // Volver atrás: con la investigación cerrada se ofrece corregirla; la revisión de pares todavía no.
@@ -1725,7 +1725,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         let Some(op) = revision_pares_de(i, id) else {
             continue;
         };
-        let navs = i.panel_de(id).map_or(0, |p| p.navegaciones()) - nav_antes[n];
+        let navs = i.panel_de(id).map_or(0, |p| p.navigations()) - nav_antes[n];
         let vacio = chat_vacio(i, id).await;
         let adjunto = texto_en(i, id, "document.getElementById('archivo').textContent").await;
         let nombre = op.nombre_archivo.clone().unwrap_or_default();
@@ -1816,7 +1816,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     i.seleccionar("mistral");
     esperar(300).await;
     let problema = ui.get_cabecera_problema().to_string();
-    let navs = i.panel_de("mistral").map_or(0, |p| p.navegaciones()) - nav_antes[i_mistral];
+    let navs = i.panel_de("mistral").map_or(0, |p| p.navigations()) - nav_antes[i_mistral];
     a.anotar(
         estado_en_la_lista(i, "mistral") == "Con problema"
             && problema.starts_with(
@@ -3371,7 +3371,7 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let p = i
         .panel_de(&id)
         .ok_or("sin el panel a la vista".to_string())?;
-    let antes = p.caidas();
+    let antes = p.crashes();
     let tumbado = Instant::now();
     drop(p.devtools("Page.crash", "{}"));
     let esperado = format!(
@@ -3380,18 +3380,18 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     );
     // PART-047 (E-1): ProcessFailed llega después de que WebView2 escribe el volcado, que tarda lo que tarde
     // en cada máquina; se espera el aviso con el techo de las operaciones y desde ahí corren los 20 s.
-    hasta(paneles::TECHO_EJECUTAR.as_secs(), || p.caidas() > antes).await;
+    hasta(chatcog::SCRIPT_TIMEOUT.as_secs(), || p.crashes() > antes).await;
     a.medido(&format!(
         "de Page.crash al aviso de la caída: {} ms",
         tumbado.elapsed().as_millis()
     ));
     let avisa = hasta(20, || ui.get_cabecera_problema() == esperado.as_str()).await;
     a.anotar(
-        avisa && p.caidas() == antes + 1,
+        avisa && p.crashes() == antes + 1,
         "la cabecera avisa la caída del renderer",
         &format!(
             "caídas {antes} → {}; \"{}\"",
-            p.caidas(),
+            p.crashes(),
             ui.get_cabecera_problema()
         ),
     );
@@ -3400,7 +3400,7 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let reabiertos = hasta(60, || {
         POOL.iter().all(|x| {
             i.panel_de(x)
-                .is_some_and(|n| !Rc::ptr_eq(&n, &p) && !n.navegador_caido())
+                .is_some_and(|n| !Rc::ptr_eq(&n, &p) && !n.browser_gone())
         })
     })
     .await;
@@ -3735,7 +3735,7 @@ async fn panel_oculto_no_toma_el_teclado(a: &mut Anotador, i: &Interfaz) -> Resu
     // Un panel oculto que pide el foco lo devuelve.
     let antes_b = al_campo();
     esperar(300).await;
-    let pedido = i.panel_de(&oculto).ok_or("sin el panel oculto")?.foco();
+    let pedido = i.panel_de(&oculto).ok_or("sin el panel oculto")?.focus();
     esperar(700).await;
     let al_pedir = antes_b && pedido.is_ok() && lector::foco() == w;
 
@@ -3912,7 +3912,7 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
     let abierta = || ui.get_menu_abierto() || ui.get_capa_abierta() || ui.get_cajon_abierto();
     let a_la_vista = || {
         i.panel_visible()
-            .is_some_and(|p| p.es_frente() && p.rect_real().0 >= 0)
+            .is_some_and(|p| p.is_front() && p.real_rect().0 >= 0)
     };
     // PART-061: es_frente es solo el orden z; una página apartada fuera de la ventana sigue primera en z. Al frente
     // es lo mismo que a_la_vista: primera y dentro de la ventana.
@@ -3933,7 +3933,7 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
         let mut fallas = Vec::new();
         for _ in 0..4 {
             hasta(10, a_la_vista).await;
-            let Some((x, y, ancho, alto)) = i.panel_visible().map(|p| p.rect_real()) else {
+            let Some((x, y, ancho, alto)) = i.panel_visible().map(|p| p.real_rect()) else {
                 fallas.push("sin panel a la vista".to_string());
                 break;
             };
@@ -4071,7 +4071,7 @@ async fn entrar_a_la_pagina(i: &Interfaz, id: &str) -> bool {
 /// el teclado de Windows.
 async fn entrar_medido(i: &Interfaz, id: &str) -> (bool, String) {
     let t = Instant::now();
-    let pedido = i.panel_visible().map(|p| p.foco());
+    let pedido = i.panel_visible().map(|p| p.focus());
     i.region.set(Some("pagina"));
     let mut ultimo = Err(String::new());
     for _ in 0..25 {

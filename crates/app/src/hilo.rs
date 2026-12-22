@@ -7,9 +7,9 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
+use chatcog::{Reply, channel};
 use nucleo::puerta::Puerta;
 use nucleo::ronda::{self, RolesElegidos};
-use paneles::{Respuesta, canal};
 
 type Orden = Box<dyn FnOnce(&mut Puerta) + Send>;
 
@@ -76,14 +76,14 @@ impl HiloNucleo {
     pub fn pedir<T: Send + 'static>(
         &self,
         orden: impl FnOnce(&mut Puerta) -> T + Send + 'static,
-    ) -> Respuesta<T> {
-        let (enviar, respuesta) = canal();
+    ) -> Reply<T> {
+        let (enviar, respuesta) = channel();
         match &self.ordenes {
             // Si el hilo ya terminó, la orden se suelta sin correr y la respuesta llega como error.
             Some(ordenes) => {
-                let _ = ordenes.send(Box::new(move |p| enviar.enviar(orden(p))));
+                let _ = ordenes.send(Box::new(move |p| enviar.send(orden(p))));
             }
-            None => enviar.fallar(self.error.clone()),
+            None => enviar.fail(self.error.clone()),
         }
         respuesta
     }
@@ -118,7 +118,7 @@ mod pruebas {
         }
     }
 
-    fn esperar<T>(mut r: paneles::Respuesta<T>) -> Result<T, String> {
+    fn esperar<T>(mut r: chatcog::Reply<T>) -> Result<T, String> {
         let waker = Waker::from(Arc::new(Despertador(std::thread::current())));
         let mut cx = Context::from_waker(&waker);
         loop {
@@ -145,7 +145,7 @@ mod pruebas {
             .pedir(move |_| {
                 drop(adentro.lock().unwrap().take());
             });
-        let r = esperar(orden.con_techo(std::time::Duration::from_secs(5), "se trabó".into()));
+        let r = esperar(orden.with_timeout(std::time::Duration::from_secs(5), "se trabó".into()));
         assert_eq!(r, Ok(()));
         let _ = std::fs::remove_dir_all(&datos);
     }

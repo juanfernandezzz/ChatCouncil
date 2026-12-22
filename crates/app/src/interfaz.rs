@@ -8,20 +8,20 @@ use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
-use chatcog::Text;
 use chatcog::specs::provider_name;
+use chatcog::{Browser, ErrorEnvio, EstadoPagina, Panel, Text};
 use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
 use nucleo::dominio::estado_de_sesion;
 use nucleo::puerta::{self, Lectura, Paso, RevisionPares, Situacion};
 use nucleo::ronda::{self, RolesElegidos};
-use paneles::{ErrorEnvio, EstadoPagina, Navegador, Panel};
 use slint::{
     ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel,
 };
 
 use crate::actualizador;
+use crate::del_motor;
 use crate::diagnostico::J;
 use crate::hilo::HiloNucleo;
 use crate::ventana::{Anterior, CasillaDialogo, Cuenta, Fila, Plaza, Renglon, Ventana};
@@ -31,7 +31,7 @@ const LICENCIAS: &str = include_str!("licencias.txt");
 
 pub struct Opciones {
     pub datos: PathBuf,
-    /// -pruebainterfaz: cada proveedor abre chatgpt.html o popup.html de cc-prueba.test.
+    /// -pruebainterfaz: cada proveedor abre chatgpt.html o popup.html de chatcog.test.
     pub prueba: bool,
     /// -paginasdeprueba: los investigadores abren las siete páginas locales.
     pub paginas_de_prueba: bool,
@@ -71,6 +71,10 @@ impl Abriendo {
 /// y la captura sigue sin esperar el techo de 90 s de `ejecutar`.
 const TECHO_SONDA: Duration = Duration::from_secs(2);
 
+/// Los techos de PantallaRonda.cs para escribir: la pregunta 60 s; la revisión de pares, 90 s.
+const ESPERA_ESCRIBIR: Duration = Duration::from_secs(60);
+const ESPERA_ESCRIBIR_REVISION_PARES: Duration = Duration::from_secs(90);
+
 // shortcut: si el primer compuesto de una parte es un ancestro común de todos los mensajes (p. ej. `.chat .msg`),
 // la cuenta colapsa a 1; las specs del repo no lo hacen, si una spec de la carpeta de datos sí, ampliar.
 /// PART-033 (B2) y PART-036 (A3): el script de la sonda; responde «mensajes,enlace» o «-1,0». Cuenta mensajes, no
@@ -91,7 +95,7 @@ async fn lo_que_trae_la_conversacion(p: &Panel, spec: &str) -> (Option<i64>, boo
         return (None, false);
     }
     let Ok(r) = p
-        .ejecutar_con_techo(&script_de_la_sonda(spec), TECHO_SONDA)
+        .run_script_for(&script_de_la_sonda(spec), TECHO_SONDA)
         .await
     else {
         return (None, false);
@@ -303,7 +307,7 @@ pub struct Interfaz {
     /// PART-032: las páginas de rol creadas, para que la prueba cuente que un doble clic abre una sola.
     pub(crate) paginas_de_rol_creadas: Cell<u32>,
     vueltas: RefCell<HashMap<String, u64>>,
-    navegador: RefCell<Option<Rc<Navegador>>>,
+    navegador: RefCell<Option<Rc<Browser>>>,
     apariencia: Cell<Apariencia>,
     /// PART-059 (AC5): el orden de la lista de paneles, de apariencia.json.
     orden: RefCell<Vec<String>>,
@@ -411,10 +415,10 @@ async fn abrir_con_boton(spec: &str, p: &Panel) {
         "(()=>{{const b=document.querySelector({selector}); if(!b) return false; b.click(); return true;}})()"
     );
     for _ in 0..50 {
-        if p.ejecutar(&js).await.is_ok_and(|r| r == "true") {
+        if p.run_script(&js).await.is_ok_and(|r| r == "true") {
             return;
         }
-        if paneles::dormir(Duration::from_millis(200)).await.is_err() {
+        if chatcog::sleep(Duration::from_millis(200)).await.is_err() {
             return;
         }
     }
@@ -1029,7 +1033,7 @@ impl Interfaz {
         }
     }
 
-    fn navegador(&self) -> Result<Rc<Navegador>, String> {
+    fn navegador(&self) -> Result<Rc<Browser>, String> {
         if let Some(n) = self.navegador.borrow().as_ref() {
             return Ok(n.clone());
         }
@@ -1038,9 +1042,9 @@ impl Interfaz {
         } else {
             None
         };
-        let n = Rc::new(Navegador::new(&self.datos, paginas));
+        let n = Rc::new(crate::navegador(&self.datos, paginas));
         let datos = self.datos.clone();
-        n.al_fallar(move |tipo| crate::anotar_fallo(&datos, tipo));
+        n.on_failure(move |tipo| crate::anotar_fallo(&datos, tipo));
         *self.navegador.borrow_mut() = Some(n.clone());
         Ok(n)
     }
@@ -1053,7 +1057,7 @@ impl Interfaz {
             } else {
                 ""
             };
-            return format!("https://cc-prueba.test/ronda.html?p={id}{sucio}");
+            return format!("https://chatcog.test/ronda.html?p={id}{sucio}");
         }
         if self.prueba {
             let pagina = if id == "chatgpt" {
@@ -1061,11 +1065,11 @@ impl Interfaz {
             } else {
                 "popup.html"
             };
-            return format!("https://cc-prueba.test/{pagina}");
+            return format!("https://chatcog.test/{pagina}");
         }
         if self.paginas_de_prueba {
             let p = crate::PAGINAS_LOCALES[indice % crate::PAGINAS_LOCALES.len()];
-            return format!("https://cc-prueba.test/{p}");
+            return format!("https://chatcog.test/{p}");
         }
         chatcog::specs::url(&self.specs, id).unwrap_or_else(|| "about:blank".into())
     }
@@ -1122,12 +1126,12 @@ impl Interfaz {
             .insert(id.to_string(), p.clone());
         self.ubicar_cuenta();
         // PART-046: la página que se abre a la vista recibe el teclado; antes se lo daba wry al crearla.
-        if p.a_la_vista()
-            && let Err(e) = p.foco()
+        if p.is_shown()
+            && let Err(e) = p.focus()
         {
             eprintln!("La página de {id} no recibió el teclado: {e}");
         }
-        let r = p.navegar(&self.url_de(id, 0)).await;
+        let r = p.navigate(&self.url_de(id, 0)).await;
         if r.is_err() {
             self.paginas_cuenta.borrow_mut().remove(id);
         }
@@ -1168,7 +1172,7 @@ impl Interfaz {
                     }
                 }
             }
-            if paneles::dormir(Duration::from_millis(ajustes::REINTENTO_COMPOSITOR_MS))
+            if chatcog::sleep(Duration::from_millis(ajustes::REINTENTO_COMPOSITOR_MS))
                 .await
                 .is_err()
             {
@@ -1200,7 +1204,7 @@ impl Interfaz {
             && w > 0.0;
         for (id, p) in self.paginas_cuenta.borrow().iter() {
             let r = if mostrar && visible.as_deref() == Some(id) {
-                p.rect(x, y, w, h).map(|()| p.frente())
+                p.set_rect(x, y, w, h).map(|()| p.bring_to_front())
             } else {
                 apartar(p)
             };
@@ -1340,11 +1344,11 @@ impl Interfaz {
         for i in 1..=n {
             let nombre = r[(actual + paso * i).rem_euclid(n) as usize];
             let ok = match nombre {
-                "pagina" => self.panel_visible().is_some_and(|p| p.foco().is_ok()),
+                "pagina" => self.panel_visible().is_some_and(|p| p.focus().is_ok()),
                 "cuenta-pagina" => {
                     let id = self.cuenta_visible.borrow().clone();
                     id.and_then(|id| self.paginas_cuenta.borrow().get(&id).cloned())
-                        .is_some_and(|p| p.foco().is_ok())
+                        .is_some_and(|p| p.focus().is_ok())
                 }
                 otra => self.ui.invoke_enfocar(texto(otra)),
             };
@@ -1485,7 +1489,7 @@ impl Interfaz {
         self.velo.set(n);
         *self.velo_captura.borrow_mut() = None;
         self.ui.set_velo_visible(true);
-        let captura = p.capturar_vista();
+        let captura = p.preview();
         let w = self.yo();
         let _ = slint::spawn_local(async move {
             let png = captura.await;
@@ -1545,7 +1549,7 @@ impl Interfaz {
             let a_la_vista = visible
                 .as_ref()
                 .and_then(|v| r.paneles.borrow().get(v).cloned())
-                .filter(|p| p.a_la_vista());
+                .filter(|p| p.is_shown());
             if let Some(p) = a_la_vista {
                 self.tomar_velo(&p);
             }
@@ -1553,10 +1557,10 @@ impl Interfaz {
         let (ancho, alto) = self.tamano.get();
         for (id, p) in r.paneles.borrow().iter() {
             let res = if mostrar && visible.as_deref() == Some(id) {
-                p.rect(x, y, w, h).map(|()| p.frente())
+                p.set_rect(x, y, w, h).map(|()| p.bring_to_front())
             } else {
                 // Fuera de la ventana con su tamaño, no a 0×0: así una SPA sigue montando (PantallaRonda.Ubicar).
-                p.sacar(ancho, alto)
+                p.move_out(ancho, alto)
             };
             if let Err(e) = res {
                 eprintln!("No se pudo reacomodar el panel de {id}: {e}");
@@ -1593,7 +1597,7 @@ impl Interfaz {
     #[cfg(windows)]
     pub(crate) fn nativo_de(&self, id: &str) -> Option<(bool, (i32, i32, i32, i32))> {
         let p = self.panel_de(id)?;
-        Some((p.es_frente(), p.rect_real()))
+        Some((p.is_front(), p.real_rect()))
     }
 
     #[cfg(not(windows))]
@@ -1889,7 +1893,7 @@ impl Interfaz {
                 match crate::crear_panel(&nav, ui.window(), "proveedores", area).await {
                     Ok(p) => {
                         let p = Rc::new(p);
-                        cargas.push((url.clone(), spec.clone(), p.clone(), p.navegar(url)));
+                        cargas.push((url.clone(), spec.clone(), p.clone(), p.navigate(url)));
                         r.paneles.borrow_mut().insert(id.clone(), p);
                         ui.invoke_area_cambio();
                     }
@@ -2006,7 +2010,7 @@ impl Interfaz {
         }
         // La persona actuó: el aviso de una caída ya vista se apaga.
         for (id, p) in r.paneles.borrow().iter() {
-            r.caidas_vistas.borrow_mut().insert(id.clone(), p.caidas());
+            r.caidas_vistas.borrow_mut().insert(id.clone(), p.crashes());
         }
         self.ocupar(&r, true);
         Some(r)
@@ -2185,10 +2189,7 @@ impl Interfaz {
         };
         let spec = self.spec_de(id);
         let t0 = Instant::now();
-        match p
-            .escribir_detallado(&spec, pregunta, paneles::ESPERA_ESCRIBIR)
-            .await
-        {
+        match p.escribir_detallado(&spec, pregunta, ESPERA_ESCRIBIR).await {
             Ok(n) => {
                 diagnosticar_pegado_ok(id, "La pregunta", n, t0.elapsed().as_millis(), None);
                 r.anotar_pegado(id, pregunta);
@@ -2210,7 +2211,7 @@ impl Interfaz {
         id: &str,
         etapa: &str,
         texto: &Text,
-        f: paneles::FalloEscritura,
+        f: chatcog::FalloEscritura,
         con_archivo: bool,
     ) -> String {
         let pegado = texto.to_string_lossy();
@@ -2570,7 +2571,7 @@ impl Interfaz {
                 let (id, spec) = (id.clone(), self.spec_de(id));
                 slint::spawn_local(async move {
                     match panel {
-                        Some(p) => p.leer(&id, &spec).await,
+                        Some(p) => del_motor::lectura(&id, p.leer(&id, &spec).await),
                         None => sin_panel(&id),
                     }
                 })
@@ -2617,10 +2618,10 @@ impl Interfaz {
                         Some(p) => {
                             let continuidad = match previas.get(id) {
                                 None => "indeterminada",
-                                Some(n) if *n == p.navegaciones() => "confirmada",
+                                Some(n) if *n == p.navigations() => "confirmada",
                                 Some(_) => "refutada",
                             };
-                            let (_, _, w, h) = p.rect_real();
+                            let (_, _, w, h) = p.real_rect();
                             (
                                 Some(continuidad.into()),
                                 (w > 0).then(|| format!("{w}x{h}")),
@@ -2661,7 +2662,7 @@ impl Interfaz {
             for (id, p) in r.paneles.borrow().iter() {
                 r.navegaciones
                     .borrow_mut()
-                    .insert(id.clone(), p.navegaciones());
+                    .insert(id.clone(), p.navigations());
             }
             // PART-051 (CAP-017): las imágenes y archivos de cada investigador cuya spec trae «binarios», de a uno:
             // las descargas de todos los paneles pasan por el mismo manejador.
@@ -2691,7 +2692,7 @@ impl Interfaz {
                     let quien = provider_name(&l.id);
                     let entregas = match panel.capturar_binarios(&spec, &parcial).await {
                         Ok(e) if e.is_empty() => continue,
-                        Ok(e) => e,
+                        Ok(e) => e.into_iter().map(del_motor::entrega).collect::<Vec<_>>(),
                         Err(e) => {
                             avisos_dichos.push(format!(
                                 "No se pudieron revisar los archivos de {quien}: {e}"
@@ -3063,7 +3064,7 @@ impl Interfaz {
         };
         let spec = self.spec_de(id);
         let i = r.ids().iter().position(|x| x == id).unwrap_or(0);
-        if let Err(e) = p.navegar(&self.url_de(id, i)).await {
+        if let Err(e) = p.navigate(&self.url_de(id, i)).await {
             return Some(format!("no se pudo abrir una conversación nueva: {e}"));
         }
         abrir_con_boton(&spec, &p).await;
@@ -3085,7 +3086,7 @@ impl Interfaz {
             if Instant::now() > limite {
                 return Some(NO_QUEDO_VACIA.into());
             }
-            if paneles::dormir(Duration::from_millis(300)).await.is_err() {
+            if chatcog::sleep(Duration::from_millis(300)).await.is_err() {
                 return Some(NO_QUEDO_VACIA.into());
             }
         }
@@ -3143,7 +3144,7 @@ impl Interfaz {
         };
         let t0 = Instant::now();
         let n = match p
-            .escribir_detallado(&spec, texto_, paneles::ESPERA_ESCRIBIR_REVISION_PARES)
+            .escribir_detallado(&spec, texto_, ESPERA_ESCRIBIR_REVISION_PARES)
             .await
         {
             Ok(n) => n,
@@ -3471,7 +3472,7 @@ impl Interfaz {
         let url = self.url_de(id, i);
         let p =
             crate::crear_panel(&nav, self.ui.window(), "proveedores", self.area_ronda()).await?;
-        let carga = p.navegar(&url);
+        let carga = p.navigate(&url);
         r.paneles.borrow_mut().insert(id.into(), Rc::new(p));
         self.ui.invoke_area_cambio();
         carga.await
@@ -3748,7 +3749,7 @@ impl Interfaz {
             self.mostrar_rol(r, id, true).await;
             let panel = r.paneles.borrow().get(id).cloned();
             let lectura = match panel {
-                Some(p) => p.leer(id, &self.spec_de(id)).await,
+                Some(p) => del_motor::lectura(id, p.leer(id, &self.spec_de(id)).await),
                 None => sin_panel(id),
             };
             resultados.push(
@@ -3883,7 +3884,7 @@ impl Interfaz {
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             // La página existe pero su primera carga falló: si ahora carga bien, el aviso viejo se borra.
-            Some(p) => p.recargar().await.map(|()| {
+            Some(p) => p.reload().await.map(|()| {
                 r.falla_al_abrir.borrow_mut().remove(&id);
             }),
             // La primera carga no respondió a tiempo: se vuelve a abrir sin reiniciar la app.
@@ -3959,7 +3960,7 @@ impl Interfaz {
                     let res = match panel {
                         None => Err("el panel no está abierto".to_string()),
                         Some(p) => match p.borrar_sitio(&url).await {
-                            Ok(_) => p.navegar(&url).await,
+                            Ok(_) => p.navigate(&url).await,
                             Err(e) => Err(e),
                         },
                     };
@@ -3979,7 +3980,7 @@ impl Interfaz {
         let panel = r.paneles.borrow().get(&id).cloned();
         let res = match panel {
             None => Err("el panel no está abierto".to_string()),
-            Some(p) => p.navegar("https://accounts.google.com/AddSession").await,
+            Some(p) => p.navigate("https://accounts.google.com/AddSession").await,
         };
         match res {
             Ok(()) => self.resultado(&format!("Entra con la otra cuenta de Google en este panel. Después usa «Cerrar la sesión de este panel…» para volver a {nombre} y, en «Continuar con Google», elige la cuenta."), false),
@@ -4769,9 +4770,9 @@ async fn sondear(yo: Weak<Interfaz>, r: Rc<Ronda>) {
                 .iter()
                 .map(|(id, p, s)| (id.as_str(), &**p, s.as_str()))
                 .collect();
-            paneles::sondear(&lista, &mut estados).await;
+            chatcog::sondear(&lista, &mut estados).await;
             *r.pagina.borrow_mut() = estados.clone();
-            let cayo = vivos.iter().any(|(_, p, _)| p.navegador_caido());
+            let cayo = vivos.iter().any(|(_, p, _)| p.browser_gone());
             let Some(x) = yo.upgrade() else { return };
             // Revisión PART-016: con una acción en curso se espera a que termine; la marca de caída sigue.
             if cayo && !r.ocupado.get() {
@@ -4782,7 +4783,7 @@ async fn sondear(yo: Weak<Interfaz>, r: Rc<Ronda>) {
         } else {
             drop(x);
         }
-        if paneles::dormir(paneles::SONDEO).await.is_err() {
+        if chatcog::sleep(chatcog::POLL_EVERY).await.is_err() {
             eprintln!("El reloj de los paneles se detuvo: el sondeo de estado se corta.");
             return;
         }
@@ -4874,7 +4875,7 @@ fn un_sexto(px: &[Rgba8Pixel], ancho: usize, alto: usize) -> SharedPixelBuffer<R
 
 /// Aparta una página fuera de la ventana con su tamaño (Configuracion.Ocultar).
 fn apartar(p: &Panel) -> Result<(), String> {
-    let (x, _, ancho, alto) = p.rect_real();
+    let (x, _, ancho, alto) = p.real_rect();
     if x < 0 {
         return Ok(());
     }
@@ -4882,7 +4883,7 @@ fn apartar(p: &Panel) -> Result<(), String> {
         if ancho > 0 { f64::from(ancho) } else { 1000.0 },
         if alto > 0 { f64::from(alto) } else { 700.0 },
     );
-    p.sacar(ancho, alto)
+    p.move_out(ancho, alto)
 }
 
 /// PantallaRonda.Refrescar: la etapa, el paso, los contadores y las filas, todo de la Puerta.
@@ -5061,7 +5062,7 @@ fn mostrar_ronda(
         )));
         let cayo = paneles
             .get(&v)
-            .is_some_and(|p| p.caidas() > r.caidas_vistas.borrow().get(&v).copied().unwrap_or(0));
+            .is_some_and(|p| p.crashes() > r.caidas_vistas.borrow().get(&v).copied().unwrap_or(0));
         let problema = match situacion.problema.as_deref() {
             Some(t) => t.to_string(),
             None if cayo => format!("La página de {nombre} se cerró sola y se volvió a abrir."),

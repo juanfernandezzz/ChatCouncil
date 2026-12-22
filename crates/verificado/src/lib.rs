@@ -496,7 +496,7 @@ pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
     let ghost antes = r@;
     r.push((desde, s.len()));
     proof {
-        assert(r@[r@.len() - 1] == (desde, s@.len()));
+        assert(r@[r@.len() - 1].0 == desde && r@[r@.len() - 1].1 == s@.len());
         if antes.len() > 0 {
             assert(r@[0] == antes[0]);
         }
@@ -688,7 +688,7 @@ pub fn parrafos(s: &[u16]) -> (r: Vec<(usize, usize)>)
     let ghost antes = r@;
     r.push((desde, s.len()));
     proof {
-        assert(r@[r@.len() - 1] == (desde, s@.len()));
+        assert(r@[r@.len() - 1].0 == desde && r@[r@.len() - 1].1 == s@.len());
         if antes.len() > 0 {
             assert(r@[0] == antes[0]);
         }
@@ -878,7 +878,7 @@ pub fn campos(l: &[u16], n: usize) -> (r: Option<Vec<(usize, usize)>>)
     proof {
         lema_cuenta_suma(l@, 124, 0, desde as int, l@.len() as int);
         lema_cuenta_no_negativa(l@, 124, desde as int, l@.len() as int);
-        assert(r@[r@.len() - 1] == (desde, l@.len()));
+        assert(r@[r@.len() - 1].0 == desde && r@[r@.len() - 1].1 == l@.len());
         if antes.len() > 0 {
             assert(r@[0] == antes[0]);
         }

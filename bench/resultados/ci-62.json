@@ -1,0 +1,86 @@
+{
+  "lote": "PART-062",
+  "decision": "D97",
+  "metodo": "gh run view <id> --json jobs: minutos por trabajo = completedAt - startedAt; total = updatedAt - createdAt de la corrida. Las 5 últimas corridas verdes de ci.yml en main y en PRs.",
+  "antes": {
+    "fecha": "2026-12-22T04:29:45.468Z",
+    "corridas": [
+      {
+        "id": 50812006567,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50812006567",
+        "evento": "push",
+        "rama": "main",
+        "sha": "37eed12",
+        "minutos_por_trabajo": {
+          "interfaz": 14.03,
+          "rapido": 10.27,
+          "release": null
+        },
+        "minutos_total": 14.08
+      },
+      {
+        "id": 50808724573,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50808724573",
+        "evento": "pull_request",
+        "rama": "part-058",
+        "sha": "6d618c4",
+        "minutos_por_trabajo": {
+          "interfaz": 8.13,
+          "rapido": 3.28,
+          "release": 16.6
+        },
+        "minutos_total": 16.65
+      },
+      {
+        "id": 50798039128,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50798039128",
+        "evento": "pull_request",
+        "rama": "part-058",
+        "sha": "715388f",
+        "minutos_por_trabajo": {
+          "interfaz": 9.42,
+          "release": 14.95,
+          "rapido": 2.32
+        },
+        "minutos_total": 14.98
+      },
+      {
+        "id": 50742162714,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50742162714",
+        "evento": "pull_request",
+        "rama": "part-058",
+        "sha": "8596424",
+        "minutos_por_trabajo": {
+          "release": 17.72,
+          "interfaz": 9.45,
+          "rapido": 3.08
+        },
+        "minutos_total": 17.8
+      },
+      {
+        "id": 50701058717,
+        "url": "https://github.com/juanfernandezzz/ChatCouncil/actions/runs/50701058717",
+        "evento": "pull_request",
+        "rama": "part-058",
+        "sha": "c63eb35",
+        "minutos_por_trabajo": {
+          "release": 13.87,
+          "rapido": 3.73,
+          "interfaz": 8.87
+        },
+        "minutos_total": 13.92
+      }
+    ],
+    "promedio_min": {
+      "rapido": 4.54,
+      "interfaz": 9.98,
+      "release": 15.78,
+      "total": 15.49
+    },
+    "chatcouncil_exe": {
+      "bytes": 60753920,
+      "release": "0.2.53 (Release chatcouncil-v1, publicar run 53 sobre 37eed12)",
+      "fuente": "ChatCouncil.exe instalado por ChatCouncil-instalador.exe 0.2.53 (el Release solo publica el instalador); el artefacto ChatCouncil-exe de la corrida 50808724573 (PR 36, 6d618c4) pesa lo mismo: 60753920 bytes"
+    }
+  }
+}

@@ -601,11 +601,16 @@ async fn lectura(
     drop(c);
     // kimi: exclude sobre una copia, html crudo sin recortes, y los dos archivos leídos de su iframe.
     let k = abrir(navegador, ventana, "prueba-l2", "kimi.html").await?;
-    let l = k
-        .correr("leer", &spec("kimi")?, None, Duration::from_secs(60))
-        .await
-        .en_texto()?;
-    let (texto, html) = (txt(en(&l, &["text"])), txt(en(&l, &["html"])));
+    // Una sola lectura: en la segunda, el iframe abierto todavía muestra el archivo 2 al pedir el 1.
+    let l = k.leer("kimi", &spec("kimi")?).await;
+    let (leidos, total) = (
+        l.files.iter().filter(|(_, t)| t.is_some()).count(),
+        l.files.len(),
+    );
+    let l = del_motor::lectura("kimi", l);
+    let texto = l.text.to_string_lossy();
+    let html = l.html.unwrap_or_default();
+    let html = html.to_string_lossy();
     a.anotar(
         !texto.contains("Copiar y compartir")
             && html.contains("Copiar y compartir")
@@ -617,22 +622,14 @@ async fn lectura(
             html.contains("Copiar y compartir")
         ),
     );
-    let con_archivos = del_motor::lectura("kimi", k.leer("kimi", &spec("kimi")?).await)
-        .text
-        .to_string_lossy()
-        .into_owned();
-    let (leidos, total) = (
-        num(en(&l, &["archivos", "leidos"])),
-        num(en(&l, &["archivos", "total"])),
-    );
     a.anotar(
-        leidos == Some(2)
-            && total == Some(2)
-            && con_archivos.contains("CONTENIDO DEL ARCHIVO 1")
-            && con_archivos.contains("CONTENIDO DEL ARCHIVO 2")
-            && con_archivos.contains("=== ARCHIVO: dos.md ==="),
+        leidos == 2
+            && total == 2
+            && texto.contains("CONTENIDO DEL ARCHIVO 1")
+            && texto.contains("CONTENIDO DEL ARCHIVO 2")
+            && texto.contains("=== ARCHIVO: dos.md ==="),
         "archivos de kimi",
-        &format!("leídos {leidos:?}/{total:?}"),
+        &format!("leídos {leidos}/{total}"),
     );
     drop(k);
     // mistral: el mensaje y después el canvas; el html guarda los dos, el canvas queda cerrado, y la etiqueta de modelo.

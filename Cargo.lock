@@ -846,7 +846,6 @@ dependencies = [
 name = "chatcog"
 version = "0.1.0"
 dependencies = [
- "slint",
  "webview2-com",
  "windows",
  "wry",

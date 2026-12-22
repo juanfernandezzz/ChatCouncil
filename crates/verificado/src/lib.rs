@@ -60,7 +60,7 @@ pub fn barajar_indices(n: usize, semilla: u32) -> (r: Vec<usize>)
     requires
         n < 0x20_0000,
     ensures
-        r@.len() == n,
+        r@.len() == n + 1,
         forall|k: int| 0 <= k < n ==> #[trigger] r@[k] < n,
         forall|a: int, b: int| 0 <= a < n && 0 <= b < n && a != b ==> #[trigger] r@[a] != #[trigger] r@[b],
 {

@@ -97,15 +97,13 @@ fn mostrar(u: &[u16]) -> String {
     String::from_utf16_lossy(u)
 }
 
+/// D97 (PART-063 AC3): los trozos los elige verificado::partir, demostrada con Verus. El separador no va vacío
+/// (todos son literales); con uno vacío tampoco terminaba el de antes.
 fn partir<'a>(t: &'a [u16], separador: &[u16]) -> Vec<&'a [u16]> {
-    let mut partes = Vec::new();
-    let mut desde = 0;
-    while let Some(i) = buscar(t, separador, desde) {
-        partes.push(&t[desde..i]);
-        desde = i + separador.len();
-    }
-    partes.push(&t[desde..]);
-    partes
+    verificado::partir(t, separador)
+        .into_iter()
+        .map(|(a, b)| &t[a..b])
+        .collect()
 }
 
 /// Js.ToLowerCase: U+0130 da "i" + U+0307 y el signo Kelvin da "k"; lo demás, unidad por unidad.
@@ -1196,6 +1194,34 @@ mod pruebas {
     fn viejo_buscar_de_parseos(s: &[u16], desde: usize, lit: &[u16]) -> Option<usize> {
         (desde..s.len())
             .find(|&k| s.len() >= k + lit.len() && s[k..].iter().zip(lit).all(|(a, b)| a == b))
+    }
+
+    fn viejo_partir<'a>(t: &'a [u16], separador: &[u16]) -> Vec<&'a [u16]> {
+        let mut partes = Vec::new();
+        let mut desde = 0;
+        while let Some(i) = viejo_buscar(t, separador, desde) {
+            partes.push(&t[desde..i]);
+            desde = i + separador.len();
+        }
+        partes.push(&t[desde..]);
+        partes
+    }
+
+    /// PART-063 (AC3): verificado::partir da los mismos trozos que el partir de antes con todo separador no
+    /// vacío (con uno vacío, el de antes no terminaba).
+    #[test]
+    fn partir_de_verificado_es_el_de_antes() {
+        let ab = [b'a' as u16, b'b' as u16];
+        let separadores = todas(&ab, 3);
+        for t in todas(&ab, 8) {
+            for sep in separadores.iter().filter(|s| !s.is_empty()) {
+                let trozos: Vec<&[u16]> = verificado::partir(&t, sep)
+                    .into_iter()
+                    .map(|(a, b)| &t[a..b])
+                    .collect();
+                assert_eq!(trozos, viejo_partir(&t, sep), "{t:?} {sep:?}");
+            }
+        }
     }
 
     /// PART-063 (AC2): verificado::buscar es el IndexOf de antes y, con una aguja no vacía (las únicas que pasa

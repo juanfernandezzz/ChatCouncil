@@ -303,4 +303,101 @@ pub fn buscar(t: &[u16], aguja: &[u16], desde: usize) -> (r: Option<usize>)
     None
 }
 
+/// En [a, b) de t no empieza el separador.
+pub open spec fn sin_separador(t: Seq<u16>, separador: Seq<u16>, a: int, b: int) -> bool {
+    forall|q: int| #![trigger esta_en(t, separador, q)] a <= q < b ==> !esta_en(t, separador, q)
+}
+
+/// PART-063 (AC3), String.Split ordinal por un separador no vacío: los trozos [a, b) de t. Unidos con el
+/// separador rehacen t (el primero empieza en 0, el último termina en el largo y entre un trozo y el siguiente
+/// está el separador) y en ningún trozo empieza el separador.
+pub fn partir(t: &[u16], separador: &[u16]) -> (r: Vec<(usize, usize)>)
+    requires
+        separador@.len() > 0,
+    ensures
+        r@.len() > 0,
+        r@[0].0 == 0,
+        r@[r@.len() - 1].1 == t@.len(),
+        forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() ==> r@[k].0 <= r@[k].1 <= t@.len() && sin_separador(
+                t@,
+                separador@,
+                r@[k].0 as int,
+                r@[k].1 as int,
+            ),
+        forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() - 1 ==> esta_en(t@, separador@, r@[k].1 as int) && r@[k + 1].0 == r@[k].1
+                + separador@.len(),
+{
+    let mut r: Vec<(usize, usize)> = Vec::new();
+    let mut desde: usize = 0;
+    loop
+        invariant
+            separador@.len() > 0,
+            desde <= t@.len(),
+            r@.len() == 0 ==> desde == 0,
+            r@.len() > 0 ==> r@[0].0 == 0 && esta_en(t@, separador@, r@[r@.len() - 1].1 as int) && desde
+                == r@[r@.len() - 1].1 + separador@.len(),
+            forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() ==> r@[k].0 <= r@[k].1 <= t@.len() && sin_separador(
+                    t@,
+                    separador@,
+                    r@[k].0 as int,
+                    r@[k].1 as int,
+                ),
+            forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() - 1 ==> esta_en(t@, separador@, r@[k].1 as int) && r@[k + 1].0 == r@[k].1
+                    + separador@.len(),
+        decreases t@.len() - desde,
+    {
+        let encontrado = buscar(t, separador, desde);
+        let fin = encontrado.unwrap_or(t.len());
+        proof {
+            assert(desde <= fin <= t@.len());
+            assert(sin_separador(t@, separador@, desde as int, fin as int));
+        }
+        let ghost antes = r@;
+        r.push((desde, fin));
+        proof {
+            assert(r@[r@.len() - 1] == (desde, fin));
+            if antes.len() > 0 {
+                assert(r@[0] == antes[0]);
+            }
+            assert forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= t@.len() && sin_separador(
+                    t@,
+                    separador@,
+                    r@[k].0 as int,
+                    r@[k].1 as int,
+                ) by {
+                if k < antes.len() {
+                    assert(r@[k] == antes[k]);
+                }
+            }
+            assert forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() - 1 implies esta_en(t@, separador@, r@[k].1 as int) && r@[k + 1].0
+                    == r@[k].1 + separador@.len() by {
+                assert(r@[k] == antes[k]);
+                if k + 1 < antes.len() {
+                    assert(r@[k + 1] == antes[k + 1]);
+                }
+            }
+        }
+        match encontrado {
+            Some(_) => {
+                desde = fin + separador.len();
+            },
+            None => {
+                return r;
+            },
+        }
+    }
+}
+
 } // verus!

@@ -828,23 +828,12 @@ pub fn parsear_verificacion<S: AsRef<str>>(salida: &Texto, ids_validos: &[S]) ->
 
 // ---------------------------------------------------------------- título y rescate (INT-005, INT-008)
 
-/// SaltoDeLinea.Split: partir por \r?\n.
+/// SaltoDeLinea.Split: partir por \r?\n. D97 (PART-063 AC3): las líneas las elige verificado::lineas.
 fn lineas(s: &U) -> Vec<&U> {
-    let mut r = Vec::new();
-    let mut desde = 0;
-    for (i, &c) in s.iter().enumerate() {
-        if c == SALTO {
-            let fin = if i > desde && s[i - 1] == CR {
-                i - 1
-            } else {
-                i
-            };
-            r.push(&s[desde..fin]);
-            desde = i + 1;
-        }
-    }
-    r.push(&s[desde..]);
-    r
+    verificado::lineas(s)
+        .into_iter()
+        .map(|(a, b)| &s[a..b])
+        .collect()
 }
 
 /// ^[B]*(?:#{1,6}[B]*)?(?:\*\*|__)?[B]*: donde sigue la palabra del encabezado.
@@ -1972,6 +1961,36 @@ pub(crate) mod pruebas {
                     "{s:?} {i}"
                 );
             }
+        }
+    }
+
+    fn viejo_lineas(s: &U) -> Vec<&U> {
+        let mut r = Vec::new();
+        let mut desde = 0;
+        for (i, &c) in s.iter().enumerate() {
+            if c == SALTO {
+                let fin = if i > desde && s[i - 1] == CR {
+                    i - 1
+                } else {
+                    i
+                };
+                r.push(&s[desde..fin]);
+                desde = i + 1;
+            }
+        }
+        r.push(&s[desde..]);
+        r
+    }
+
+    /// PART-063 (AC3): verificado::lineas da las mismas líneas que el lineas de antes.
+    #[test]
+    fn lineas_de_verificado_es_el_de_antes() {
+        for s in todas(&[b'a' as u16, CR, SALTO], 8) {
+            let nuevas: Vec<&U> = verificado::lineas(&s)
+                .into_iter()
+                .map(|(a, b)| &s[a..b])
+                .collect();
+            assert_eq!(nuevas, viejo_lineas(&s), "{s:?}");
         }
     }
 

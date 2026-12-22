@@ -404,4 +404,124 @@ pub fn partir(t: &[u16], separador: &[u16]) -> (r: Vec<(usize, usize)>)
     }
 }
 
+/// El salto \r?\n ocupa [a, b) de s.
+pub open spec fn salto_en(s: Seq<u16>, a: int, b: int) -> bool {
+    (b == a + 1 && s[a] == 10) || (b == a + 2 && s[a] == 13 && s[a + 1] == 10)
+}
+
+/// En [a, b) de s no hay \n.
+pub open spec fn sin_salto(s: Seq<u16>, a: int, b: int) -> bool {
+    forall|q: int| a <= q < b ==> #[trigger] s[q] != 10
+}
+
+/// PART-063 (AC3), SaltoDeLinea.Split por \r?\n: las líneas [a, b) de s. Unidas con sus saltos rehacen s (la
+/// primera empieza en 0, la última termina en el largo y entre una y la siguiente hay un \n o un \r\n) y ninguna
+/// tiene un \n. Un \r justo antes del \n va con el salto: si el salto es un \n solo, la línea no termina en \r.
+pub fn lineas(s: &[u16]) -> (r: Vec<(usize, usize)>)
+    ensures
+        r@.len() > 0,
+        r@[0].0 == 0,
+        r@[r@.len() - 1].1 == s@.len(),
+        forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() ==> r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(s@, r@[k].0 as int, r@[k].1 as int),
+        forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() - 1 ==> salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k + 1].0 == r@[k].1
+                + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13),
+{
+    let mut r: Vec<(usize, usize)> = Vec::new();
+    let mut desde: usize = 0;
+    let mut i: usize = 0;
+    while i < s.len()
+        invariant
+            desde <= i <= s@.len(),
+            sin_salto(s@, desde as int, i as int),
+            r@.len() == 0 ==> desde == 0,
+            r@.len() > 0 ==> r@[0].0 == 0 && salto_en(s@, r@[r@.len() - 1].1 as int, desde as int) && (desde
+                == r@[r@.len() - 1].1 + 1 ==> r@[r@.len() - 1].0 == r@[r@.len() - 1].1 || s@[r@[r@.len() - 1].1 - 1]
+                != 13),
+            forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() ==> r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(
+                    s@,
+                    r@[k].0 as int,
+                    r@[k].1 as int,
+                ),
+            forall|k: int|
+                #![trigger r@[k]]
+                0 <= k < r@.len() - 1 ==> salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k + 1].0
+                    == r@[k].1 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13),
+        decreases s@.len() - i,
+    {
+        if s[i] == 10 {
+            let fin = if i > desde && s[i - 1] == 13 {
+                i - 1
+            } else {
+                i
+            };
+            let ghost antes = r@;
+            r.push((desde, fin));
+            proof {
+                assert(r@[r@.len() - 1] == (desde, fin));
+                assert(salto_en(s@, fin as int, i + 1));
+                if antes.len() > 0 {
+                    assert(r@[0] == antes[0]);
+                }
+                assert forall|k: int|
+                    #![trigger r@[k]]
+                    0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(
+                        s@,
+                        r@[k].0 as int,
+                        r@[k].1 as int,
+                    ) by {
+                    if k < antes.len() {
+                        assert(r@[k] == antes[k]);
+                    }
+                }
+                assert forall|k: int|
+                    #![trigger r@[k]]
+                    0 <= k < r@.len() - 1 implies salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k
+                        + 1].0 == r@[k].1 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13) by {
+                    assert(r@[k] == antes[k]);
+                    if k + 1 < antes.len() {
+                        assert(r@[k + 1] == antes[k + 1]);
+                    }
+                }
+            }
+            desde = i + 1;
+        }
+        i += 1;
+    }
+    let ghost antes = r@;
+    r.push((desde, s.len()));
+    proof {
+        assert(r@[r@.len() - 1] == (desde, s@.len()));
+        if antes.len() > 0 {
+            assert(r@[0] == antes[0]);
+        }
+        assert forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() implies r@[k].0 <= r@[k].1 <= s@.len() && sin_salto(
+                s@,
+                r@[k].0 as int,
+                r@[k].1 as int,
+            ) by {
+            if k < antes.len() {
+                assert(r@[k] == antes[k]);
+            }
+        }
+        assert forall|k: int|
+            #![trigger r@[k]]
+            0 <= k < r@.len() - 1 implies salto_en(s@, r@[k].1 as int, r@[k + 1].0 as int) && (r@[k + 1].0
+                == r@[k].1 + 1 ==> r@[k].0 == r@[k].1 || s@[r@[k].1 - 1] != 13) by {
+            assert(r@[k] == antes[k]);
+            if k + 1 < antes.len() {
+                assert(r@[k + 1] == antes[k + 1]);
+            }
+        }
+    }
+    r
+}
+
 } // verus!

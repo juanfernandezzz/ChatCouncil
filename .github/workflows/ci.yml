@@ -31,9 +31,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: sin assume, admit ni external_body en crates/verificado
         run: |
-          if grep -rnE 'assume\(|admit\(|external_body' crates/verificado > "$RUNNER_TEMP/prohibidos.txt"; then
+          if grep -rnE 'assume\s*\(|admit\s*\(|external_body|verifier::external|external_fn_specification|assume_specification|exec_allows_no_decreases_clause' crates/verificado > "$RUNNER_TEMP/prohibidos.txt"; then
             while IFS=: read -r f l _; do
-              echo "::error file=$f,line=$l::assume, admit y external_body no van en crates/verificado (D97)"
+              echo "::error file=$f,line=$l::assume, admit, external_body ni otra salida de la verificación van en crates/verificado (D97)"
             done < "$RUNNER_TEMP/prohibidos.txt"
             exit 1
           fi

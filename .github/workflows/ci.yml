@@ -79,6 +79,35 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # PART-066: el motor solo, con cargo normal y en Linux: sus pruebas, su compilación para Android y lo que no puede
+  # traer. Las dos reglas van antes de compilar.
+  motor:
+    needs: verus
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup update stable && rustup target add aarch64-linux-android
+      - name: el motor no trae una interfaz ni un crate de la app
+        run: |
+          cargo tree -p chatcog -e normal,build,dev --target all --prefix none > "$RUNNER_TEMP/arbol.txt"
+          grep -q '^chatcog ' "$RUNNER_TEMP/arbol.txt"
+          if cut -d' ' -f1 "$RUNNER_TEMP/arbol.txt" | sort -u | grep -xE '(i-)?slint(-.*)?|typst(-.*)?|nucleo|app|informe-pdf|verificacion|verificado' > "$RUNNER_TEMP/sobran.txt"; then
+            echo "::error file=crates/chatcog/Cargo.toml::el motor no puede depender de: $(tr '\n' ' ' < "$RUNNER_TEMP/sobran.txt")"
+            exit 1
+          fi
+      - name: el motor no nombra a la app
+        run: |
+          nombre=$(echo licnuoctahc | rev)
+          if { git grep -inF "$nombre" -- crates/chatcog crates/chatcog-verified; git ls-files crates/chatcog crates/chatcog-verified | grep -iF "$nombre"; } > "$RUNNER_TEMP/nombres.txt"; [ -s "$RUNNER_TEMP/nombres.txt" ]; then
+            cat "$RUNNER_TEMP/nombres.txt"
+            echo "::error::el nombre de la app aparece en el motor: $(cut -d: -f1,2 "$RUNNER_TEMP/nombres.txt" | head -n 5 | tr '\n' ' ')"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo test -p chatcog -p chatcog-verified
+      - run: cargo check -p chatcog --target aarch64-linux-android
+
   rapido:
     needs: verus
     runs-on: windows-latest

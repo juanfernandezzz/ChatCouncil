@@ -159,6 +159,76 @@ impl Text {
     }
 }
 
+/// Joins labelled answers in the given order, each one under its `=== label ===` line, with a blank line between them.
+pub fn join(answers: &[(&str, &Text)]) -> Text {
+    let partes: Vec<(&[u8], &[u8])> = answers
+        .iter()
+        .map(|(e, t)| (e.as_bytes(), t.as_bytes()))
+        .collect();
+    // Entre dos textos siempre hay un separador: ningún surrogate queda junto a su par y los bytes siguen en WTF-8.
+    Text(chatcog_verified::join(&partes))
+}
+
+/// True when `found` is `expected` with nothing but spaces or line breaks added next to ASCII punctuation, as a page
+/// does when it turns a link into a chip. Inside a `[[CC-…]]` mark nothing may be added.
+pub fn only_adds_spaces(expected: &Text, found: &Text) -> bool {
+    let blanco = |c: u16| c == b' ' as u16 || c == b'\n' as u16;
+    // Los caracteres que no son blancos, y los blancos antes de cada uno y al final.
+    let partes = |t: &Text| {
+        let (mut letras, mut huecos) = (Vec::new(), vec![Vec::new()]);
+        let mut unidades = t.unidades().peekable();
+        while let Some(c) = unidades.next() {
+            // \r\n vale \n, y el espacio duro, un espacio.
+            if c == b'\r' as u16 && unidades.peek() == Some(&(b'\n' as u16)) {
+                continue;
+            }
+            let c = if c == 0xA0 { b' ' as u16 } else { c };
+            if blanco(c) {
+                huecos.last_mut().expect("never empty").push(c);
+            } else {
+                letras.push(c);
+                huecos.push(Vec::new());
+            }
+        }
+        (letras, huecos)
+    };
+    let ((letras, huecos_e), (letras_l, huecos_l)) = (partes(expected), partes(found));
+    if letras != letras_l {
+        return false;
+    }
+    // Cada carácter, con el número de la marca [[CC-…]] que lo contiene (0: ninguna).
+    let mut marca = vec![0usize; letras.len()];
+    let buscar = |aguja: &str, desde: usize| {
+        let aguja: Vec<u16> = aguja.encode_utf16().collect();
+        letras[desde..]
+            .windows(aguja.len())
+            .position(|v| v == aguja)
+            .map(|i| desde + i)
+    };
+    let mut i = 0;
+    while let Some(a) = buscar("[[CC-", i) {
+        let Some(b) = buscar("]]", a + 5) else { break };
+        marca[a..b + 2].fill(a + 1);
+        i = b + 2;
+    }
+    let puntuacion = |k: usize| {
+        letras
+            .get(k)
+            .is_some_and(|&c| c < 128 && (c as u8).is_ascii_punctuation())
+    };
+    huecos_e
+        .iter()
+        .zip(&huecos_l)
+        .enumerate()
+        .all(|(k, (e, l))| {
+            let mut resto = l.iter();
+            let solo_agrega = e.iter().all(|c| resto.any(|d| d == c));
+            let junto = (k > 0 && puntuacion(k - 1)) || puntuacion(k);
+            let en_marca = k > 0 && marca[k - 1] != 0 && marca.get(k) == Some(&marca[k - 1]);
+            e == l || (solo_agrega && junto && !en_marca)
+        })
+}
+
 impl From<&str> for Text {
     fn from(s: &str) -> Text {
         Text(s.as_bytes().to_vec())
@@ -217,6 +287,28 @@ mod pruebas {
         t.push_code_point(0xD83D);
         t.push_code_point(0xDE00);
         assert_eq!(t.as_str(), Some("😀"));
+    }
+
+    #[test]
+    fn join_conserva_un_surrogate_suelto() {
+        let (a, b) = (Text::from_utf16(&[0x61, 0xD83D]), Text::from_utf16(&[0xDE00]));
+        let mut esperado: Vec<u16> = "=== P1 ===\na".encode_utf16().collect();
+        esperado.push(0xD83D);
+        esperado.extend("\n\n=== P2 ===\n".encode_utf16());
+        esperado.push(0xDE00);
+        assert_eq!(join(&[("P1", &a), ("P2", &b)]).to_utf16(), esperado);
+        assert_eq!(join(&[]), Text::default());
+    }
+
+    #[test]
+    fn solo_se_toleran_espacios_junto_a_la_puntuacion() {
+        let ok = |a: &str, b: &str| only_adds_spaces(&a.into(), &b.into());
+        assert!(ok("oficial (https://x.test/c) y", "oficial ( https://x.test/c ) y"));
+        assert!(ok("a\u{A0}b\r\nc", "a b\nc"));
+        assert!(!ok("oficial", "oficiel"));
+        assert!(!ok("oficial (", "oficial("));
+        assert!(!ok("comunicado", "comu nicado"));
+        assert!(!ok("[[CC-MARCA-001-t]]", "[[CC- MARCA-001-t]]"));
     }
 
     #[test]

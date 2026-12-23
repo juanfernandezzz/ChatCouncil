@@ -21,6 +21,6 @@ pub use panel::{
 };
 pub use reply::{Reply, ReplySender, channel, shutdown, sleep};
 pub use tasks::Tasks;
-pub use text::Text;
+pub use text::{Text, join, only_adds_spaces};
 #[cfg(windows)]
 pub use wry::raw_window_handle;

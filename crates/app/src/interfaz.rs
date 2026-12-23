@@ -3163,7 +3163,7 @@ impl Interfaz {
                 written,
                 present,
                 found,
-            }) if nucleo::revision_pares::solo_espacios_junto_a_puntuacion(texto_, &found) => {
+            }) if chatcog::only_adds_spaces(texto_, &found) => {
                 Pasted {
                     written,
                     present,

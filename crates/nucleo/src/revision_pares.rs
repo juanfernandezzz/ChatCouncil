@@ -4,7 +4,7 @@
 
 use crate::datos;
 use crate::registro::es_blanco;
-use chatcog::Text;
+use chatcog::{Text, only_adds_spaces};
 use std::collections::HashMap;
 // D97 (PART-063 AC2): IndexOf ordinal desde `desde`, demostrado con Verus; parseos.rs usa el mismo.
 use verificado::buscar;
@@ -836,11 +836,8 @@ pub(crate) fn sustituir(texto: &[u16], pares: &[(&str, &[u16])]) -> Vec<u16> {
 }
 
 pub(crate) fn cuerpo_de(respuestas: &[(String, Text)]) -> Vec<u16> {
-    respuestas
-        .iter()
-        .map(|(e, t)| [u(&format!("=== {e} ===\n")), t.to_utf16()].concat())
-        .collect::<Vec<_>>()
-        .join(&u("\n\n")[..])
+    let pares: Vec<(&str, &Text)> = respuestas.iter().map(|(e, t)| (e.as_str(), t)).collect();
+    chatcog::join(&pares).to_utf16()
 }
 
 fn plantilla(nombre: &str) -> Vec<u16> {
@@ -957,71 +954,12 @@ fn sin_marcas_con_saltos(t: &[u16]) -> Vec<u16> {
     r
 }
 
-/// PART-054 (AC2, E1 A): la única tolerancia del pegado. Lo leído pasa si es lo esperado con solo espacios U+0020 o
-/// saltos U+000A agregados junto a un signo de puntuación ASCII y fuera de las marcas [[CC-…]]: ChatGPT vuelve cada URL
-/// un chip y su compositor deja «( https://…». Una letra cambiada, un espacio quitado o uno entre dos letras no pasan.
-pub fn solo_espacios_junto_a_puntuacion(esperado: &Text, leido: &Text) -> bool {
-    solo_espacios(&esperado.to_utf16(), &leido.to_utf16())
-}
-
-fn solo_espacios(esperado: &[u16], leido: &[u16]) -> bool {
-    let blanco = |c: u16| c == b' ' as u16 || c == LF;
-    // Los caracteres que no son blancos, y los blancos antes de cada uno y al final.
-    let partes = |t: &[u16]| {
-        let (mut letras, mut huecos) = (Vec::new(), vec![Vec::new()]);
-        for c in normalizar(t) {
-            if blanco(c) {
-                huecos.last_mut().expect("nunca vacío").push(c);
-            } else {
-                letras.push(c);
-                huecos.push(Vec::new());
-            }
-        }
-        (letras, huecos)
-    };
-    let ((letras, huecos_e), (letras_l, huecos_l)) = (partes(esperado), partes(leido));
-    if letras != letras_l {
-        return false;
-    }
-    // Cada carácter, con el número de la marca [[CC-…]] que lo contiene (0: ninguna).
-    let mut marca = vec![0usize; letras.len()];
-    let (inicio, fin): (Vec<u16>, Vec<u16>) = (
-        "[[CC-".encode_utf16().collect(),
-        "]]".encode_utf16().collect(),
-    );
-    let mut i = 0;
-    while let Some(a) = buscar(&letras, &inicio, i) {
-        let Some(b) = buscar(&letras, &fin, a + inicio.len()) else {
-            break;
-        };
-        marca[a..b + fin.len()].fill(a + 1);
-        i = b + fin.len();
-    }
-    let puntuacion = |k: usize| {
-        letras
-            .get(k)
-            .is_some_and(|&c| c < 128 && (c as u8).is_ascii_punctuation())
-    };
-    huecos_e
-        .iter()
-        .zip(&huecos_l)
-        .enumerate()
-        .all(|(k, (e, l))| {
-            let mut resto = l.iter();
-            let solo_agrega = e.iter().all(|c| resto.any(|d| d == c));
-            let junto = (k > 0 && puntuacion(k - 1)) || puntuacion(k);
-            let en_marca = k > 0 && marca[k - 1] != 0 && marca.get(k) == Some(&marca[k - 1]);
-            e == l || (solo_agrega && junto && !en_marca)
-        })
-}
-
 /// Cuerpos.VerificarEscritura (ESC-010, T21): el error de la revisión de pares escrita en el compositor, o
 /// None si quedó bien. Primero las diez cadenas, buscadas sin las marcas que pueden partirlas;
 /// después la igualdad.
 pub fn verificar_escritura(esperado: &Text, leido: &Text) -> Option<String> {
-    let (e16, l16) = (esperado.to_utf16(), leido.to_utf16());
-    // Igual primero: la tolerancia recorre el texto entero.
-    let leido = if normalizar(&l16) == normalizar(&e16) || solo_espacios(&e16, &l16) {
+    // Igual con blancos de más junto a la puntuación, \r\n o espacio duro: se busca en lo esperado.
+    let leido = if only_adds_spaces(esperado, leido) {
         esperado
     } else {
         leido
@@ -1046,11 +984,12 @@ pub fn verificar_escritura(esperado: &Text, leido: &Text) -> Option<String> {
 /// Cuerpos.VerificarIgualdad (ESC-011, T22): la igualdad carácter por carácter con \r\n y el
 /// espacio duro normalizados; las cuentas son de unidades UTF-16, como string.Length.
 pub fn verificar_igualdad(esperado: &Text, leido: &Text) -> Option<String> {
-    let (esperado, leido) = (esperado.to_utf16(), leido.to_utf16());
-    let final_ = normalizar(&leido);
-    if final_ == normalizar(&esperado) || solo_espacios(&esperado, &leido) {
+    // PART-054 (AC2, E1 A): la única tolerancia del pegado; es la misma con que el motor lo acepta.
+    if only_adds_spaces(esperado, leido) {
         return None;
     }
+    let (esperado, leido) = (esperado.to_utf16(), leido.to_utf16());
+    let final_ = normalizar(&leido);
     let saltos = |t: &[u16]| t.iter().filter(|&&c| c == LF).count() + 1;
     let lineas_prompt = saltos(&sin_cr(&esperado));
     let lineas_compositor = if final_.is_empty() {

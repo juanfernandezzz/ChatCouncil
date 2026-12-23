@@ -926,5 +926,377 @@
       }
     },
     "cargo_nota": "cargo test -p <crate> -- --list y -- --list --ignored, en Windows, desde C:\\cc-repo, rama part-065 (código de 2a476ee)"
+  },
+  "medicion": {
+    "parte": "PART-068 AC7",
+    "fecha": "2026-12-23",
+    "antes": {
+      "exe": "C:\\cc-target\\b65\\ChatCouncil.exe (artefacto ChatCouncil-exe de la corrida 51044746115)",
+      "sha256": "2a00809df41e4d845194510bb018adb988478445e9ba2bab665ec15889b8bb3f",
+      "bytes": 60915200
+    },
+    "despues": {
+      "exe": "C:\\cc-target\\b68\\ChatCouncil.exe (artefacto ChatCouncil-exe de https://github.com/juanfernandezzz/ChatCouncil/actions/runs/51291795931, a40ac79)",
+      "sha256": "7f766b13be18a0d8ed50eece69b08e3ec0c86285b0e6539887eb18110d232fca",
+      "bytes": 60768256
+    },
+    "metodo": "Intercalado (antes, despues) x 3, cada corrida con una carpeta -datos nueva y -paginasdeprueba, tras 60 s seguidos con la CPU de la máquina bajo 10 % de media. Arnés C:\\cc-target\\b68\\medir-corte.ps1: toma de bench/medir.ps1, sin cambiarlas, Esperar-Reposo, Medir-M2 y las que usan; medir.ps1 no se usa directo porque abre la app instalada. El pegado va después de M2, con agent-desktop, y no se envía nada.",
+    "semilla": "Cada carpeta nueva trae el consejo por defecto (sin él la app abre la bienvenida, sin paneles), diagnostico.on y un specs.json igual al del motor salvo el compositor de seis proveedores: con -paginasdeprueba la app usa los selectores reales de cada proveedor y las páginas locales no los tienen. Lo mismo en los dos lados.",
+    "limite": "La séptima página local, informe.html (MiniMax), no tiene compositor en ninguno de los dos binarios: el pegado se mide en seis paneles, no en siete.",
+    "cpuMaquinaAntesDeCorrer": {
+      "unidad": "%",
+      "antes": [
+        8.4,
+        6.3,
+        6
+      ],
+      "despues": [
+        7.6,
+        7.6,
+        7.9
+      ],
+      "medianaAntes": 6.3,
+      "medianaDespues": 7.6
+    },
+    "filas": {
+      "arranque_hasta_el_reposo": {
+        "unidad": "s",
+        "antes": [
+          4.45,
+          3.54,
+          3.92
+        ],
+        "despues": [
+          3.72,
+          3.16,
+          3.49
+        ],
+        "medianaAntes": 3.92,
+        "medianaDespues": 3.49
+      },
+      "arbol_memoria_privada": {
+        "unidad": "MiB",
+        "antes": [
+          474.6,
+          489.6,
+          485.3
+        ],
+        "despues": [
+          483.3,
+          489.9,
+          695.6
+        ],
+        "medianaAntes": 485.3,
+        "medianaDespues": 489.9
+      },
+      "arbol_working_set": {
+        "unidad": "MiB",
+        "antes": [
+          892.4,
+          902.8,
+          897.9
+        ],
+        "despues": [
+          905,
+          885.1,
+          970.6
+        ],
+        "medianaAntes": 897.9,
+        "medianaDespues": 905
+      },
+      "arbol_cpu_60s": {
+        "unidad": "% de la máquina",
+        "antes": [
+          0.52,
+          0.57,
+          0.57
+        ],
+        "despues": [
+          0.32,
+          0.21,
+          0.21
+        ],
+        "medianaAntes": 0.57,
+        "medianaDespues": 0.21
+      },
+      "app_memoria_privada": {
+        "unidad": "MiB",
+        "antes": [
+          103.1,
+          103.1,
+          103.1
+        ],
+        "despues": [
+          103.8,
+          104,
+          103.7
+        ],
+        "medianaAntes": 103.1,
+        "medianaDespues": 103.8
+      },
+      "app_working_set": {
+        "unidad": "MiB",
+        "antes": [
+          108.1,
+          107,
+          106.6
+        ],
+        "despues": [
+          120.3,
+          99.3,
+          108.6
+        ],
+        "medianaAntes": 107,
+        "medianaDespues": 108.6
+      },
+      "app_cpu_60s": {
+        "unidad": "% de la máquina",
+        "antes": [
+          0.18,
+          0.17,
+          0.18
+        ],
+        "despues": [
+          0.1,
+          0.05,
+          0.01
+        ],
+        "medianaAntes": 0.18,
+        "medianaDespues": 0.05
+      },
+      "procesos_del_arbol": {
+        "unidad": "procesos",
+        "antes": [
+          14,
+          14,
+          14
+        ],
+        "despues": [
+          14,
+          14,
+          17
+        ],
+        "medianaAntes": 14,
+        "medianaDespues": 14
+      },
+      "pegado_30000_mediana_de_los_paneles": {
+        "unidad": "ms",
+        "antes": [
+          634.5,
+          581.5,
+          600.5
+        ],
+        "despues": [
+          633,
+          627,
+          606
+        ],
+        "medianaAntes": 600.5,
+        "medianaDespues": 627
+      },
+      "pegado_30000_panel_mas_lento": {
+        "unidad": "ms",
+        "antes": [
+          637,
+          674,
+          664
+        ],
+        "despues": [
+          694,
+          665,
+          676
+        ],
+        "medianaAntes": 664,
+        "medianaDespues": 676
+      },
+      "tamano_exe": {
+        "unidad": "bytes",
+        "antes": 60915200,
+        "despues": 60768256
+      }
+    },
+    "pegado_nueve_corridas_por_lado": {
+      "nota": "Seis pares más, solo del pegado, porque con tres el panel de ChatGPT parecía empeorar 180 ms. Mediana de los seis paneles por corrida.",
+      "antes": [
+        634.5,
+        581.5,
+        600.5,
+        594,
+        607.5,
+        586,
+        602.5,
+        607,
+        567.5
+      ],
+      "despues": [
+        633,
+        627,
+        606,
+        637.5,
+        595.5,
+        617,
+        615,
+        633.5,
+        592
+      ],
+      "medianaAntes": 600.5,
+      "medianaDespues": 617,
+      "ms_texto": {
+        "antes": [
+          {
+            "chatgpt": 490,
+            "muse": 598,
+            "grok": 633,
+            "gemini": 637,
+            "claude": 636,
+            "mistral": 636
+          },
+          {
+            "chatgpt": 459,
+            "claude": 579,
+            "gemini": 581,
+            "mistral": 582,
+            "grok": 636,
+            "muse": 674
+          },
+          {
+            "chatgpt": 466,
+            "claude": 488,
+            "gemini": 601,
+            "mistral": 600,
+            "grok": 617,
+            "muse": 664
+          },
+          {
+            "chatgpt": 556,
+            "gemini": 567,
+            "claude": 568,
+            "grok": 620,
+            "mistral": 620,
+            "muse": 651
+          },
+          {
+            "mistral": 581,
+            "gemini": 584,
+            "muse": 583,
+            "grok": 631,
+            "chatgpt": 649,
+            "claude": 648
+          },
+          {
+            "chatgpt": 570,
+            "claude": 570,
+            "gemini": 573,
+            "mistral": 599,
+            "muse": 680,
+            "grok": 683
+          },
+          {
+            "chatgpt": 551,
+            "claude": 600,
+            "gemini": 603,
+            "grok": 602,
+            "mistral": 603,
+            "muse": 683
+          },
+          {
+            "claude": 604,
+            "gemini": 606,
+            "mistral": 606,
+            "grok": 608,
+            "chatgpt": 656,
+            "muse": 653
+          },
+          {
+            "chatgpt": 551,
+            "claude": 565,
+            "gemini": 568,
+            "mistral": 567,
+            "grok": 597,
+            "muse": 644
+          }
+        ],
+        "despues": [
+          {
+            "chatgpt": 592,
+            "mistral": 627,
+            "gemini": 633,
+            "claude": 633,
+            "grok": 661,
+            "muse": 694
+          },
+          {
+            "gemini": 591,
+            "mistral": 593,
+            "grok": 626,
+            "claude": 628,
+            "muse": 662,
+            "chatgpt": 665
+          },
+          {
+            "grok": 588,
+            "gemini": 590,
+            "mistral": 592,
+            "claude": 620,
+            "chatgpt": 674,
+            "muse": 676
+          },
+          {
+            "chatgpt": 578,
+            "grok": 632,
+            "mistral": 637,
+            "gemini": 638,
+            "claude": 641,
+            "muse": 690
+          },
+          {
+            "gemini": 523,
+            "chatgpt": 566,
+            "claude": 594,
+            "mistral": 597,
+            "grok": 623,
+            "muse": 671
+          },
+          {
+            "muse": 579,
+            "chatgpt": 582,
+            "claude": 615,
+            "mistral": 619,
+            "gemini": 620,
+            "grok": 632
+          },
+          {
+            "chatgpt": 597,
+            "claude": 599,
+            "gemini": 601,
+            "mistral": 629,
+            "grok": 632,
+            "muse": 692
+          },
+          {
+            "chatgpt": 486,
+            "muse": 610,
+            "claude": 631,
+            "gemini": 636,
+            "grok": 636,
+            "mistral": 639
+          },
+          {
+            "claude": 586,
+            "grok": 590,
+            "gemini": 591,
+            "mistral": 593,
+            "chatgpt": 655,
+            "muse": 670
+          }
+        ]
+      }
+    },
+    "lectura": {
+      "mejor": "La CPU del árbol en reposo y la de la app bajan en las tres corridas, sin solaparse. No se buscó cuál de los cambios lo explica.",
+      "pegado": "+16,5 ms (2,7 %) en nueve corridas por lado, menos que los 67 ms de dispersión del mismo binario. Causa probable, no aislada: el script ahora devuelve dos veces el texto que quedó en el compositor (antes una) y cuenta los mensajes, que es lo que compara el envío (PART-067, AC6).",
+      "despues_3": "La corrida 3 de después tuvo 17 procesos en vez de 14 y unos 200 MiB privados más en el árbol; la app sola quedó igual. En las seis corridas añadidas los WebView2 fueron siempre los mismos 13, así que no se repitió. El tipo de los tres procesos no se registró en esa corrida: la causa no está comprobada.",
+      "memoria_app": "La memoria privada de la app sube 0,7 MiB (0,7 %) en las tres corridas, sin solaparse: está por encima del ruido, que es de 0,1 MiB. La causa no se aisló; entre los dos binarios cambian wry 0.57.2 a 0.58.2 y todo el corte."
+    }
   }
 }

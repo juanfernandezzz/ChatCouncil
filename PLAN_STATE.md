@@ -5,7 +5,7 @@ Created: 2026-11-10T05:22:26.876Z
 
 ## Current Part
 
-Next: COMPLETE
+Next: plans/PART69_PLAN.ai.md
 
 ## Parts
 
@@ -338,6 +338,16 @@ Next: COMPLETE
   - Scenario: SCN-068
   - Outcome: El motor pasa sus pruebas en una ventana sin Slint; una DLL de ejemplo lo usa con una llamada por cuadro y se descarga sin dejar nada vivo; salen las pruebas de la Unity; el corte está medido contra la 0.2.54.
   - Evidence: recorded
+
+- [ ] Part 69: plans/PART69_PLAN.ai.md
+  - Scenario: SCN-069
+  - Outcome: El motor vive en github.com/juanfernandezzz/chatcog, público, con un primer commit limpio, sus cuatro checks en verde y main y los tags de versión protegidos; nada en él nombra a la app.
+  - Evidence: pending
+
+- [ ] Part 70: plans/PART70_PLAN.ai.md
+  - Scenario: SCN-070
+  - Outcome: El motor pregunta antes por el resultado de una operación corta; el PR pasó por los cuatro checks; v0.1.0 está publicado y otra app puede usarlo por su tag.
+  - Evidence: pending
 
 ## Notes
 

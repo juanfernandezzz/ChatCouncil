@@ -35,12 +35,18 @@ const CARGADA: i32 = 1;
 const PEGADO: i32 = 2;
 const ENVIADO: i32 = 3;
 
+/// Como la devuelve GetProcAddress, sin su firma.
+type Suelta = unsafe extern "system" fn() -> isize;
+type Start = extern "C" fn(isize) -> i32;
+type Tick = extern "C" fn() -> i32;
+type Orden = extern "C" fn();
+
 struct Dll {
     modulo: HMODULE,
-    start: extern "C" fn(isize) -> i32,
-    tick: extern "C" fn() -> i32,
-    yes: extern "C" fn(),
-    stop: extern "C" fn(),
+    start: Start,
+    tick: Tick,
+    yes: Orden,
+    stop: Orden,
 }
 
 impl Dll {
@@ -53,18 +59,10 @@ impl Dll {
             };
             Ok(Dll {
                 modulo,
-                start: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(busca(s!(
-                    "start"
-                ))?),
-                tick: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(busca(s!(
-                    "tick"
-                ))?),
-                yes: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(busca(s!(
-                    "yes"
-                ))?),
-                stop: std::mem::transmute::<unsafe extern "system" fn() -> isize, _>(busca(s!(
-                    "stop"
-                ))?),
+                start: std::mem::transmute::<Suelta, Start>(busca(s!("start"))?),
+                tick: std::mem::transmute::<Suelta, Tick>(busca(s!("tick"))?),
+                yes: std::mem::transmute::<Suelta, Orden>(busca(s!("yes"))?),
+                stop: std::mem::transmute::<Suelta, Orden>(busca(s!("stop"))?),
             })
         }
     }

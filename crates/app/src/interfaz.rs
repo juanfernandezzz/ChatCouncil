@@ -9,11 +9,10 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use chatcog::specs::provider_name;
-use chatcog::{Browser, PageState, Panel, PasteError, Pasted, Text};
+use chatcog::{Browser, Gateway, PageState, Panel, PasteError, Pasted, Text};
 use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
-use nucleo::dominio::estado_de_sesion;
 use nucleo::puerta::{self, Lectura, Paso, RevisionPares, Situacion};
 use nucleo::ronda::{self, RolesElegidos};
 use slint::{
@@ -301,7 +300,8 @@ pub struct Interfaz {
     pub ids_op: Vec<String>,
     pub cuentas: Rc<VecModel<Cuenta>>,
     pub filas: Rc<VecModel<Fila>>,
-    paginas_cuenta: RefCell<HashMap<String, Rc<Panel>>>,
+    /// Las páginas de «Entrar», aparte de las de la ronda y con el mismo navegador.
+    web_cuentas: Gateway,
     cuenta_visible: RefCell<Option<String>>,
     abriendo: Rc<RefCell<HashSet<String>>>,
     /// PART-032: las páginas de rol creadas, para que la prueba cuente que un doble clic abre una sola.
@@ -359,6 +359,16 @@ fn sufijo_zoom(zoom: Option<i64>) -> String {
         Some(z) if z != 100 => format!(" · Zoom {z} %"),
         _ => String::new(),
     }
+}
+
+/// Los paneles abiertos de esos ids, en su orden.
+fn abiertos<'a>(
+    web: &Gateway,
+    ids: impl IntoIterator<Item = &'a String>,
+) -> Vec<(String, Rc<Panel>)> {
+    ids.into_iter()
+        .filter_map(|id| Some((id.clone(), web.panel(id)?)))
+        .collect()
 }
 
 fn texto(s: &str) -> SharedString {
@@ -673,6 +683,7 @@ impl Interfaz {
             ronda::leer_investigadores(contenido.as_deref(), &refs(&ids_inv), &roles);
         let activos = ronda::consejo(&c, &refs(&investigadores), &roles);
         let plazas = Rc::new(VecModel::from(plazas_de(&ids_inv, &refs(&investigadores))));
+        let web_cuentas = Gateway::new(&specs);
         let i = Interfaz {
             ui,
             datos: o.datos,
@@ -690,7 +701,7 @@ impl Interfaz {
             ids_op,
             cuentas: Rc::new(VecModel::default()),
             filas: Rc::new(VecModel::default()),
-            paginas_cuenta: RefCell::default(),
+            web_cuentas,
             cuenta_visible: RefCell::default(),
             abriendo: Rc::default(),
             paginas_de_rol_creadas: Cell::new(0),
@@ -1074,6 +1085,27 @@ impl Interfaz {
         chatcog::specs::url(&self.specs, id).unwrap_or_else(|| "about:blank".into())
     }
 
+    /// En las pruebas, la descripción de `id` lleva la dirección de su página de prueba.
+    fn dar_direccion(&self, web: &Gateway, id: &str, spec: &str, indice: usize) {
+        use chatcog::json::{self, Value};
+        if !(self.prueba || self.paginas_de_prueba || self.prueba_ronda) {
+            return;
+        }
+        let mut campos = match json::parse(spec) {
+            Some(Value::Object(o)) => o,
+            _ => Vec::new(),
+        };
+        campos.retain(|(k, _)| k.as_str() != Some("newConversationUrl"));
+        let url = self.url_de(id, indice);
+        campos.push((
+            "newConversationUrl".into(),
+            Value::Text(url.as_str().into()),
+        ));
+        let mut b = Vec::new();
+        json::write(&Value::Object(campos), &mut b);
+        web.set_spec(id, &String::from_utf8_lossy(&b));
+    }
+
     fn estado_cuenta(&self, id: &str, estado: &str) {
         for i in 0..self.cuentas.row_count() {
             if let Some(mut c) = self.cuentas.row_data(i)
@@ -1096,7 +1128,7 @@ impl Interfaz {
         self.estado_cuenta(&id, ajustes::ABRIENDO);
         let x = self.clone();
         let _ = slint::spawn_local(async move {
-            if !x.paginas_cuenta.borrow().contains_key(&id) {
+            if x.web_cuentas.panel(&id).is_none() {
                 // Un segundo «Entrar» mientras se crea la página no abre otra encima.
                 let r = {
                     let Some(_marca) = Abriendo::tomar(&x.abriendo, &id) else {
@@ -1118,31 +1150,34 @@ impl Interfaz {
     /// carga. Si la carga falla se quita, y el próximo «Entrar» la abre de nuevo.
     async fn abrir_cuenta(&self, id: &str) -> Result<(), String> {
         let nav = self.navegador()?;
-        let p = Rc::new(
-            crate::crear_panel(&nav, self.ui.window(), "proveedores", self.area_cuenta()).await?,
-        );
-        self.paginas_cuenta
-            .borrow_mut()
-            .insert(id.to_string(), p.clone());
+        let ventana = self.ui.window();
+        let spec = chatcog::specs::page(&self.specs, id).unwrap_or_default();
+        self.dar_direccion(&self.web_cuentas, id, &spec, 0);
+        let carga = crate::con_ventana(|| {
+            let (h, area) = (ventana.window_handle(), self.area_cuenta());
+            self.web_cuentas.open(&nav, &h, "proveedores", id, area)
+        })
+        .await?;
         self.ubicar_cuenta();
         // PART-046: la página que se abre a la vista recibe el teclado; antes se lo daba wry al crearla.
-        if p.is_shown()
+        if let Some(p) = self.web_cuentas.panel(id)
+            && p.is_shown()
             && let Err(e) = p.focus().en_texto()
         {
             eprintln!("La página de {id} no recibió el teclado: {e}");
         }
-        let r = p.navigate(&self.url_de(id, 0)).await;
+        let r = carga.await;
         if r.is_err() {
-            self.paginas_cuenta.borrow_mut().remove(id);
+            self.web_cuentas.close(id);
         }
         r.en_texto()
     }
 
     /// PAN-006: con sesión si la página muestra el compositor de su spec; se le da un margen para montarlo.
     pub async fn comprobar(&self, id: &str) {
-        let Some(p) = self.paginas_cuenta.borrow().get(id).cloned() else {
+        if self.web_cuentas.panel(id).is_none() {
             return;
-        };
+        }
         // Una comprobación más vieja que termina después de una nueva no pisa el estado.
         let vuelta = {
             let mut v = self.vueltas.borrow_mut();
@@ -1150,35 +1185,25 @@ impl Interfaz {
             *n += 1;
             *n
         };
-        let vigente = || self.vueltas.borrow().get(id) == Some(&vuelta);
         self.estado_cuenta(id, ajustes::COMPROBANDO);
-        let spec = chatcog::specs::page(&self.specs, id).unwrap_or_default();
-        let limite = Instant::now() + Duration::from_millis(ajustes::ESPERA_COMPOSITOR_MS);
-        loop {
-            let leido = p.leer_compositor(&spec).await.en_texto();
-            if !vigente() {
-                return;
-            }
-            match leido {
-                Err(e) => {
-                    self.estado_cuenta(id, &ajustes::no_se_pudo_comprobar(&e));
-                    return;
-                }
-                Ok(c) => {
-                    let sesion = estado_de_sesion(c.as_ref());
-                    if sesion == "con-sesion" || Instant::now() > limite {
-                        self.estado_cuenta(id, ajustes::texto_de_sesion(sesion));
-                        return;
-                    }
-                }
-            }
-            if chatcog::sleep(Duration::from_millis(ajustes::REINTENTO_COMPOSITOR_MS))
-                .await
-                .is_err()
-            {
-                return;
-            }
+        let espera = Duration::from_millis(ajustes::ESPERA_COMPOSITOR_MS);
+        let sesion = self.web_cuentas.signed_in(id, espera).await.en_texto();
+        if self.vueltas.borrow().get(id) != Some(&vuelta) {
+            return;
         }
+        match sesion {
+            Ok(true) => self.estado_cuenta(id, ajustes::texto_de_sesion("con-sesion")),
+            Ok(false) => self.estado_cuenta(id, ajustes::texto_de_sesion("sin-sesion")),
+            Err(e) => self.estado_cuenta(id, &ajustes::no_se_pudo_comprobar(&e)),
+        }
+    }
+
+    /// Las páginas de cuenta abiertas.
+    fn cuentas_abiertas(&self) -> Vec<(String, Rc<Panel>)> {
+        abiertos(
+            &self.web_cuentas,
+            self.conocidos.iter().chain(&self.solo_panel),
+        )
     }
 
     fn area_cuenta(&self) -> (f64, f64, f64, f64) {
@@ -1202,7 +1227,7 @@ impl Interfaz {
             && !self.ui.get_capa_abierta()
             && !self.ui.get_menu_abierto()
             && w > 0.0;
-        for (id, p) in self.paginas_cuenta.borrow().iter() {
+        for (id, p) in &self.cuentas_abiertas() {
             let r = if mostrar && visible.as_deref() == Some(id) {
                 p.set_rect(x, y, w, h)
                     .map(|()| p.bring_to_front())
@@ -1218,7 +1243,7 @@ impl Interfaz {
 
     /// Las páginas nativas no son parte del árbol: al salir de la vista se esconden.
     fn ocultar_cuentas(&self) {
-        for p in self.paginas_cuenta.borrow().values() {
+        for (_, p) in &self.cuentas_abiertas() {
             let _ = apartar(p);
         }
     }
@@ -1349,7 +1374,7 @@ impl Interfaz {
                 "pagina" => self.panel_visible().is_some_and(|p| p.focus().is_ok()),
                 "cuenta-pagina" => {
                     let id = self.cuenta_visible.borrow().clone();
-                    id.and_then(|id| self.paginas_cuenta.borrow().get(&id).cloned())
+                    id.and_then(|id| self.web_cuentas.panel(&id))
                         .is_some_and(|p| p.focus().is_ok())
                 }
                 otra => self.ui.invoke_enfocar(texto(otra)),
@@ -1926,7 +1951,9 @@ impl Interfaz {
     /// como «Recargar la página» pero con un navegador nuevo.
     fn reabrir_paneles(&self, r: &Rc<Ronda>) {
         r.paneles.borrow_mut().clear();
-        self.paginas_cuenta.borrow_mut().clear();
+        for (id, _) in self.cuentas_abiertas() {
+            self.web_cuentas.close(&id);
+        }
         *self.navegador.borrow_mut() = None;
         self.resultado(
             "El navegador de los paneles se cerró solo y se volvió a abrir.",

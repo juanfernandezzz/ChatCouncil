@@ -469,7 +469,6 @@ pub(crate) fn tipo_de_caida(k: i32) -> &'static str {
         .unwrap_or("UNKNOWN_PROCESS_EXITED")
 }
 
-/// PAN-005: `/(logout|log-out|signout|sign-out)(\b|/|\?|$)`, sin distinguir mayúsculas, como panel.cpp.
 /// Lo que un programa puede abrir en un panel: una página de internet o una en blanco, nunca un archivo ni un script.
 fn se_puede_abrir(url: &str) -> bool {
     url.eq_ignore_ascii_case("about:blank")
@@ -478,6 +477,7 @@ fn se_puede_abrir(url: &str) -> bool {
             .is_some_and(|e| e.eq_ignore_ascii_case("https://"))
 }
 
+/// PAN-005: `/(logout|log-out|signout|sign-out)(\b|/|\?|$)`, sin distinguir mayúsculas, como panel.cpp.
 pub(crate) fn es_cierre_de_sesion(url: &str) -> bool {
     let url = url.to_ascii_lowercase();
     let b = url.as_bytes();

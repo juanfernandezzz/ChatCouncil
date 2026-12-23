@@ -316,23 +316,27 @@ fn escribir_paginas_de_prueba(datos: &Path) -> Result<PathBuf, String> {
     Ok(carpeta)
 }
 
-/// Crea el panel en cuanto la ventana existe: su handle aparece recién después de una vuelta del
+/// Crea un panel en cuanto la ventana existe: su handle aparece recién después de una vuelta del
 /// bucle tras show() (documentación de slint::Window::window_handle, 1.18).
-async fn crear_panel(
-    navegador: &Browser,
-    ventana: &slint::Window,
-    perfil: &str,
-    rect: (f64, f64, f64, f64),
-) -> Result<Panel, String> {
+async fn con_ventana<T>(mut crear: impl FnMut() -> Result<T, chatcog::Error>) -> Result<T, String> {
     let mut ultimo = String::new();
     for _ in 0..200 {
-        match navegador.create_panel(&ventana.window_handle(), perfil, rect) {
+        match crear() {
             Ok(p) => return Ok(p),
             Err(e) => ultimo = del_motor::error(&e),
         }
         chatcog::sleep(Duration::from_millis(10)).await.en_texto()?;
     }
     Err(ultimo)
+}
+
+async fn crear_panel(
+    navegador: &Browser,
+    ventana: &slint::Window,
+    perfil: &str,
+    rect: (f64, f64, f64, f64),
+) -> Result<Panel, String> {
+    con_ventana(|| navegador.create_panel(&ventana.window_handle(), perfil, rect)).await
 }
 
 fn con_autoprueba(salida: PathBuf, arranque: Instant) -> i32 {

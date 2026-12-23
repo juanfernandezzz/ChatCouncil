@@ -3163,13 +3163,11 @@ impl Interfaz {
                 written,
                 present,
                 found,
-            }) if chatcog::only_adds_spaces(texto_, &found) => {
-                Pasted {
-                    written,
-                    present,
-                    found,
-                }
-            }
+            }) if chatcog::only_adds_spaces(texto_, &found) => Pasted {
+                written,
+                present,
+                found,
+            },
             Err(f) => {
                 return Some(
                     self.explicar_fallo(&p, &spec, id, etapa, texto_, f, cuerpo.is_some())

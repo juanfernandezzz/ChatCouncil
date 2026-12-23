@@ -18,6 +18,8 @@ const ESPERA_ESCRIBIR: Duration = Duration::from_secs(60);
 
 /// La spec mínima que el script de página necesita para un textarea (la de Autoprueba.cs).
 const SPEC_TEXTAREA: &str = "{\"composer\":{\"selector\":\"#compositor\",\"kind\":\"textarea\"},\"escritura\":\"insertText\",\"assistantMessage\":{\"selector\":\".respuesta\",\"pick\":\"last\"},\"completion\":{\"kind\":\"quiescence\",\"quiescenceMs\":10000},\"version\":1}";
+/// La de ronda.html, con su botón de enviar.
+const SPEC_ENVIO: &str = "{\"composer\":{\"selector\":\"#compositor\",\"kind\":\"textarea\"},\"escritura\":\"insertText\",\"submit\":{\"kind\":\"click\",\"selector\":\"#enviar\"},\"assistantMessage\":{\"selector\":\".respuesta\",\"pick\":\"last\"},\"userMessage\":{\"selector\":\".usuario\"},\"completion\":{\"kind\":\"quiescence\",\"quiescenceMs\":1500},\"version\":1}";
 
 /// La spec mínima de tests/paginas/varios.html, con el pick que se prueba.
 fn spec_varios(pick: &str) -> String {
@@ -1403,10 +1405,30 @@ async fn perfiles(
     );
     drop(c);
 
+    let enviar = async |spec: &str, t: &Text| p.pulsar_enviar(spec, t).await;
+
+    // PART-067 (AC6), antes del cambio: la página agrega un espacio después de «(», la app acepta el pegado por la
+    // tolerancia de la revisión de pares, y el envío no sale porque compara con el texto de antes.
+    p.navigate(&format!("{ORIGEN}ronda.html?chip=1"))
+        .await
+        .en_texto()?;
+    let texto = Text::from("Ver el comunicado oficial (https://example.org/c) y seguir.");
+    let pegado = p
+        .escribir_detallado(SPEC_ENVIO, &texto, ESPERA_ESCRIBIR)
+        .await;
+    let aceptado = matches!(&pegado, Err(chatcog::PasteError::Changed { found, .. })
+        if chatcog::only_adds_spaces(&texto, found));
+    let envio = enviar(SPEC_ENVIO, &texto).await;
+    a.anotar(
+        aceptado && matches!(&envio, Ok((estado, _)) if estado == "compositor-distinto"),
+        "antes de PART-067: el espacio que agrega la página deja pegar y no deja enviar",
+        &format!("{pegado:?}; {envio:?}"),
+    );
+
     // ESC-016 (ADR-0011): en las pruebas solo se envía en las páginas de prueba; en otro host se niega antes de
     // tocar la página.
     p.navigate("about:blank").await.en_texto()?;
-    let envio = p.pulsar_enviar("{}", &"x".into()).await;
+    let envio = enviar("{}", &"x".into()).await;
     a.anotar(
         envio.as_ref().is_err_and(|e| {
             del_motor::error(&e.error)

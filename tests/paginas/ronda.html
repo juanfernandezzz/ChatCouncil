@@ -40,6 +40,12 @@
     document.getElementById("compositor").addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviarPagina("enter"); }
     });
+    // PART-067 (AC6): un compositor que agrega un espacio después de «(», como el chip que ChatGPT hace con cada enlace.
+    if (new URLSearchParams(location.search).get("chip") === "1") {
+      document.getElementById("compositor").addEventListener("input", (e) => {
+        e.target.value = e.target.value.replace(/\((?=\S)/g, "( ");
+      });
+    }
     if (new URLSearchParams(location.search).get("sucio") === "1") {
       const r = document.createElement("div");
       r.className = "respuesta";

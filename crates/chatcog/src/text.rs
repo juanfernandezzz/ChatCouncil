@@ -291,7 +291,10 @@ mod pruebas {
 
     #[test]
     fn join_conserva_un_surrogate_suelto() {
-        let (a, b) = (Text::from_utf16(&[0x61, 0xD83D]), Text::from_utf16(&[0xDE00]));
+        let (a, b) = (
+            Text::from_utf16(&[0x61, 0xD83D]),
+            Text::from_utf16(&[0xDE00]),
+        );
         let mut esperado: Vec<u16> = "=== P1 ===\na".encode_utf16().collect();
         esperado.push(0xD83D);
         esperado.extend("\n\n=== P2 ===\n".encode_utf16());
@@ -303,7 +306,10 @@ mod pruebas {
     #[test]
     fn solo_se_toleran_espacios_junto_a_la_puntuacion() {
         let ok = |a: &str, b: &str| only_adds_spaces(&a.into(), &b.into());
-        assert!(ok("oficial (https://x.test/c) y", "oficial ( https://x.test/c ) y"));
+        assert!(ok(
+            "oficial (https://x.test/c) y",
+            "oficial ( https://x.test/c ) y"
+        ));
         assert!(ok("a\u{A0}b\r\nc", "a b\nc"));
         assert!(!ok("oficial", "oficiel"));
         assert!(!ok("oficial (", "oficial("));

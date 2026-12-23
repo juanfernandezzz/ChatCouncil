@@ -158,7 +158,7 @@ pub(crate) mod pruebas {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    /// El HttpFalso de la Unity (PuertaPruebas.cs:42).
+    /// Un servidor falso.
     #[derive(Default)]
     pub(crate) struct HttpFalso {
         pub pedidos: AtomicUsize,
@@ -191,7 +191,7 @@ pub(crate) mod pruebas {
 
     const DIEZ: Duration = Duration::from_secs(10);
 
-    // VER-009: PuertaPruebas.cs:278 (CadaUrlSeComprueba).
+    // VER-009: cada URL se comprueba.
     #[test]
     fn urls_cada_url_se_comprueba() {
         let http = HttpFalso::default();
@@ -208,9 +208,9 @@ pub(crate) mod pruebas {
         );
     }
 
-    // Caso de falla de PART-009: un tiempo agotado se informa como en la Unity y no cuelga la ronda.
+    // Caso de falla de PART-009: un tiempo agotado se informa y no cuelga la ronda.
     #[test]
-    fn urls_un_tiempo_agotado_se_informa_como_en_la_unity() {
+    fn urls_un_tiempo_agotado_se_informa() {
         let inicio = Instant::now();
         assert_eq!(
             comprobar_url("https://lenta.org", &HttpMudo, Duration::from_millis(50)),
@@ -224,7 +224,7 @@ pub(crate) mod pruebas {
         assert_eq!(format!("{} s", DIEZ.as_secs_f64()), "10 s");
     }
 
-    // INV-VER-003: PuertaPruebas.cs:291 (LasUrlsLocalesOConOtroEsquemaNoSePiden).
+    // INV-VER-003: las URL locales o con otro esquema no se piden.
     #[test]
     fn urls_las_locales_o_con_otro_esquema_no_se_piden() {
         let http = HttpFalso::default();
@@ -260,7 +260,7 @@ pub(crate) mod pruebas {
             "http://nas.lan/",
             "http://router.home.arpa/",
             "http://api.internal/",
-            // Más allá de la Unity: formas que nombran lo mismo.
+            // Formas que nombran lo mismo.
             "http://localhost./",
             "http://127.1/",
             "http://usuario:clave@127.0.0.1/",

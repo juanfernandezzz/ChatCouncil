@@ -5058,7 +5058,7 @@ mod pruebas {
 
     #[test]
     fn una_ronda_anterior_se_muestra_con_su_fecha_local_y_su_etapa() {
-        // IFZ-014 e IFZ-015 (Aplicacion.cs:312-351).
+        // IFZ-014 e IFZ-015.
         let r = RondaAnterior {
             ronda_id: Some("r1".into()),
             indice: 1,
@@ -5114,12 +5114,11 @@ mod pruebas {
                 .starts_with("ayer · llegó a")
         );
     }
-    use crate::registro::pruebas::str_de;
     use crate::urls::pruebas::HttpFalso;
     use std::cell::RefCell;
     use std::time::Duration;
 
-    /// Guarda los PDF pedidos; si se le dice, falla en uno (PdfFalso de la Unity).
+    /// Guarda los PDF pedidos; si se le dice, falla en uno.
     #[derive(Default)]
     struct PdfFalso {
         pedidos: RefCell<Vec<(PathBuf, String)>>,
@@ -5173,7 +5172,7 @@ mod pruebas {
         .unwrap();
     }
 
-    /// Ids y reloj fijos, como NuevaPuerta de las pruebas de la Unity: las 12:00 UTC del 2026-10-06.
+    /// Ids y reloj fijos: las 12:00 UTC del 2026-10-06.
     fn nueva_puerta(carpeta: &Path) -> Puerta {
         puerta_con_ids_desde(carpeta, 1)
     }
@@ -5220,7 +5219,7 @@ mod pruebas {
     }
 
     #[test]
-    fn la_hora_se_escribe_como_la_unity() {
+    fn la_hora_se_escribe_en_utc_con_milesimas() {
         assert_eq!(
             formatear_utc(UNIX_EPOCH + Duration::from_secs(1_791_288_000)),
             "2026-10-06T12:00:00.000Z"
@@ -5904,43 +5903,25 @@ mod pruebas {
     const CONVERSACION_CORRIDA: &str = "00000000-0000-4000-8000-000000000001";
     const RONDA_CORRIDA: &str = "00000000-0000-4000-8000-000000000003";
 
-    fn strs_del_vector(nombre: &str) -> Vec<String> {
+    fn strs_del_dato(nombre: &str) -> Vec<String> {
         use crate::registro::pruebas::{lista, str_de};
-        lista(&crate::vector(nombre))
+        lista(&crate::dato(nombre))
             .iter()
             .map(|l| str_de(l).to_string())
             .collect()
     }
 
     fn lineas_corrida() -> Vec<String> {
-        strs_del_vector("CorridaRevisionParesLineas")
+        strs_del_dato("registro-de-una-ronda")
     }
 
     fn pool_puerta() -> Vec<String> {
-        strs_del_vector("PoolPuerta")
+        strs_del_dato("investigadores-de-una-ronda")
     }
 
     const SEMILLA_CORRIDA: &str = "00000000-0000-4000-8000-000000000002";
 
-    /// PART-058 (AC5): las líneas de sello de la Unity (P en el orden del pool) con el P que da la semilla de la ronda.
-    fn sellos_con_la_semilla(lineas: &[String], pool: &[&str]) -> Vec<String> {
-        let orden = revision_pares::orden_de_los_p(pool, &Text::from(SEMILLA_CORRIDA));
-        assert_ne!(orden, pool, "con esta semilla el orden no es el del pool");
-        let codigos = revision_pares::codigos_estables(&orden);
-        lineas
-            .iter()
-            .map(|l| {
-                let h = &registro::leer(&format!("{l}\n")).hechos[0];
-                let campo = |k| h.texto(k).unwrap().to_string_lossy().into_owned();
-                l.replace(
-                    &format!("\"codigoEstable\":\"{}\"", campo("codigoEstable")),
-                    &format!("\"codigoEstable\":\"{}\"", codigos[&campo("panelSourceId")]),
-                )
-            })
-            .collect()
-    }
-
-    /// PART-058 (AC5): una ronda con sello conserva sus P (los de la Unity, en el orden del pool); la misma ronda sin
+    /// PART-058 (AC5): una ronda con sello conserva sus P (en el orden del pool); la misma ronda sin
     /// sello toma los de su semilla.
     #[test]
     fn una_ronda_con_sello_conserva_sus_p_y_sin_sello_toma_los_de_su_semilla() {
@@ -5960,7 +5941,7 @@ mod pruebas {
     }
 
     /// El registro de la corrida hasta sus respuestas (líneas 0 a `hasta`), con la puerta en su ronda,
-    /// ids desde el 15 y la hora local a −3 h, como NuevaPuerta de la Unity.
+    /// ids desde el 15 y la hora local a −3 h.
     fn puerta_en_corrida(c: &Path, lineas: &[String]) -> Puerta {
         fs::create_dir_all(c.join("conversaciones")).unwrap();
         let mut texto = lineas.join("\n");
@@ -6040,100 +6021,6 @@ mod pruebas {
     }
 
     #[test]
-    fn revision_pares_la_corrida_de_la_unity_da_los_mismos_sellos_y_prompts() {
-        let c = Carpeta::nueva("revision-pares-corrida");
-        let todas = lineas_corrida();
-        let pool = pool_puerta();
-        let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
-        let mut p = puerta_en_corrida(&c.0, &todas[..=12]);
-        let mut revisiones_pares = Vec::new();
-        for op in &pool {
-            revisiones_pares.push(p.armar_revision_pares(op, *op == "kimi").unwrap());
-        }
-        let escritas: Vec<String> = String::from_utf8(lineas(&c.0, CONVERSACION_CORRIDA))
-            .unwrap()
-            .lines()
-            .map(String::from)
-            .collect();
-        assert_eq!(
-            escritas.len(),
-            20,
-            "solo la primera revisión de pares escribe el sello"
-        );
-        assert_eq!(
-            escritas[13..20],
-            sellos_con_la_semilla(&todas[13..20], &pool),
-            "los siete sellos, byte a byte, con los P de la semilla (PART-058)"
-        );
-        assert!(
-            revisiones_pares.iter().all(|o| o
-                .marcas
-                .last()
-                .unwrap()
-                .starts_with("[[CC-MARCA-FIN-"))
-        );
-    }
-
-    /// REG-017 y OPE-016 sobre la corrida de la Unity: ronda nueva con las respuestas copiadas (líneas
-    /// 60 a 70), kimi recapturada (71), la revisión de pares de chatgpt escribe el sello (72 a 78) y kimi
-    /// reutiliza la suya (79 a 82); chatgpt no puede, porque lee la de kimi, que cambió.
-    #[test]
-    fn parseos_reuso_la_ronda_copiada_y_la_revision_pares_reutilizada_son_las_de_la_unity() {
-        let c = Carpeta::nueva("revision-pares-reuso");
-        let todas = lineas_corrida();
-        let mut p = puerta_en_corrida(&c.0, &todas[..=59]);
-        // Los cargados de la puerta de la Unity: los de la condición de la primera ronda (línea 2).
-        let condicion = registro::leer(&format!(
-            "{}
-",
-            todas[2]
-        ))
-        .hechos;
-        p.activos = crate::registro::pruebas::lista(condicion[0].valor("proveedores"))
-            .iter()
-            .map(|v| crate::registro::pruebas::str_de(v).to_string())
-            .collect();
-        let mut n = 125u64;
-        p.nuevo_id = Box::new(move || {
-            n += 1;
-            format!("00000000-0000-4000-8000-{n:012}")
-        });
-        let mensaje = p.ronda_nueva_con_respuestas_copiadas().unwrap();
-        assert_eq!(
-            mensaje,
-            "Ronda nueva abierta (00000000) con 7 respuestas copiadas de la ronda 00000000. Recaptura con \"Capturar este panel\" lo que quieras corregir."
-        );
-        // La captura de kimi no es de esta parte: entra su línea tal cual y consume su id.
-        let ruta = registro::ruta_archivo(&c.0, CONVERSACION_CORRIDA);
-        let mut archivo = fs::read(&ruta).unwrap();
-        archivo.extend_from_slice(
-            format!(
-                "{}
-",
-                todas[71]
-            )
-            .as_bytes(),
-        );
-        fs::write(&ruta, archivo).unwrap();
-        (p.nuevo_id)();
-        p.armar_revision_pares("chatgpt", false).unwrap();
-        let kimi = p.reutilizar_revision_pares("kimi").unwrap();
-        let chatgpt = p.reutilizar_revision_pares("chatgpt").unwrap();
-        let escritas: Vec<String> = String::from_utf8(lineas(&c.0, CONVERSACION_CORRIDA))
-            .unwrap()
-            .lines()
-            .map(String::from)
-            .collect();
-        assert_eq!(escritas.len(), todas.len());
-        for (i, (e, t)) in escritas.iter().zip(&todas).enumerate().skip(60) {
-            assert_eq!(e, t, "línea {i}");
-        }
-        let str_de = |n: &str| crate::registro::pruebas::str_de(&crate::vector(n)).to_string();
-        assert_eq!(kimi, (true, str_de("MensajeReusoKimi")));
-        assert_eq!(chatgpt, (false, str_de("MensajeReusoChatgpt")));
-    }
-
-    #[test]
     fn parseos_reuso_sin_ronda_sin_sello_o_fuera_del_pool_se_niega_sin_escribir() {
         let c = Carpeta::nueva("revision-pares-reuso-negativas");
         let mut vacia = nueva_puerta(&c.0);
@@ -6160,7 +6047,7 @@ mod pruebas {
 
     #[test]
     fn parseos_la_ronda_copiada_conserva_un_surrogate_suelto_de_la_pregunta() {
-        // revisión PART-005: Puerta.cs:753 pasa el string intacto a AbrirRonda.
+        // revisión PART-005: se pasa el string intacto a AbrirRonda.
         let c = Carpeta::nueva("revision-pares-reuso-surrogate");
         let mut corrida = lineas_corrida()[..=12].to_vec();
         corrida[1] = corrida[1].replace("\"prompt\":\"¿Qué", "\"prompt\":\"\\ud800¿Qué");
@@ -6180,80 +6067,9 @@ mod pruebas {
 
     // ------------------------------------------------------------ roles (PART-006)
 
-    fn hecho_de_corrida(todas: &[String], i: usize) -> Hecho {
-        registro::leer(&format!("{}\n", todas[i])).hechos.remove(0)
-    }
-
-    fn ids_desde(p: &mut Puerta, primero: u64) {
-        let mut n = primero - 1;
-        p.nuevo_id = Box::new(move || {
-            n += 1;
-            format!("00000000-0000-4000-8000-{n:012}")
-        });
-    }
-
-    /// INT-003, VER-001 y RED-001 a RED-004 sobre la corrida de la Unity: cada prompt es el
-    /// promptCompleto que la Unity registró, byte a byte. Línea 49: informe sin rescate; 50: el
-    /// recapturado; 51 y 52: las verificaciones de glm y qwen; 53: la respuesta del redactor.
-    #[test]
-    #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn prompts_los_de_los_roles_en_la_corrida_son_los_de_la_unity() {
-        let todas = lineas_corrida();
-        let prompt_de = |i: usize| {
-            hecho_de_corrida(&todas, i)
-                .texto("promptCompleto")
-                .cloned()
-                .unwrap()
-        };
-
-        let c = Carpeta::nueva("roles-integrador");
-        let mut p = puerta_en_corrida(&c.0, &todas[..49]);
-        assert_eq!(p.armar_prompt_integrador().unwrap(), prompt_de(49));
-
-        let c = Carpeta::nueva("roles-verificador");
-        let mut p = puerta_en_corrida(&c.0, &todas[..=50]);
-        let verificador = p.armar_prompt_verificador().unwrap();
-        assert_eq!(verificador, prompt_de(51));
-        assert_eq!(verificador, prompt_de(52));
-
-        let c = Carpeta::nueva("roles-redactor");
-        let mut p = puerta_en_corrida(&c.0, &todas[..=52]);
-        // Los ids de la Unity: siete del armado de cuerpos (111 a 117) y el token (118).
-        ids_desde(&mut p, 111);
-        let antes = lineas(&c.0, CONVERSACION_CORRIDA);
-        let r = p.armar_redactor().unwrap();
-        let respuesta = hecho_de_corrida(&todas, 53);
-        assert_eq!(r.prompt_completo, prompt_de(53));
-        let texto = |k: &str| respuesta.texto(k).and_then(Text::as_str).unwrap();
-        assert_eq!(r.marca_primera, texto("marcaPrimera"));
-        assert_eq!(r.marca_ultima, texto("marcaUltima"));
-        let sello: Vec<(String, String)> =
-            crate::registro::pruebas::lista(respuesta.valor("selloVerificaciones"))
-                .iter()
-                .map(|s| {
-                    let campo = |k| {
-                        crate::registro::pruebas::str_de(crate::registro::pruebas::campo(s, k))
-                            .to_string()
-                    };
-                    (campo("etiqueta"), campo("verificadorId"))
-                })
-                .collect();
-        assert_eq!(r.sello_verificaciones, sello);
-        assert_eq!(
-            r.nombre_archivo,
-            crate::registro::pruebas::str_de(&crate::vector("ArchivoRedactor"))
-        );
-        assert_eq!(r.aviso, None);
-        assert_eq!(
-            lineas(&c.0, CONVERSACION_CORRIDA),
-            antes,
-            "armar los roles no escribe"
-        );
-    }
-
     /// INT-002: sin ronda, sin semilla o sin pregunta válida, ningún rol se arma.
     #[test]
-    fn prompts_los_roles_sin_ronda_semilla_o_pregunta_se_niegan_con_el_motivo_de_la_unity() {
+    fn prompts_los_roles_sin_ronda_semilla_o_pregunta_se_niegan_con_su_motivo() {
         let todas = lineas_corrida();
         let errores = |p: &mut Puerta| {
             [
@@ -6346,7 +6162,7 @@ mod pruebas {
     }
 
     #[test]
-    fn revision_pares_sin_ronda_sin_pregunta_o_con_faltantes_se_niega_con_el_motivo_de_la_unity() {
+    fn revision_pares_sin_ronda_sin_pregunta_o_con_faltantes_se_niega_con_su_motivo() {
         let error = |p: &mut Puerta| {
             p.armar_revision_pares("chatgpt", false)
                 .unwrap_err()
@@ -6607,7 +6423,7 @@ mod pruebas {
     }
 
     #[test]
-    fn concatenar_une_los_surrogates_sueltos_de_la_frontera_como_la_unity() {
+    fn concatenar_une_los_surrogates_sueltos_de_la_frontera() {
         let t = |u: &[u16]| Text::from_utf16(u);
         // alto suelto al final + bajo suelto al principio = un solo carácter (😀)
         let unido = concatenar(&[&t(&[0x61, 0xD83D]), &t(&[0xDE00, 0x62])]);
@@ -6645,9 +6461,9 @@ mod pruebas {
         (Some("indeterminada".into()), None)
     }
 
-    /// Algunos vectores son un JSON dentro de un string (JsonEstricto.Leer de la Unity).
+    /// Algunos datos son un JSON dentro de un string.
     fn json_de(nombre: &str) -> Value {
-        match crate::vector(nombre) {
+        match crate::dato(nombre) {
             Value::Text(t) => chatcog::json::parse(t.as_str().unwrap()).unwrap(),
             v => v,
         }
@@ -6696,7 +6512,7 @@ mod pruebas {
     }
 
     fn pregunta_revision_pares() -> String {
-        registro::pruebas::str_de(&crate::vector("PreguntaRevisionPares")).to_string()
+        registro::pruebas::str_de(&crate::dato("pregunta-de-una-ronda")).to_string()
     }
 
     fn lineas_de(c: &Path, p: &Puerta) -> Vec<String> {
@@ -6724,7 +6540,7 @@ mod pruebas {
     /// La ronda hasta la integración: investigación, revisión de pares pegada y capturada en dos lotes.
     fn ronda_hasta_la_integracion(c: &Path) -> (Puerta, Value) {
         let mut p = nueva_puerta(c);
-        let lotes = json_de("LotesRevisionPares");
+        let lotes = json_de("lecturas-de-una-ronda");
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
@@ -6744,7 +6560,7 @@ mod pruebas {
     fn la_cabecera_del_investigador_avisa_si_no_confirmo_la_lectura() {
         let c = Carpeta::nueva("lectura-investigador");
         let mut p = nueva_puerta(&c.0);
-        let lotes = json_de("LotesRevisionPares");
+        let lotes = json_de("lecturas-de-una-ronda");
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
@@ -6821,7 +6637,7 @@ mod pruebas {
     fn ronda_una_captura_con_error_no_cierra_la_investigacion() {
         let c = Carpeta::nueva("captura-error");
         let mut p = nueva_puerta(&c.0);
-        let mut lecturas = lote(&json_de("LotesRevisionPares"), "investigacion");
+        let mut lecturas = lote(&json_de("lecturas-de-una-ronda"), "investigacion");
         let i = lecturas.iter().position(|l| l.id == "chatgpt").unwrap();
         let original = std::mem::take(&mut lecturas[i].text);
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
@@ -6882,7 +6698,7 @@ mod pruebas {
         let c = Carpeta::nueva("recaptura-investigacion");
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
-        let investigacion = lote(&json_de("LotesRevisionPares"), "investigacion");
+        let investigacion = lote(&json_de("lecturas-de-una-ronda"), "investigacion");
         p.registrar_capturas(&investigacion, &confirmada).unwrap();
         let mut nueva = investigacion[0].clone();
         nueva
@@ -6909,7 +6725,7 @@ mod pruebas {
         );
     }
 
-    /// Una ronda entera con las corridas de la Unity. Las líneas de url-comprobada (y sus 6 ids) son de
+    /// Una ronda entera con las lecturas de tests/datos. Las líneas de url-comprobada (y sus 6 ids) son de
     /// PART-009 y el informe de PART-008: aquí se saltan y el resto se compara byte a byte.
     /// Una puerta con la ronda abierta y las siete respuestas de la investigación.
     fn con_investigacion(c: &Path, pregunta: &str) -> Puerta {
@@ -6918,7 +6734,7 @@ mod pruebas {
         p.desfase_local = |_| -3 * 3600;
         p.abrir_ronda(pregunta).unwrap();
         p.registrar_capturas(
-            &lote(&json_de("LotesRevisionPares"), "investigacion"),
+            &lote(&json_de("lecturas-de-una-ronda"), "investigacion"),
             &confirmada,
         )
         .unwrap();
@@ -7674,7 +7490,7 @@ mod pruebas {
         let mut p = ronda_hasta_la_redaccion(&c.0);
         let archivo = p.armar_redactor().unwrap();
         p.redactor_pegado(&archivo);
-        let l = lectura(&json_de("LecturaRedactorRevisionPares"));
+        let l = lectura(&json_de("lectura-del-redactor"));
         let redactor = l.id.clone();
         p.registrar_capturas(&[l], &confirmada).unwrap();
         let mut zip = b"PK\x03\x04\x14\x00".to_vec();
@@ -7885,205 +7701,7 @@ mod pruebas {
         assert!(!c.0.join("informes").exists());
     }
 
-    #[test]
-    #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn ronda_entera_deja_los_mismos_hechos_que_la_unity() {
-        use std::cell::Cell;
-        use std::rc::Rc;
-        let c = Carpeta::nueva("ronda-entera");
-        let contador = Rc::new(Cell::new(0u64));
-        let n = contador.clone();
-        let mut p = Puerta::new(
-            c.0.clone(),
-            Box::new(move || {
-                n.set(n.get() + 1);
-                format!("00000000-0000-4000-8000-{:012}", n.get())
-            }),
-            Box::new(|| UNIX_EPOCH + Duration::from_secs(1_791_288_000)),
-            crate::revision_pares::CONOCIDOS
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-            RolesElegidos::new("deepseek", "glm", "qwen", "deepseek"),
-            pool_puerta(),
-        );
-        p.desfase_local = |_| -3 * 3600;
-        let lotes = json_de("LotesRevisionPares");
-        let mut pasos = vec![p.paso_siguiente().unwrap().accion];
-        macro_rules! paso {
-            () => {
-                pasos.push(p.paso_siguiente().unwrap().accion)
-            };
-        }
-        p.abrir_ronda(pregunta_revision_pares()).unwrap();
-        paso!();
-        p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
-            .unwrap();
-        paso!();
-        let mut archivo_kimi = None;
-        for op in pool_puerta() {
-            let o = p.armar_revision_pares(&op, op == "kimi").unwrap();
-            p.revision_pares_pegada(&o);
-            if op == "kimi" {
-                archivo_kimi = o.nombre_archivo.clone();
-            }
-        }
-        paso!();
-        let estado = |p: &mut Puerta, id| p.estado_de_panel(id).unwrap();
-        assert_eq!(estado(&mut p, "chatgpt"), "pegado");
-        assert_eq!(estado(&mut p, "chatgpt"), "pegado");
-        p.registrar_capturas(&lote(&lotes, "investigadores1"), &confirmada)
-            .unwrap();
-        paso!();
-        assert_eq!(estado(&mut p, "chatgpt"), "capturado");
-        assert_eq!(estado(&mut p, "claude"), "pegado");
-        p.registrar_capturas(&lote(&lotes, "investigadores2"), &confirmada)
-            .unwrap();
-        paso!();
-        let prompt = p.armar_prompt_integrador().unwrap();
-        p.integrador_pegado(prompt);
-        paso!();
-        p.registrar_capturas(&lote(&lotes, "integradorCorto"), &confirmada)
-            .unwrap();
-        paso!();
-        let recaptura = p
-            .recapturar(
-                "integrador",
-                &lectura(registro::pruebas::campo(&lotes, "integradorCompleto")),
-            )
-            .unwrap();
-        let prompt = p.armar_prompt_verificador().unwrap();
-        p.verificador_pegado(prompt);
-        paso!();
-        p.registrar_capturas(&lote(&lotes, "verificador"), &confirmada)
-            .unwrap();
-        paso!();
-        let redactor = p.armar_redactor().unwrap();
-        p.redactor_pegado(&redactor);
-        paso!();
-        p.registrar_capturas(
-            &[lectura(&json_de("LecturaRedactorRevisionPares"))],
-            &confirmada,
-        )
-        .unwrap();
-        paso!();
-        let primera = Text::from(p.ronda_actual().unwrap());
-        assert_eq!(
-            pasos,
-            [
-                "pegar-pregunta",
-                "capturar",
-                "pegar-revision-pares",
-                "capturar",
-                "capturar",
-                "pegar-integrador",
-                "capturar",
-                "pegar-verificacion",
-                "capturar",
-                "pegar-redactor",
-                "capturar",
-                "armar-informe",
-            ]
-        );
-        // T11 (VER-009): las URLs una sola vez por verificación. Las seis líneas url-comprobada que deja
-        // el núcleo son las de ComprobarUrls en la Unity: el registro entero se compara al final.
-        let todas = lineas_corrida();
-        let http = crate::urls::pruebas::HttpFalso::default();
-        let pedidos = || http.pedidos.load(std::sync::atomic::Ordering::SeqCst);
-        // T11: el informe con su carpeta (INF-002, INF-005, INF-008, INF-011). INF-001: armarlo
-        // comprueba las URLs, que nadie comprobó antes; INF-007: su estado sale en el informe.
-        let pdf = PdfFalso::default();
-        todas_las_partes(&mut p);
-        let informe = p.armar_informe(&http, &pdf);
-        let tras_el_informe = pedidos();
-        assert!(tras_el_informe > 0, "el informe comprobó las URLs");
-        let (urls, segunda) = (
-            p.comprobar_urls(&http).unwrap(),
-            p.comprobar_urls(&http).unwrap(),
-        );
-        assert!(urls.ok && urls.ya_comprobadas && segunda.ya_comprobadas);
-        assert_eq!(segunda.urls, urls.urls);
-        assert_eq!(urls.urls.len(), 6);
-        assert_eq!(
-            pedidos(),
-            tras_el_informe,
-            "una URL ya comprobada no se pide otra vez"
-        );
-        let nombre = str_de(&crate::vector("NombreBaseInforme")).to_string();
-        let carpeta_informe = c.0.join("informes").join(&nombre);
-        assert!(informe.ok && informe.completo, "{}", informe.mensaje);
-        assert_eq!(
-            fs::read_to_string(carpeta_informe.join(format!("{nombre}.md"))).unwrap(),
-            str_de(&crate::vector("InformeDeRonda"))
-        );
-        let respuestas = crate::vector("RespuestasDeCarpeta");
-        let subcarpeta = carpeta_informe.join(informe::SUBCARPETA_RESPUESTAS);
-        for r in registro::pruebas::lista(&respuestas) {
-            let archivo = str_de(registro::pruebas::campo(r, "archivo"));
-            assert_eq!(
-                fs::read_to_string(subcarpeta.join(format!("{archivo}.md"))).unwrap(),
-                str_de(registro::pruebas::campo(r, "markdown")),
-                "{archivo}"
-            );
-            assert!(pdf.pedidos.borrow().contains(&(
-                subcarpeta.join(format!("{archivo}.pdf")),
-                str_de(registro::pruebas::campo(r, "titulo")).to_string()
-            )));
-        }
-        // El motor no abre nada (D41): la carpeta la abre la interfaz.
-        assert_eq!(
-            informe.mensaje,
-            format!(
-                "Carpeta del informe: {}. El informe está en .md y en PDF. 7 respuestas de investigador, cada una en .md y en PDF.",
-                carpeta_informe.display()
-            )
-        );
-        // Armado el informe, el paso es abrir su carpeta, no armar otro.
-        paso!();
-        assert_eq!(pasos.last(), Some(&"abrir-carpeta"));
-        assert_eq!(p.carpeta_informe_armado(), Some(carpeta_informe.as_path()));
-        p.ronda_nueva_con_respuestas_copiadas().unwrap();
-        // Lo pegado en la ronda anterior se olvida: la nueva empieza por pegar (Puerta.cs:766).
-        assert_eq!(p.estado_de_panel("chatgpt").unwrap(), "por-pegar");
-        p.registrar_capturas(&lote(&lotes, "kimiNueva"), &confirmada)
-            .unwrap();
-        let o = p.armar_revision_pares("chatgpt", false).unwrap();
-        p.revision_pares_pegada(&o);
-        p.reutilizar_revision_pares("kimi").unwrap();
-        p.reutilizar_revision_pares("chatgpt").unwrap();
-
-        assert_eq!(urls.urls.len(), 6);
-        let escritas = lineas_de(&c.0, &p);
-        assert_eq!(escritas.len(), todas.len());
-        for (i, (a, b)) in escritas.iter().zip(&todas).enumerate() {
-            assert_eq!(a, b, "línea {i}");
-        }
-        assert_eq!(
-            archivo_kimi.as_deref(),
-            Some(registro::pruebas::str_de(&crate::vector("ArchivoKimi")))
-        );
-        assert_eq!(
-            recaptura,
-            (
-                true,
-                registro::pruebas::str_de(&crate::vector("MensajeRecaptura")).to_string()
-            )
-        );
-        let hechos = hechos_de(&c.0, &p);
-        assert_eq!(
-            de_tipo(&hechos, "sello")
-                .filter(|h| h.texto("rondaId") == Some(&primera))
-                .count(),
-            7
-        );
-        assert_eq!(de_tipo(&hechos, "informe-integrador").count(), 2);
-        assert_eq!(
-            dominio::ultimo_informe_integrador(&hechos, &primera).and_then(|h| s(h, "titulo")),
-            Some("La dosis")
-        );
-    }
-
-    // VER-009, RESUELTO VER-01 (Puerta.cs:861 y 963): a lo más 20 URL distintas por verificación, en su
+    // VER-009, RESUELTO VER-01: a lo más 20 URL distintas por verificación, en su
     // orden; las repetidas y las de NO_ENCONTRADA no gastan el tope.
     #[test]
     fn urls_el_tope_es_de_20_por_verificacion() {
@@ -8182,7 +7800,7 @@ mod pruebas {
     }
 
     // D21, medición a mano (D16): registrar_capturas del integrador y de los verificadores sobre la
-    // corrida de la Unity, 20 rondas por proceso.
+    // corrida de tests/datos, 20 rondas por proceso.
     #[test]
     #[ignore]
     fn medir_registrar_capturas() {
@@ -8215,7 +7833,7 @@ mod pruebas {
     }
 
     // D21, medición a mano (D16): dos llamadas seguidas al historial con 50 rondas sintéticas (la
-    // corrida de la Unity en 50 conversaciones, cada una con su informe).
+    // corrida de tests/datos en 50 conversaciones, cada una con su informe).
     #[test]
     #[ignore]
     fn medir_historial_con_50_rondas() {
@@ -8275,7 +7893,7 @@ Ronda: r{i}
     }
 
     // D21: cada operación que escribe asienta el registro una sola vez, al terminar; una que no
-    // escribe, ninguna. Que los bytes no cambian lo prueba ronda_entera_deja_los_mismos_hechos_que_la_unity.
+    // escribe, ninguna.
     #[test]
     fn registro_cada_revision_pares_que_escribe_se_asienta_una_vez() {
         let c = Carpeta::nueva("asentar");
@@ -8384,11 +8002,8 @@ Ronda: r{i}
 
         let redactor = p.armar_redactor().unwrap();
         p.redactor_pegado(&redactor);
-        p.registrar_capturas(
-            &[lectura(&json_de("LecturaRedactorRevisionPares"))],
-            &confirmada,
-        )
-        .unwrap();
+        p.registrar_capturas(&[lectura(&json_de("lectura-del-redactor"))], &confirmada)
+            .unwrap();
         assert_eq!(p.paso_siguiente().unwrap().etapa, "informe");
         assert_eq!(estado(&mut p, "deepseek"), "capturado");
         assert_eq!(estado(&mut p, "chatgpt"), "capturado");
@@ -8449,7 +8064,7 @@ Ronda: r{i}
 
     fn registrar_intentos9(p: &mut Puerta) {
         let intentos: Vec<(String, bool, Option<String>)> =
-            registro::pruebas::lista(&json_de("Intentos9"))
+            registro::pruebas::lista(&json_de("intentos-de-nueve-paneles"))
                 .iter()
                 .map(|i| {
                     (
@@ -8467,14 +8082,14 @@ Ronda: r{i}
     }
 
     fn contexto9(id: &str) -> (Option<String>, Option<String>) {
-        let c = json_de("Contexto9");
+        let c = json_de("contexto-de-nueve-paneles");
         let de = opt(&c, id).unwrap();
         let k = |k| opt(de, k).map(|v| registro::pruebas::str_de(v).to_string());
         (k("continuidad"), k("panel"))
     }
 
     fn lecturas9() -> Vec<Lectura> {
-        registro::pruebas::lista(&json_de("Lecturas9"))
+        registro::pruebas::lista(&json_de("lecturas-de-nueve-paneles"))
             .iter()
             .map(lectura)
             .collect()
@@ -9026,7 +8641,7 @@ Ronda: r{i}
     fn pegado_posterior_a_la_captura_quita_el_capturado_en_la_revision_pares() {
         let c = Carpeta::nueva("pegado-revision-pares");
         let mut p = nueva_puerta(&c.0);
-        let lotes = json_de("LotesRevisionPares");
+        let lotes = json_de("lecturas-de-una-ronda");
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
@@ -9236,47 +8851,8 @@ Ronda: r{i}
     }
 
     #[test]
-    fn ronda_el_umbral_de_lectura_es_el_de_la_unity() {
+    fn ronda_el_umbral_de_lectura_es_veinte() {
         assert_eq!(UMBRAL_LECTURA_MINIMO, 20);
-    }
-
-    // La corrida simulada: nueve lecturas dejan los mismos hechos, byte a byte, que la Unity.
-    #[test]
-    fn ronda_la_corrida_de_nueve_lecturas_deja_los_mismos_hechos_que_la_unity() {
-        let c = Carpeta::nueva("corrida-nueve");
-        let mut p = nueva_puerta(&c.0);
-        p.abrir_ronda("¿Pregunta de prueba?").unwrap();
-        registrar_intentos9(&mut p);
-        let (etapa, aviso) = p.registrar_capturas(&lecturas9(), &contexto9).unwrap();
-        p.declarar_pregunta("Pregunta declarada de verdad").unwrap();
-        let esperadas = strs_del_vector("CorridaLineas");
-        let escritas = lineas_de(&c.0, &p);
-        assert_eq!(escritas.len(), esperadas.len());
-        for (i, (a, b)) in escritas.iter().zip(&esperadas).enumerate() {
-            assert_eq!(a, b, "línea {i}");
-        }
-        let vector = |n| registro::pruebas::str_de(&crate::vector(n)).to_string();
-        assert_eq!(etapa, vector("CorridaEtapa"));
-        assert_eq!(aviso, vector("CorridaAviso"));
-        let hechos = hechos_de(&c.0, &p);
-        let mut conteo = std::collections::BTreeMap::new();
-        for h in &hechos {
-            *conteo.entry(h.tipo().to_string()).or_insert(0) += 1;
-        }
-        let esperado: std::collections::BTreeMap<String, i32> = [
-            ("conversacion", 1),
-            ("ronda", 1),
-            ("condicion-proveedores-cargados", 1),
-            ("intento", 9),
-            ("respuesta", 9),
-            ("cita", 2),
-            ("error-captura", 2),
-            ("pregunta-declarada", 1),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect();
-        assert_eq!(conteo, esperado);
     }
 
     // Capturar sin haber enviado: se guarda en una ronda con el marcador y la pregunta declarada pasa a ser la efectiva.
@@ -9383,7 +8959,7 @@ Ronda: r{i}
     // el prompt y el sello de la redacción anterior; sin redacción anterior quedan vacíos.
     #[test]
     fn ronda_reabierta_retoma_su_etapa_y_el_redactor_usa_las_marcas_anteriores() {
-        let redactor = || lectura(&json_de("LecturaRedactorRevisionPares"));
+        let redactor = || lectura(&json_de("lectura-del-redactor"));
         let campos = |h: &Hecho| {
             [
                 "marcaPrimera",

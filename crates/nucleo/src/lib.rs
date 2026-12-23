@@ -17,13 +17,14 @@ pub mod revision_pares;
 pub mod ronda;
 pub mod urls;
 
+/// Un archivo de tests/datos: material de las pruebas, nunca su valor esperado.
 #[cfg(test)]
-pub(crate) fn vector(nombre: &str) -> chatcog::json::Value {
+pub(crate) fn dato(nombre: &str) -> chatcog::json::Value {
     let ruta = format!(
-        "{}/../../tests/vectores/{nombre}.json",
+        "{}/../../tests/datos/{nombre}.json",
         env!("CARGO_MANIFEST_DIR")
     );
-    chatcog::json::parse(&std::fs::read_to_string(ruta).unwrap()).expect("vector ilegible")
+    chatcog::json::parse(&std::fs::read_to_string(ruta).unwrap()).expect("dato ilegible")
 }
 
 #[cfg(test)]

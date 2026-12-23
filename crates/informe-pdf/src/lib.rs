@@ -646,19 +646,23 @@ mod pruebas {
     // D20: las fuentes incrustadas cubren todo carácter del informe, en particular ✓ y ✗.
     #[test]
     fn informe_las_fuentes_cubren_todos_los_caracteres() {
-        let ruta =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/vectores/InformeDeRonda.json");
-        let Some(chatcog::json::Value::Text(vector)) =
+        let ruta = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/datos/informe-de-una-ronda.json");
+        let Some(chatcog::json::Value::Text(informe)) =
             chatcog::json::parse(&std::fs::read_to_string(ruta).unwrap())
         else {
-            panic!("el vector InformeDeRonda es una cadena");
+            panic!("informe-de-una-ronda es una cadena");
         };
         assert!(
             PREAMBULO.contains(FAMILIAS_DEL_TEXTO),
             "el texto declara sus familias"
         );
         assert_eq!(sin_glifo("✓ ✗ `✓ ✗`"), vec![], "los marcadores");
-        assert_eq!(sin_glifo(&vector.to_string_lossy()), vec![], "el vector");
+        assert_eq!(
+            sin_glifo(&informe.to_string_lossy()),
+            vec![],
+            "el informe de una ronda"
+        );
         assert_eq!(
             sin_glifo(&informe_real().to_string_lossy()),
             vec![],

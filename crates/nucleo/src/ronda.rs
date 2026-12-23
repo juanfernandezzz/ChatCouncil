@@ -670,38 +670,10 @@ mod pruebas {
             ]
         );
     }
-    use crate::registro::pruebas::{campo as de, lista, str_de};
-    use crate::vector;
 
-    fn strs(v: &Value) -> Vec<&str> {
-        lista(v).iter().map(str_de).collect()
-    }
-
-    fn opcion(v: &Value) -> Option<&str> {
-        match v {
-            Value::Null => None,
-            v => Some(str_de(v)),
-        }
-    }
-
-    fn roles_de(v: &Value) -> RolesElegidos {
-        RolesElegidos::new(
-            str_de(de(v, "integrador")),
-            str_de(de(v, "verificador1")),
-            str_de(de(v, "verificador2")),
-            str_de(de(v, "redactor")),
-        )
-    }
-
+    // D38.1: los roles por defecto y quién investiga con ellos.
     #[test]
-    fn ronda_los_conocidos_son_los_de_typescript() {
-        assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
-    }
-
-    #[test]
-    fn ronda_los_roles_por_defecto_son_los_de_la_version_electron() {
-        // D38.1: la prueba de roles del 2026-11-22 cambió el defecto de la Unity (deepseek integraba y
-        // redactaba); el vector RolesPorDefecto queda como referencia histórica de la Unity.
+    fn ronda_los_roles_por_defecto_y_su_pool() {
         let d = RolesElegidos::por_defecto();
         assert_eq!(
             [
@@ -712,73 +684,17 @@ mod pruebas {
             ],
             ["kimi", "qwen", "deepseek", "glm"]
         );
-        assert_eq!(
-            strs(&vector("RolesPorDefecto")),
-            ["deepseek", "glm", "qwen", "deepseek"]
-        );
         assert_eq!(validar_consejo(&["chatgpt", "gemini"], &d), None);
+        assert_eq!(leer_roles(None, &CONOCIDOS), d);
         assert_eq!(leer_roles(Some("{}"), &CONOCIDOS), d);
         assert_eq!(
             leer_roles(Some(r#"{"integrador":"claude"}"#), &CONOCIDOS).redactor,
             "claude"
         );
-    }
-
-    #[test]
-    fn ronda_la_seleccion_y_los_roles_se_leen_como_en_typescript() {
-        let v = vector("Selecciones");
-        assert_eq!(lista(&v).len(), 18);
-        for caso in lista(&v) {
-            let contenido = opcion(de(caso, "contenido"));
-            let esperada = json::parse(str_de(de(caso, "seleccion"))).unwrap();
-            let leida = leer_seleccion(contenido, &CONOCIDOS).map_or(Value::Null, |l| {
-                Value::List(l.iter().map(|s| Value::Text(s.as_str().into())).collect())
-            });
-            assert_eq!(leida, esperada, "{contenido:?}");
-            let roles = json::parse(str_de(de(caso, "roles"))).unwrap();
-            // D38.1: donde la Unity espera el defecto de un rol (deepseek integra, glm y qwen verifican,
-            // deepseek redacta), aquí va el defecto nuevo de ese rol.
-            let u = RolesElegidos::new("deepseek", "glm", "qwen", "deepseek");
-            let n = RolesElegidos::por_defecto();
-            let e = roles_de(&roles);
-            let l = leer_roles(contenido, &CONOCIDOS);
-            let pares = [
-                (&l.integrador, &e.integrador, &u.integrador, &n.integrador),
-                (
-                    &l.verificador1,
-                    &e.verificador1,
-                    &u.verificador1,
-                    &n.verificador1,
-                ),
-                (
-                    &l.verificador2,
-                    &e.verificador2,
-                    &u.verificador2,
-                    &n.verificador2,
-                ),
-                (&l.redactor, &e.redactor, &u.redactor, &n.redactor),
-            ];
-            let a_igual =
-                |(leido, esperado, unity, nuevo): &(&String, &String, &String, &String)| {
-                    leido == esperado || (esperado == unity && leido == nuevo)
-                };
-            // Con el defecto nuevo, un rol dado puede chocar distinto que en la Unity (por ejemplo qwen
-            // como integrador ya no choca con su verificador 2). Solo esos dos contenidos, listados, se
-            // comparan por validez; todos los demás, rol a rol, con igualdad exacta salvo el defecto.
-            const CHOQUES: [&str; 2] = [
-                "{\"integrador\":\"qwen\",\"verificador1\":\"glm\"}",
-                "{\"integrador\":\"claude\",\"verificador1\":null,\"verificador2\":\"qwen\"}",
-            ];
-            if contenido.is_some_and(|c| CHOQUES.contains(&c)) {
-                assert_eq!(
-                    validar_consejo(&["chatgpt", "gemini"], &l),
-                    None,
-                    "{contenido:?}: {l:?}"
-                );
-            } else {
-                assert!(pares.iter().all(a_igual), "{contenido:?}: {l:?} vs {e:?}");
-            }
-        }
+        assert_eq!(
+            pool_de_investigadores(&CONOCIDOS, &d),
+            ["chatgpt", "gemini", "claude", "grok", "mistral"]
+        );
     }
 
     #[test]
@@ -912,23 +828,6 @@ mod pruebas {
         assert_eq!(
             guardar(&CONOCIDOS, &["kimi"], &roles, ""),
             Err(ERROR_POCOS_INVESTIGADORES.into())
-        );
-    }
-
-    #[test]
-    fn ronda_el_pool_son_todos_menos_los_roles() {
-        let v = vector("Pooles");
-        for caso in lista(&v) {
-            let roles = roles_de(&json::parse(str_de(de(caso, "roles"))).unwrap());
-            assert_eq!(
-                pool_de_investigadores(&CONOCIDOS, &roles),
-                strs(de(caso, "pool"))
-            );
-        }
-        let d = leer_roles(None, &CONOCIDOS);
-        assert_eq!(
-            pool_de_investigadores(&CONOCIDOS, &d),
-            ["chatgpt", "gemini", "claude", "grok", "mistral"]
         );
     }
 

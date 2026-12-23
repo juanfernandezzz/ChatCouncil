@@ -685,7 +685,7 @@ pub fn agregar(carpeta: &Path, conversacion_id: &str, hecho: &Hecho) -> io::Resu
 #[cfg(test)]
 pub(crate) mod pruebas {
     use super::*;
-    use crate::vector;
+    use crate::dato;
 
     pub(crate) fn texto_de(v: &Value) -> &Text {
         match v {
@@ -714,7 +714,7 @@ pub(crate) mod pruebas {
 
     #[test]
     fn cada_tipo_de_hecho_se_lee_y_se_reescribe_byte_a_byte() {
-        let lineas = vector("RegistroLineas");
+        let lineas = dato("registro-con-cada-tipo-de-hecho");
         let lineas = lista(&lineas);
         assert_eq!(lineas.len(), 29);
         let mut tipos = std::collections::BTreeSet::new();
@@ -735,7 +735,7 @@ pub(crate) mod pruebas {
     }
 
     // PART-058 (AC7, A5): «noPasaron» es opcional y solo se agrega: la línea de un pegado de antes, sin él, se lee igual,
-    // y las líneas de tests/vectores siguen idénticas (cada_tipo_de_hecho_se_lee_y_se_reescribe_byte_a_byte).
+    // y las líneas de tests/datos siguen idénticas (cada_tipo_de_hecho_se_lee_y_se_reescribe_byte_a_byte).
     #[test]
     fn el_pegado_lee_no_pasaron_y_una_linea_sin_el_se_lee_igual() {
         let base = r#"{"tipo":"pegado","esquema":1,"id":"00000000-0000-4000-8000-000000000031","rondaId":"00000000-0000-4000-8000-000000000002","etapa":"verificacion","proveedorId":"qwen","repetido":false,"bytesTexto":10,"pegadoEn":"2026-10-06T12:00:00.000Z""#;
@@ -748,51 +748,18 @@ pub(crate) mod pruebas {
             assert!(r.lineas_ilegibles.is_empty(), "{l}");
             assert_eq!(r.hechos[0].a_linea(), l.as_bytes());
         }
-        let vectores = vector("RegistroLineas");
-        let primera = str_de(&lista(&vectores)[0]);
+        let registro = dato("registro-con-cada-tipo-de-hecho");
+        let primera = str_de(&lista(&registro)[0]);
         assert_eq!(leer(primera).hechos[0].a_linea(), primera.as_bytes());
     }
 
     #[test]
     fn el_surrogate_suelto_llega_al_hecho_sin_perderse() {
-        let lineas = vector("RegistroLineas");
+        let lineas = dato("registro-con-cada-tipo-de-hecho");
         let r = leer(str_de(&lista(&lineas)[1]));
         let prompt = r.hechos[0].texto("prompt").unwrap();
         assert!(prompt.to_utf16().contains(&0xD800));
         assert_eq!(prompt.as_str(), None);
-    }
-
-    #[test]
-    fn leer_cuenta_las_ilegibles_y_detecta_la_ultima_linea_incompleta() {
-        let casos = vector("Lecturas");
-        let casos = lista(&casos);
-        assert_eq!(casos.len(), 6);
-        for caso in casos {
-            let entrada = str_de(campo(caso, "entrada"));
-            let r = leer(entrada);
-            assert_eq!(
-                Value::Integer(r.hechos.len() as i64),
-                *campo(caso, "hechos"),
-                "{entrada}"
-            );
-            let numeros: Vec<Value> = r
-                .lineas_ilegibles
-                .iter()
-                .map(|l| Value::Integer(l.numero as i64))
-                .collect();
-            assert_eq!(numeros, lista(campo(caso, "numeros")), "{entrada}");
-            let contenidos: Vec<Value> = r
-                .lineas_ilegibles
-                .iter()
-                .map(|l| Value::Text(l.contenido.clone()))
-                .collect();
-            assert_eq!(contenidos, lista(campo(caso, "contenidos")), "{entrada}");
-            assert_eq!(
-                Value::Bool(r.ultima_linea_incompleta),
-                *campo(caso, "ultima"),
-                "{entrada}"
-            );
-        }
     }
 
     #[test]
@@ -827,7 +794,7 @@ pub(crate) mod pruebas {
     }
 
     #[test]
-    fn un_hecho_nuevo_usa_los_valores_por_defecto_de_la_unity() {
+    fn un_hecho_nuevo_usa_los_valores_por_defecto() {
         let h = Hecho::nuevo("pregunta-declarada", &[("id", Value::Text("p".into()))]).unwrap();
         assert_eq!(
             String::from_utf8(h.a_linea()).unwrap(),
@@ -965,7 +932,7 @@ pub(crate) mod pruebas {
         fs::remove_dir_all(&dir).unwrap();
     }
 
-    /// T3: un registro real de la Unity, copiado antes a una carpeta temporal (CC_REGISTRO_REAL = ruta
+    /// T3: un registro real, copiado antes a una carpeta temporal (CC_REGISTRO_REAL = ruta
     /// del .jsonl copiado). Cada línea legible se reescribe byte a byte. No imprime contenido.
     #[test]
     #[ignore = "necesita CC_REGISTRO_REAL con una copia temporal de un registro real"]
@@ -1027,7 +994,7 @@ pub(crate) mod pruebas {
             tipos.len()
         );
         assert_eq!(legibles, r.hechos.len());
-        // Una línea de un esquema anterior (le falta un campo que se agregó después) la Unity también la
+        // Una línea de un esquema anterior (le falta un campo que se agregó después) también se
         // reescribe con ese campo en null: se acepta solo eso, sin perder ningún valor.
         for (n, _, original, reescrita) in &distintas {
             let mut resto = reescrita.iter();

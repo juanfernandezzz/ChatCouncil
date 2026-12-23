@@ -556,7 +556,7 @@ mod pruebas {
     }
 
     #[test]
-    fn los_segundos_se_escriben_como_en_la_unity() {
+    fn los_segundos_se_escriben_sin_ceros_de_mas() {
         assert_eq!(segundos(Duration::from_secs(3)), "3");
         assert_eq!(segundos(Duration::from_millis(500)), "0.5");
         assert_eq!(segundos(Duration::from_secs(90)), "90");

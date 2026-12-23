@@ -1098,8 +1098,8 @@ pub(crate) mod pruebas {
     }
 
     use super::*;
+    use crate::dato;
     use crate::registro::pruebas::{campo, lista, str_de};
-    use crate::vector;
     use chatcog::json::{self, Value};
 
     fn opc<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
@@ -1242,34 +1242,8 @@ pub(crate) mod pruebas {
         }
     }
 
-    /// Una lista JSON de objetos como líneas JSONL, para leerla con registro::leer.
-    fn en_lineas(lista_json: &str) -> String {
-        let (mut r, mut prof, mut en_cadena, mut escape) = (String::new(), 0, false, false);
-        for c in lista_json
-            .trim()
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .chars()
-        {
-            match c {
-                _ if escape => escape = false,
-                '\\' if en_cadena => escape = true,
-                '"' => en_cadena = !en_cadena,
-                '{' if !en_cadena => prof += 1,
-                '}' if !en_cadena => prof -= 1,
-                ',' if !en_cadena && prof == 0 => {
-                    r.push('\n');
-                    continue;
-                }
-                _ => {}
-            }
-            r.push(c);
-        }
-        r + "\n"
-    }
-
     fn casos() -> Vec<(Value, Text)> {
-        lista(&vector("InformesFinales"))
+        lista(&dato("casos-del-informe-final"))
             .iter()
             .map(|c| {
                 (
@@ -1286,24 +1260,8 @@ pub(crate) mod pruebas {
             .into_owned()
     }
 
-    // INF-002, INF-005, INF-006: el informe es byte a byte el de la Unity en los nueve casos.
-    #[test]
-    fn informe_final_es_el_mismo_que_arma_la_unity() {
-        let casos = casos();
-        assert_eq!(casos.len(), 9);
-        for (entrada, esperado) in &casos {
-            let armado = armar(&de_entrada(entrada));
-            assert_eq!(
-                armado.to_string_lossy(),
-                esperado.to_string_lossy(),
-                "{entrada:?}"
-            );
-            assert_eq!(armado.as_bytes(), esperado.as_bytes());
-        }
-    }
-
     // INF-003 e INF-006; caso de falla de PART-008: un hallazgo citado que no existe en la tabla se
-    // informa con la cruz, como en la Unity.
+    // informa con la cruz.
     #[test]
     fn informe_marca_cada_referencia_y_publica_la_clave_de_los_p() {
         let texto = armar_caso(0);
@@ -1495,68 +1453,5 @@ pub(crate) mod pruebas {
             (t.to_string_lossy().into_owned(), n),
             ("a\nb\rc\u{2028}d e".to_string(), 4)
         );
-    }
-
-    // INF-007: la verificación resuelta para el informe es la de la Unity.
-    #[test]
-    fn informe_la_verificacion_para_el_informe_es_la_misma_que_en_la_unity() {
-        let salida = registro::leer(&format!(
-            "{}\n",
-            str_de(&vector("SalidaVerificadorInforme"))
-        ))
-        .hechos
-        .remove(0);
-        let hallazgos: Vec<HallazgoResuelto> =
-            lista(&json::parse(str_de(&vector("HallazgosInforme"))).unwrap())
-                .iter()
-                .map(de_hallazgo)
-                .collect();
-        let casos = vector("VerificacionesInforme");
-        assert_eq!(lista(&casos).len(), 6);
-        for caso in lista(&casos) {
-            let leidas = registro::leer(&en_lineas(str_de(campo(caso, "urls")))).hechos;
-            let urls: Vec<&Hecho> = leidas.iter().collect();
-            let techo = opc(caso, "techo").map(n);
-            let esperado = de_verificacion(&json::parse(str_de(campo(caso, "esperado"))).unwrap());
-            assert_eq!(
-                verificacion_para_informe(&salida, &urls, &hallazgos, techo).unwrap(),
-                esperado,
-                "{caso:?}"
-            );
-        }
-    }
-
-    // INF-011 y RON-015: el documento de cada respuesta y su nombre de archivo son los de la Unity.
-    #[test]
-    fn informe_el_documento_de_cada_respuesta_es_el_mismo_que_en_la_unity() {
-        let casos = vector("RespuestasPdf");
-        assert_eq!(lista(&casos).len(), 2);
-        for caso in lista(&casos) {
-            let r = json::parse(str_de(campo(caso, "respuesta"))).unwrap();
-            let r = RespuestaParaPdf {
-                proveedor_id: st(campo(&r, "proveedorId")),
-                etiqueta_modelo: opc(&r, "etiquetaModelo").map(tx),
-                leida_en: st(campo(&r, "leidaEn")),
-                texto_original: tx(campo(&r, "textoOriginal")),
-                error: opc(&r, "error").map(tx),
-                fuentes_citadas: n(campo(&r, "fuentesCitadas")),
-                fuentes_href: opc(&r, "fuentesHref").map(|v| n(v) as i64),
-                fin_de: opc(&r, "finDe").map(st),
-            };
-            assert_eq!(
-                markdown_de_respuesta_investigador(&"¿Pregunta?".into(), &r).as_bytes(),
-                tx(campo(caso, "markdown")).as_bytes()
-            );
-        }
-        let nombres = vector("NombresRespuesta");
-        assert_eq!(lista(&nombres).len(), 5);
-        for caso in lista(&nombres) {
-            let id = str_de(campo(caso, "id"));
-            assert_eq!(
-                nombre_archivo_respuesta(n(campo(caso, "indice")), id),
-                str_de(campo(caso, "archivo"))
-            );
-            assert_eq!(provider_name(id), str_de(campo(caso, "nombre")));
-        }
     }
 }

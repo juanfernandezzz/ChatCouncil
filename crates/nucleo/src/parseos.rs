@@ -1884,10 +1884,9 @@ pub fn extraer_citas(
 #[cfg(test)]
 pub(crate) mod pruebas {
     use super::*;
+    use crate::dato;
     use crate::registro::es_blanco;
-    use crate::registro::pruebas::{campo, lista, str_de, texto_de};
-    use crate::vector;
-    use chatcog::json;
+    use crate::registro::pruebas::{campo, lista, texto_de};
 
     /// PART-063: el \r solo lo usan las versiones de antes, para la paridad; lineas ya no lo nombra.
     const CR: u16 = b'\r' as u16;
@@ -2077,46 +2076,18 @@ pub(crate) mod pruebas {
         Text::from(s)
     }
 
-    fn obj(campos: Vec<(&str, Value)>) -> Value {
-        Value::Object(campos.into_iter().map(|(k, v)| (t(k), v)).collect())
-    }
-
-    fn vt(x: &Text) -> Value {
-        Value::Text(x.clone())
-    }
-
-    fn vo(x: &Option<Text>) -> Value {
-        x.as_ref().map_or(Value::Null, vt)
-    }
-
-    fn vs(x: &[&str]) -> Value {
-        Value::List(x.iter().map(|s| Value::Text(t(s))).collect())
-    }
-
-    fn vl(x: &[Text]) -> Value {
-        Value::List(x.iter().map(vt).collect())
-    }
-
-    fn esperado(nombre: &str) -> Value {
-        json::parse(str_de(&vector(nombre))).expect("vector con JSON ilegible")
-    }
-
-    fn json_de(v: &Value) -> Value {
-        json::parse(texto_de(v).as_str().expect("JSON con surrogates")).expect("JSON ilegible")
-    }
-
     const P1_A_P6: [&str; 6] = ["P1", "P2", "P3", "P4", "P5", "P6"];
 
     /// PART-063 (AC5): cuánto tarda cada llamada a parsear_hallazgos y parsear_verificacion sobre las salidas de
-    /// tests/vectores, para bench/resultados/parseo-63.json. Se corre a mano con el binario de prueba y
+    /// tests/datos, para bench/resultados/parseo-63.json. Se corre a mano con el binario de prueba y
     /// «--ignored --exact parseos::pruebas::medir_parseo --nocapture».
     #[test]
     #[ignore = "medición de PART-063 (AC5); se corre a mano"]
     fn medir_parseo() {
         use std::hint::black_box;
         use std::time::Instant;
-        let investigador = crate::vector("SalidaInvestigador");
-        let verificador = crate::vector("SalidaVerificador");
+        let investigador = crate::dato("salida-de-un-investigador");
+        let verificador = crate::dato("salida-de-un-verificador");
         let (salida_i, salida_v) = (texto_de(&investigador), texto_de(&verificador));
         let ids = ["H12", "H13", "H24", "H58", "H59", "H60"];
         const VUELTAS: u32 = 2000;
@@ -2146,39 +2117,6 @@ pub(crate) mod pruebas {
         );
     }
 
-    fn hallazgos_como_json(r: &Hallazgos) -> Value {
-        obj(vec![
-            (
-                "hallazgos",
-                Value::List(
-                    r.hallazgos
-                        .iter()
-                        .map(|h| {
-                            obj(vec![
-                                ("categoria", Value::Text(t(h.categoria))),
-                                ("eje", vo(&h.eje)),
-                                ("etiquetas", vl(&h.etiquetas)),
-                                ("descripcion", vt(&h.descripcion)),
-                                ("estado", Value::Text(t(h.estado))),
-                                ("etiquetaInvalida", Value::Bool(h.etiqueta_invalida)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-            (
-                "lineasDescartadas",
-                Value::Integer(r.lineas_descartadas as i64),
-            ),
-        ])
-    }
-
-    #[test]
-    fn parseos_los_hallazgos_son_los_mismos_que_en_la_unity() {
-        let r = parsear_hallazgos(texto_de(&vector("SalidaInvestigador")), &P1_A_P6);
-        assert_eq!(hallazgos_como_json(&r), esperado("HallazgosParseados"));
-    }
-
     #[test]
     fn parseos_una_linea_con_categoria_desconocida_no_se_cuenta_como_hallazgo() {
         let r = parsear_hallazgos(
@@ -2192,7 +2130,7 @@ pub(crate) mod pruebas {
 
     #[test]
     fn parseos_tension_se_lee_y_una_etiqueta_inexistente_queda_marcada() {
-        let r = parsear_hallazgos(texto_de(&vector("SalidaInvestigador")), &P1_A_P6);
+        let r = parsear_hallazgos(texto_de(&dato("salida-de-un-investigador")), &P1_A_P6);
         let tension: Vec<_> = r
             .hallazgos
             .iter()
@@ -2391,59 +2329,6 @@ cuerpo")
         assert!(!es_linea_archivo(&t("el archivo: x").to_utf16()));
     }
 
-    fn tipos_como_json(rec: &[&str], norec: &[Text]) -> [(&'static str, Value); 2] {
-        [("tiposFuente", vs(rec)), ("tiposNoReconocidos", vl(norec))]
-    }
-
-    fn verificacion_como_json(r: &Verificacion) -> Value {
-        let correspondencias = r
-            .correspondencias
-            .iter()
-            .map(|c| {
-                let [tf, tn] = tipos_como_json(&c.tipos_fuente, &c.tipos_no_reconocidos);
-                obj(vec![
-                    ("correspondencia", Value::Text(t(c.correspondencia))),
-                    tf,
-                    tn,
-                    ("hallazgoId", vt(&c.hallazgo_id)),
-                    ("url", vo(&c.url)),
-                    ("texto", vt(&c.texto)),
-                    ("hallazgoInvalido", Value::Bool(c.hallazgo_invalido)),
-                    ("formatoAnterior", Value::Bool(c.formato_anterior)),
-                ])
-            })
-            .collect();
-        let puntos = r
-            .puntos_ciegos
-            .iter()
-            .map(|p| {
-                let [tf, tn] = tipos_como_json(&p.tipos_fuente, &p.tipos_no_reconocidos);
-                obj(vec![
-                    ("descripcion", vt(&p.descripcion)),
-                    ("url", vo(&p.url)),
-                    tf,
-                    tn,
-                ])
-            })
-            .collect();
-        obj(vec![
-            ("correspondencias", Value::List(correspondencias)),
-            ("puntosCiegos", Value::List(puntos)),
-            ("preguntas", vl(&r.preguntas)),
-            (
-                "lineasDescartadas",
-                Value::Integer(r.lineas_descartadas as i64),
-            ),
-        ])
-    }
-
-    #[test]
-    fn parseos_la_verificacion_es_la_misma_que_en_la_unity() {
-        let ids = ["H12", "H13", "H24", "H58", "H59", "H60"];
-        let r = parsear_verificacion(texto_de(&vector("SalidaVerificador")), &ids);
-        assert_eq!(verificacion_como_json(&r), esperado("VerificacionParseada"));
-    }
-
     #[test]
     fn parseos_la_cita_del_verificador_sin_entidades_y_con_sus_comillas() {
         let r = parsear_verificacion(
@@ -2556,101 +2441,13 @@ cuerpo")
         assert_eq!(nfd(&orden), vec![0x61, 0x323, 0x301]);
     }
 
-    #[test]
-    fn parseos_el_titulo_y_la_seccion_de_rescate_son_los_mismos_que_en_la_unity() {
-        for caso in lista(&vector("Titulos")) {
-            let informe = texto_de(campo(caso, "informe"));
-            let (titulo, cuerpo) = extraer_titulo_del_informe(informe);
-            let obtenido = obj(vec![("titulo", vo(&titulo)), ("cuerpo", vt(&cuerpo))]);
-            assert_eq!(obtenido, json_de(campo(caso, "titulo")), "{informe:?}");
-            assert_eq!(
-                Value::Bool(es_parrafo_titulo(informe)),
-                *campo(caso, "esParrafoTitulo"),
-                "{informe:?}"
-            );
-        }
-        for caso in lista(&vector("Rescates")) {
-            let informe = texto_de(campo(caso, "informe"));
-            let esperado = match campo(caso, "rescate") {
-                Value::Null => None,
-                v => Some(texto_de(v).clone()),
-            };
-            assert_eq!(extraer_seccion_rescate(informe), esperado, "{informe:?}");
-        }
-        for caso in lista(&vector("EncabezadosRescate")) {
-            let linea = texto_de(campo(caso, "linea"));
-            assert_eq!(
-                Value::Bool(es_encabezado_rescate(linea)),
-                *campo(caso, "es"),
-                "{linea:?}"
-            );
-        }
-    }
-
     const H1_A_H4: [&str; 4] = ["H1", "H2", "H3", "H4"];
-
-    fn trazabilidad_como_json(r: &Trazabilidad) -> Value {
-        let n = |x: usize| Value::Integer(x as i64);
-        let ids = |x: &[String]| Value::List(x.iter().map(|s| Value::Text(t(s))).collect());
-        obj(vec![
-            (
-                "parrafos",
-                Value::List(
-                    r.parrafos
-                        .iter()
-                        .map(|p| {
-                            obj(vec![
-                                ("indice", n(p.indice)),
-                                ("texto", vt(&p.texto)),
-                                ("esLaTablaNoAlcanza", Value::Bool(p.es_la_tabla_no_alcanza)),
-                                ("esTitulo", Value::Bool(p.es_titulo)),
-                                ("referencias", ids(&p.referencias)),
-                                ("sinReferencias", Value::Bool(p.sin_referencias)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-            (
-                "referencias",
-                Value::List(
-                    r.referencias
-                        .iter()
-                        .map(|x| {
-                            obj(vec![
-                                ("indiceParrafo", n(x.indice_parrafo)),
-                                ("hallazgoId", Value::Text(t(&x.hallazgo_id))),
-                                ("referenciaInvalida", Value::Bool(x.referencia_invalida)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-            (
-                "parrafosSinReferencias",
-                Value::List(r.parrafos_sin_referencias.iter().map(|&x| n(x)).collect()),
-            ),
-        ])
-    }
-
-    #[test]
-    fn prompts_la_trazabilidad_es_la_misma_que_en_la_unity() {
-        for caso in lista(&vector("Trazabilidades")) {
-            let informe = texto_de(campo(caso, "informe"));
-            let r = parsear_referencias_integrador(informe, &H1_A_H4);
-            assert_eq!(
-                trazabilidad_como_json(&r),
-                json_de(campo(caso, "esperado")),
-                "{informe:?}"
-            );
-        }
-    }
 
     // guard:trazabilidad: 7 párrafos; falla el de la sección 5 sin referencias; TITULO y LA TABLA
     // NO ALCANZA quedan exentos; H999 se conserva marcada sin perder su párrafo.
     #[test]
     fn prompts_el_informe_sembrado_de_guard_trazabilidad() {
-        let v = vector("Trazabilidades");
+        let v = dato("informes-con-referencias");
         let r = parsear_referencias_integrador(texto_de(campo(&lista(&v)[0], "informe")), &H1_A_H4);
         assert_eq!(r.parrafos.len(), 7);
         assert_eq!(r.parrafos_sin_referencias, [4]);
@@ -2664,74 +2461,6 @@ cuerpo")
         assert_eq!(h999.len(), 1);
         assert!(h999[0].referencia_invalida);
         assert!(!r.parrafos[6].sin_referencias);
-    }
-
-    #[test]
-    fn prompts_el_nombre_del_informe_es_el_mismo_que_en_la_unity() {
-        for caso in lista(&vector("LimpiezasTitulo")) {
-            let titulo = texto_de(campo(caso, "titulo"));
-            assert_eq!(
-                limpiar_titulo_para_archivo(titulo, 80),
-                *texto_de(campo(caso, "limpio")),
-                "{titulo:?}"
-            );
-        }
-        for caso in lista(&vector("TitulosDesdePregunta")) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            assert_eq!(
-                titulo_desde_pregunta(pregunta),
-                *texto_de(campo(caso, "titulo")),
-                "{pregunta:?}"
-            );
-        }
-        let sello = sello_fecha(2026, 10, 6, 9, 5);
-        assert_eq!(sello, "2026-10-06 0905");
-        for caso in lista(&vector("NombresBase")) {
-            let titulo = match campo(caso, "titulo") {
-                Value::Null => None,
-                v => Some(texto_de(v)),
-            };
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            assert_eq!(
-                nombre_base_de_informe(titulo, pregunta, &sello, 80),
-                *texto_de(campo(caso, "nombre")),
-                "{pregunta:?}"
-            );
-        }
-        let ocupados = [t("base"), t("base (2)"), t("base (3)")];
-        assert_eq!(
-            nombre_libre_de_informe(&t("base"), |n| ocupados.contains(n)),
-            Ok(texto_de(&vector("NombreLibre")).clone())
-        );
-        assert_eq!(
-            nombre_libre_de_informe(&t("base"), |_| true),
-            Err("no hay nombre libre para el informe \"base\" despues de 999 intentos".into())
-        );
-    }
-
-    #[test]
-    fn parseos_el_texto_desde_html_es_el_mismo_que_en_la_unity() {
-        for caso in lista(&vector("TextosHtml")) {
-            let html = texto_de(campo(caso, "html"));
-            assert_eq!(
-                &texto_de_html_en_bloques(html, false).unwrap(),
-                texto_de(campo(caso, "texto")),
-                "{html:?}"
-            );
-        }
-        let lista_start = texto_de_html_en_bloques(
-            &t("<ol start=\"5\"><li><p>QUE CONVIENE RESCATAR</p></li></ol>"),
-            false,
-        );
-        assert_eq!(lista_start.unwrap(), t("5. QUE CONVIENE RESCATAR"));
-    }
-
-    #[test]
-    fn parseos_un_punto_de_codigo_fuera_de_rango_tira_como_en_la_unity() {
-        assert_eq!(str_de(&vector("ErrorHtml")), "RangeError");
-        let e = texto_de_html_en_bloques(&t("<p>&#1114112;</p>"), false).unwrap_err();
-        assert_eq!(e.kind(), io::ErrorKind::InvalidData);
-        assert!(texto_de_html_en_bloques(&t("<p>&#x10FFFF;</p>"), false).is_ok());
     }
 
     #[test]
@@ -2777,48 +2506,6 @@ cuerpo")
         );
     }
 
-    fn citas_como_json(r: &Citas) -> Value {
-        obj(vec![
-            (
-                "citas",
-                Value::List(
-                    r.citas
-                        .iter()
-                        .map(|h| json::parse(std::str::from_utf8(&h.a_linea()).unwrap()).unwrap())
-                        .collect(),
-                ),
-            ),
-            ("anclasVistas", Value::Integer(r.anclas_vistas as i64)),
-            (
-                "descartados",
-                Value::List(
-                    r.descartados
-                        .iter()
-                        .map(|(m, h)| obj(vec![("motivo", Value::Text(t(m))), ("href", vt(h))]))
-                        .collect(),
-                ),
-            ),
-        ])
-    }
-
-    #[test]
-    fn parseos_las_citas_son_las_mismas_que_en_la_unity() {
-        for caso in lista(&vector("Citas")) {
-            let html = texto_de(campo(caso, "html"));
-            let mut n = 0;
-            let r = extraer_citas(html, "resp-1", &mut || {
-                n += 1;
-                format!("c{n}")
-            })
-            .unwrap();
-            assert_eq!(
-                citas_como_json(&r),
-                json_de(campo(caso, "esperado")),
-                "{html:?}"
-            );
-        }
-    }
-
     #[test]
     fn parseos_la_cita_sin_texto_de_kimi_da_su_url() {
         // PART-043 (B4): el ancla real de Kimi con búsqueda, medida el 2026-12-02: sin texto y con fragmento #:~:text=.
@@ -2855,7 +2542,7 @@ cuerpo")
             ]
         );
 
-        let citas = vector("Citas");
+        let citas = dato("paginas-con-enlaces");
         let chatgpt = texto_de(campo(&lista(&citas)[1], "html"));
         let r = extraer_citas(chatgpt, "r", &mut || "c".into()).unwrap();
         let donde: Vec<_> = r

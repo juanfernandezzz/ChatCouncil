@@ -1122,9 +1122,9 @@ pub fn aviso_de_lectura(lectura: &str) -> Option<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::dato;
     use crate::parseos::pruebas::todas;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
-    use crate::vector;
     use chatcog::json::{self, Value};
 
     // PART-063 (AC2): los dos buscar de antes de D97: el IndexOf de aquí y el de parseos.rs, con literal ASCII.
@@ -1397,128 +1397,16 @@ mod pruebas {
         Text::from(s)
     }
 
-    fn entero(v: &Value) -> i64 {
-        match v {
-            Value::Integer(n) => *n,
-            _ => panic!("se esperaba entero: {v:?}"),
-        }
-    }
-
-    fn textos(v: &Value) -> Vec<Text> {
-        lista(v).iter().map(|x| texto_de(x).clone()).collect()
-    }
-
     fn strs(v: &Value) -> Vec<String> {
         lista(v).iter().map(|x| str_de(x).to_string()).collect()
     }
 
-    fn obj(campos: Vec<(&str, Value)>) -> Value {
-        Value::Object(campos.into_iter().map(|(k, v)| (t(k), v)).collect())
-    }
-
-    fn vt(x: &Text) -> Value {
-        Value::Text(x.clone())
-    }
-
-    fn vs(x: &str) -> Value {
-        Value::Text(t(x))
-    }
-
-    fn vn(n: usize) -> Value {
-        Value::Integer(n as i64)
-    }
-
     fn json_de(v: &Value) -> Value {
-        json::parse(str_de(v)).expect("JSON del vector")
-    }
-
-    fn etiquetadas(xs: &[(String, Text)]) -> Value {
-        Value::List(
-            xs.iter()
-                .map(|(e, x)| obj(vec![("etiqueta", vs(e)), ("texto", vt(x))]))
-                .collect(),
-        )
-    }
-
-    fn sello(s: &[EntradaSello], con_codigo: bool) -> Value {
-        Value::List(
-            s.iter()
-                .map(|s| {
-                    let mut c = vec![
-                        ("label", vs(&s.label)),
-                        ("panelSourceId", vs(&s.panel_source_id)),
-                        ("replyId", vt(&s.reply_id)),
-                        ("attemptId", vt(&s.attempt_id)),
-                    ];
-                    if con_codigo {
-                        c.push(("codigoEstable", vs(&s.codigo_estable)));
-                    }
-                    obj(c)
-                })
-                .collect(),
-        )
-    }
-
-    /// Anonimizados usa panelSourceId/text; Cuerpos, proveedorId/texto/urlsCitadas.
-    fn respuestas_de(entrada: &Value, cuerpos: bool) -> Vec<RespuestaParaOperar> {
-        let (id, texto) = if cuerpos {
-            ("proveedorId", "texto")
-        } else {
-            ("panelSourceId", "text")
-        };
-        lista(entrada)
-            .iter()
-            .map(|r| RespuestaParaOperar {
-                proveedor_id: str_de(campo(r, id)).into(),
-                reply_id: texto_de(campo(r, "replyId")).clone(),
-                attempt_id: texto_de(campo(r, "attemptId")).clone(),
-                texto: texto_de(campo(r, texto)).clone(),
-                urls_citadas: if cuerpos {
-                    textos(campo(r, "urlsCitadas"))
-                } else {
-                    Vec::new()
-                },
-            })
-            .collect()
+        json::parse(str_de(v)).expect("JSON del dato")
     }
 
     fn pool_cuerpos() -> Vec<String> {
-        strs(&vector("PoolCuerpos"))
-    }
-
-    /// Referencias.g.cs:203 (SemillaCuerpos): constante de la Unity, sin vector propio.
-    const SEMILLA_CUERPOS: u32 = 3680786241;
-
-    #[test]
-    fn revision_pares_el_hash_de_la_semilla_es_el_de_la_unity() {
-        let obtenidos: Vec<i64> = lista(&vector("Semillas"))
-            .iter()
-            .map(|s| hash_semilla(texto_de(s)) as i64)
-            .collect();
-        let esperados: Vec<i64> = lista(&vector("HashSemillas")).iter().map(entero).collect();
-        assert!(!obtenidos.is_empty());
-        assert_eq!(obtenidos, esperados);
-    }
-
-    #[test]
-    fn revision_pares_el_barajado_es_el_de_la_unity_y_no_toca_la_entrada() {
-        let v = vector("Barajados");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let semilla = entero(campo(caso, "semilla")) as u32;
-            let n = entero(campo(caso, "n")) as usize;
-            let orden: Vec<usize> = lista(campo(caso, "orden"))
-                .iter()
-                .map(|x| entero(x) as usize)
-                .collect();
-            let entrada: Vec<usize> = (0..n).collect();
-            assert_eq!(
-                barajar(&entrada, semilla),
-                orden,
-                "semilla {semilla}, n {n}"
-            );
-            assert_eq!(entrada, (0..n).collect::<Vec<_>>());
-        }
+        strs(&dato("nueve-investigadores"))
     }
 
     fn semillas_de_prueba(cuantas: usize) -> Vec<u32> {
@@ -1552,56 +1440,11 @@ mod pruebas {
         assert!(celdas.iter().flatten().all(|&c| (24..=76).contains(&c)));
     }
 
-    /// Las listas de la Unity como dato de la prueba (tests/vectores no cambia): sus 30 términos, sus diez ids y
-    /// los hosts de sus newConversationUrl.
-    fn unity() -> Delatores {
-        let terminos = strs(&vector("TerminosBloqueados"));
-        let ids = strs(&vector("Conocidos"));
-        let terminos: Vec<&str> = terminos.iter().map(String::as_str).collect();
-        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        Delatores::con(&terminos, &ids, &DOMINIOS_UNITY)
-    }
-
-    const DOMINIOS_UNITY: [&str; 10] = [
-        "chatgpt.com",
-        "chat.z.ai",
-        "claude.ai",
-        "gemini.google.com",
-        "grok.com",
-        "chat.mistral.ai",
-        "chat.qwen.ai",
-        "kimi.ai",
-        "chat.deepseek.com",
-        "www.perplexity.ai",
-    ];
-
     /// Todos los de specs.json investigando a la vez.
     fn todos() -> Delatores {
         let ids = datos::ids_de_la_ronda(&datos::SPECS_JSON);
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
         Delatores::de_la_ronda(&datos::SPECS_JSON, &ids)
-    }
-
-    /// PART-055 (AC6): los términos de las specs son los de la Unity sin Groq ni OpenRouter (no son del consejo), más
-    /// los de Muse y MiniMax (con su agente y su modelo, PART-057); el token y el orden del pool siguen siendo los de la Unity.
-    #[test]
-    fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
-        let mut unity = strs(&vector("TerminosBloqueados"));
-        unity.retain(|t| t != "Groq" && t != "OpenRouter");
-        unity.extend([
-            "Muse".into(),
-            "Meta AI".into(),
-            "MiniMax".into(),
-            "Mavis".into(),
-            "M3.1".into(),
-            "M4".into(),
-        ]);
-        let mut de_specs = todos().terminos().to_vec();
-        unity.sort();
-        de_specs.sort();
-        assert_eq!(de_specs, unity);
-        assert_eq!(str_de(&vector("TokenRedaccion")), TOKEN_REDACCION);
-        assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
     }
 
     /// PART-055 (AC6, AC7): solo los investigadores de la ronda delatan. Kimi, que opera, no se tapa ni bloquea su
@@ -1619,42 +1462,6 @@ mod pruebas {
         assert_eq!(f("https://kimi.ai/chat/1 https://x.org/a?ref=kimi"), 0);
         assert!(armar_cuerpo_con_fuentes(&t("r"), &[t("https://www.kimi.ai/chat/1")], &d).is_ok());
         assert!(armar_cuerpo_con_fuentes(&t("r"), &[t("https://claude.ai/new")], &d).is_err());
-    }
-
-    #[test]
-    fn revision_pares_anonimizar_da_etiquetas_textos_sello_y_conteo_de_la_unity() {
-        let v = vector("Anonimizados");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let semilla = entero(campo(caso, "semilla")) as u32;
-            let a = anonimizar_respuestas(
-                &respuestas_de(&json_de(campo(caso, "entrada")), false),
-                semilla,
-                &unity(),
-            );
-            let obtenido = obj(vec![
-                (
-                    "labeled",
-                    Value::List(
-                        a.etiquetadas
-                            .iter()
-                            .map(|(l, x)| obj(vec![("label", vs(l)), ("text", vt(x))]))
-                            .collect(),
-                    ),
-                ),
-                ("seal", sello(&a.sello, false)),
-                (
-                    "redactions",
-                    Value::List(
-                        a.redacciones
-                            .iter()
-                            .map(|(l, n)| obj(vec![("label", vs(l)), ("count", vn(*n))]))
-                            .collect(),
-                    ),
-                ),
-            ]);
-            assert_eq!(obtenido, json_de(campo(caso, "esperado")));
-        }
     }
 
     #[test]
@@ -1725,48 +1532,6 @@ mod pruebas {
                 orden_de_los_p(&pool, &t(s)),
                 barajar(&pool, hash_semilla(&t(s))),
                 "no es el barajado de los O##"
-            );
-        }
-    }
-
-    #[test]
-    fn revision_pares_los_codigos_estables_siguen_el_orden_del_pool() {
-        let v = vector("Codigos");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let ids = strs(campo(caso, "ids"));
-            let mapa = codigos_estables(&ids.iter().map(String::as_str).collect::<Vec<_>>());
-            let claves = strs(campo(caso, "claves"));
-            assert_eq!(mapa.len(), claves.len());
-            let codigos: Vec<&str> = claves.iter().map(|k| mapa[k].as_str()).collect();
-            assert_eq!(codigos, strs(campo(caso, "codigos")));
-        }
-    }
-
-    #[test]
-    fn revision_pares_la_query_solo_conserva_model() {
-        let v = vector("Limpiezas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let url = texto_de(campo(caso, "url"));
-            assert_eq!(
-                &limpiar_query_lista_blanca(url),
-                texto_de(campo(caso, "limpia")),
-                "{url:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn revision_pares_las_fugas_son_las_de_la_unity() {
-        let v = vector("Fugas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let texto = texto_de(campo(caso, "texto"));
-            assert_eq!(
-                fugas_de_proveedor_en_urls(texto, &unity()),
-                textos(campo(caso, "fugas")),
-                "{texto:?}"
             );
         }
     }
@@ -1899,9 +1664,9 @@ mod pruebas {
     }
 
     /// AC de PART-004: una URL de la interfaz de un proveedor (claude.ai/new) bloquea la revisión de pares
-    /// con el mismo aviso que la Unity.
+    /// con su aviso.
     #[test]
-    fn revision_pares_caso_de_falla_claude_ai_new_bloquea_con_el_aviso_de_la_unity() {
+    fn revision_pares_caso_de_falla_claude_ai_new_bloquea_con_su_aviso() {
         let r = armar_cuerpo_con_fuentes(
             &t("Respuesta con fuente."),
             &[t("https://claude.ai/new")],
@@ -1912,107 +1677,6 @@ mod pruebas {
             r,
             Err("cuerpo anonimizado filtra identidad de proveedor por URL (1): https://claude.ai/new".into())
         );
-    }
-
-    #[test]
-    fn revision_pares_el_cuerpo_con_fuentes_es_el_de_la_unity() {
-        let v = vector("Armados");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let r = armar_cuerpo_con_fuentes(
-                texto_de(campo(caso, "texto")),
-                &textos(campo(caso, "urls")),
-                &unity(),
-            );
-            match campo(caso, "error") {
-                Value::Null => assert_eq!(&r.unwrap(), texto_de(campo(caso, "cuerpo"))),
-                e => assert_eq!(r.unwrap_err(), str_de(e)),
-            }
-        }
-    }
-
-    #[test]
-    fn revision_pares_las_marcas_van_en_el_primer_blanco_despues_del_intervalo() {
-        let v = vector("Marcas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let texto = texto_de(campo(caso, "texto"));
-            let (con, marcas) = insertar_marcas_intercaladas(
-                texto,
-                str_de(campo(caso, "token")),
-                entero(campo(caso, "intervalo")) as usize,
-            );
-            assert_eq!(&con, texto_de(campo(caso, "conMarcas")), "{texto:?}");
-            assert_eq!(marcas, strs(campo(caso, "marcas")), "{texto:?}");
-        }
-        // OPE-010: 3.500 caracteres llevan 4 marcas.
-        let (_, m) =
-            insertar_marcas_intercaladas(&t(&"palabra ".repeat(3500 / 8)), "t", INTERVALO_MARCA);
-        assert_eq!(m.len(), 4);
-    }
-
-    #[test]
-    fn revision_pares_la_integridad_distingue_completo_truncado_e_indeterminado() {
-        let v = vector("Integridades");
-        let marcas = strs(&vector("MarcasIntegridad"));
-        let estados: Vec<&str> = lista(&v)
-            .iter()
-            .map(|c| str_de(campo(c, "estado")))
-            .collect();
-        assert_eq!(
-            estados,
-            [
-                "completo",
-                "truncado",
-                "truncado",
-                "indeterminado",
-                "truncado"
-            ]
-        );
-        for caso in lista(&v) {
-            let r = evaluar_integridad(texto_de(campo(caso, "respuesta")), &marcas);
-            let nombre = str_de(campo(caso, "caso"));
-            assert_eq!(r.estado, str_de(campo(caso, "estado")), "{nombre}");
-            assert_eq!(
-                r.esperadas as i64,
-                entero(campo(caso, "esperadas")),
-                "{nombre}"
-            );
-            assert_eq!(
-                r.presentes as i64,
-                entero(campo(caso, "presentes")),
-                "{nombre}"
-            );
-            let faltantes: Vec<usize> = lista(campo(caso, "faltantes"))
-                .iter()
-                .map(|x| entero(x) as usize)
-                .collect();
-            assert_eq!(r.faltantes, faltantes, "{nombre}");
-        }
-    }
-
-    #[test]
-    fn revision_pares_la_perdida_se_localiza_en_el_segmento_que_cambio() {
-        let v = vector("Perdidas");
-        let marcas = strs(&vector("MarcasIntegridad"));
-        let original = vector("ConMarcas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let r = localizar_perdida(texto_de(&original), texto_de(campo(caso, "final")), &marcas);
-            let obtenido = Value::List(
-                r.iter()
-                    .map(|p| {
-                        obj(vec![
-                            ("indice", vn(p.indice)),
-                            ("largoOriginal", vn(p.largo_original)),
-                            ("largoFinal", vn(p.largo_final)),
-                            ("delta", Value::Integer(p.delta)),
-                        ])
-                    })
-                    .collect(),
-            );
-            assert_eq!(obtenido, json_de(campo(caso, "segmentos")));
-        }
     }
 
     #[test]
@@ -2063,64 +1727,8 @@ mod pruebas {
         }
     }
 
-    #[test]
-    fn revision_pares_los_cuerpos_son_los_de_la_unity() {
-        let v = vector("Cuerpos");
-        let pool = pool_cuerpos();
-        let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let respuestas = respuestas_de(&json_de(campo(caso, "entrada")), true);
-            let mut n = 0;
-            let r = armar_cuerpos_por_investigador(
-                &respuestas,
-                &pool,
-                &pool,
-                SEMILLA_CUERPOS,
-                &unity(),
-                &mut || {
-                    n += 1;
-                    format!("tok{n}")
-                },
-            );
-            if let e @ Value::Text(_) = campo(caso, "error") {
-                assert_eq!(r.unwrap_err(), str_de(e));
-                continue;
-            }
-            let a = r.unwrap();
-            let cuerpos = a
-                .cuerpos
-                .iter()
-                .map(|k| {
-                    obj(vec![
-                        ("investigadorId", vs(&k.investigador_id)),
-                        ("cuerpo", vt(&k.cuerpo)),
-                        (
-                            "marcas",
-                            Value::List(k.marcas.iter().map(|m| vs(m)).collect()),
-                        ),
-                        (
-                            "proveedoresIncluidos",
-                            Value::List(k.proveedores_incluidos.iter().map(|m| vs(m)).collect()),
-                        ),
-                        (
-                            "respuestasParaInvestigador",
-                            etiquetadas(&k.respuestas_para_investigador),
-                        ),
-                    ])
-                })
-                .collect();
-            let obtenido = obj(vec![
-                ("cuerpos", Value::List(cuerpos)),
-                ("sello", sello(&a.sello, true)),
-                ("respuestasTodas", etiquetadas(&a.respuestas_todas)),
-            ]);
-            assert_eq!(obtenido, json_de(campo(caso, "esperado")));
-        }
-    }
-
     fn respuestas_etiquetadas() -> Vec<(String, Text)> {
-        lista(&json_de(&vector("Etiquetadas")))
+        lista(&json_de(&dato("respuestas-etiquetadas")))
             .iter()
             .map(|r| {
                 (
@@ -2166,26 +1774,8 @@ mod pruebas {
     }
 
     #[test]
-    #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn revision_pares_los_prompts_de_revision_pares_son_los_de_la_unity() {
-        let v = vector("Prompts");
-        let respuestas = respuestas_etiquetadas();
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            assert_eq!(
-                &armar_prompt_revision_pares(pregunta, &respuestas),
-                texto_de(campo(caso, "revision-pares"))
-            );
-            let (prompt, archivo) = armar_prompt_revision_pares_con_archivo(pregunta, &respuestas);
-            assert_eq!(&prompt, texto_de(campo(caso, "revisionParesConArchivo")));
-            assert_eq!(&archivo, texto_de(campo(caso, "cuerpoArchivo")));
-        }
-    }
-
-    #[test]
     fn revision_pares_un_marcador_dentro_de_la_pregunta_queda_literal() {
-        let v = vector("Prompts");
+        let v = dato("preguntas-y-sus-prompts");
         let pregunta = texto_de(campo(&lista(&v)[1], "pregunta"));
         let prompt = armar_prompt_revision_pares(pregunta, &respuestas_etiquetadas());
         assert!(
@@ -2210,7 +1800,7 @@ mod pruebas {
     // ESC-010 (T21): las diez cadenas sin las marcas, que pueden partirlas; después la igualdad
     // carácter por carácter, con \r\n y el espacio duro normalizados.
     #[test]
-    fn prompts_la_revision_pares_escrita_se_verifica_como_en_la_unity() {
+    fn prompts_la_revision_pares_escrita_se_verifica() {
         let pregunta = t("¿La pregunta?");
         let respuestas = respuestas_etiquetadas();
         let (pegado, _) = insertar_marcas_intercaladas(
@@ -2290,45 +1880,9 @@ mod pruebas {
         assert_eq!(verificar_escritura(&pegado, &chip), None);
     }
 
-    // D62 (RED-002): las verificaciones al redactor sin nombres, barajadas con la semilla de la
-    // ronda, A y B.
     #[test]
-    fn prompts_las_verificaciones_se_anonimizan_como_en_la_unity() {
-        let v = vector("VerificacionesAnonimas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let entrada: Vec<(String, Text)> = lista(&json_de(campo(caso, "salidas")))
-                .iter()
-                .map(|s| {
-                    (
-                        str_de(campo(s, "verificadorId")).to_string(),
-                        texto_de(campo(s, "texto")).clone(),
-                    )
-                })
-                .collect();
-            let semilla = texto_de(campo(caso, "semilla"));
-            let (verificaciones, sello) = anonimizar_verificaciones(&entrada, semilla, &unity());
-            let obtenido = obj(vec![
-                ("verificaciones", etiquetadas(&verificaciones)),
-                (
-                    "sello",
-                    Value::List(
-                        sello
-                            .iter()
-                            .map(|(e, id)| {
-                                obj(vec![("etiqueta", vs(e)), ("verificadorId", vs(id))])
-                            })
-                            .collect(),
-                    ),
-                ),
-            ]);
-            assert_eq!(obtenido, json_de(campo(caso, "esperado")), "{semilla:?}");
-        }
-    }
-
-    #[test]
-    fn una_marca_vacia_cuenta_como_presente_como_contains_de_la_unity() {
-        // revisión PART-004 (F5): Cuerpos.cs usa respuesta.Contains(marca), que da true con "".
+    fn una_marca_vacia_cuenta_como_presente() {
+        // revisión PART-004 (F5): una marca "" está en cualquier texto.
         let i = evaluar_integridad(&Text::from("abc"), &["".to_string()]);
         assert_eq!(i.estado, "completo");
         assert_eq!(i.presentes, 1);

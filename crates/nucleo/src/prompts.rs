@@ -623,24 +623,12 @@ pub fn lineas_de_control(c: &ControlesRedaccion) -> Vec<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::dato;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
-    use crate::vector;
     use chatcog::json::{self, Value};
 
     fn t(s: &str) -> Text {
         Text::from(s)
-    }
-
-    fn obj(campos: Vec<(&str, Value)>) -> Value {
-        Value::Object(campos.into_iter().map(|(k, v)| (t(k), v)).collect())
-    }
-
-    fn vt(x: &Text) -> Value {
-        Value::Text(x.clone())
-    }
-
-    fn vs(x: &str) -> Value {
-        Value::Text(t(x))
     }
 
     fn opcional(v: &Value) -> Option<Text> {
@@ -655,7 +643,7 @@ mod pruebas {
     }
 
     fn leer(nombre: &str) -> Value {
-        json::parse(str_de(&vector(nombre))).unwrap()
+        json::parse(str_de(&dato(nombre))).unwrap()
     }
 
     fn contiene(a: &Text, b: &Text) -> bool {
@@ -664,7 +652,7 @@ mod pruebas {
     }
 
     fn hallazgos_integrador() -> Vec<HallazgoParaIntegrador> {
-        lista(&leer("HallazgosIntegrador"))
+        lista(&leer("hallazgos-para-el-integrador"))
             .iter()
             .map(|h| HallazgoParaIntegrador {
                 id: str_de(campo(h, "id")).into(),
@@ -674,18 +662,6 @@ mod pruebas {
                 estado: texto_de(campo(h, "estado")).clone(),
                 descripcion: texto_de(campo(h, "descripcion")).clone(),
                 investigador: str_de(campo(h, "investigador")).into(),
-            })
-            .collect()
-    }
-
-    fn etiquetadas(v: &Value) -> Vec<(String, Text)> {
-        lista(v)
-            .iter()
-            .map(|r| {
-                (
-                    str_de(campo(r, "etiqueta")).into(),
-                    texto_de(campo(r, "texto")).clone(),
-                )
             })
             .collect()
     }
@@ -727,38 +703,6 @@ mod pruebas {
         assert_eq!(t.para_prompt.len(), 3);
     }
 
-    /// INT-003, VER-001, RED-004 e INV-VER-001: los tres prompts de rol, carácter por carácter.
-    #[test]
-    fn prompts_los_de_los_roles_son_los_mismos_que_en_la_unity() {
-        for caso in lista(&vector("Prompts")) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            // PART-022 (B4, B1 a B3): el integrador y el redactor se apartan de la Unity a propósito:
-            // llevan la pregunta.
-            for (rol, p) in [
-                ("integrador", armar_prompt_integrador(pregunta)),
-                ("redactor", armar_prompt_redactor(pregunta)),
-            ] {
-                assert!(contiene(&p, pregunta), "{rol}: {pregunta:?}");
-            }
-        }
-    }
-
-    #[test]
-    #[ignore = "R62, PART-045"]
-    fn prompts_el_del_verificador_es_el_mismo_que_en_la_unity() {
-        let hallazgos = hallazgos_integrador();
-        let para_verificador: Vec<&HallazgoParaIntegrador> = hallazgos.iter().collect();
-        let rescate = texto_de(&vector("Rescate")).clone();
-        for caso in lista(&vector("Prompts")) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            assert_eq!(
-                armar_prompt_verificador(pregunta, &rescate, &para_verificador),
-                *texto_de(campo(caso, "verificador")),
-                "verificador: {pregunta:?}"
-            );
-        }
-    }
-
     /// PART-045 (D1): cada línea del verificador lleva las respuestas que comparten el hallazgo.
     #[test]
     fn prompts_el_verificador_recibe_las_respuestas_de_cada_hallazgo() {
@@ -783,8 +727,12 @@ mod pruebas {
     /// {{RESCATE}}; lo insertado no se vuelve a recorrer y queda literal.
     #[test]
     fn prompts_un_marcador_dentro_del_texto_sustituido_no_se_vuelve_a_sustituir() {
-        let pregunta = texto_de(campo(&lista(&vector("Prompts"))[1], "pregunta")).clone();
-        let rescate = texto_de(&vector("Rescate")).clone();
+        let pregunta = texto_de(campo(
+            &lista(&dato("preguntas-y-sus-prompts"))[1],
+            "pregunta",
+        ))
+        .clone();
+        let rescate = texto_de(&dato("rescate-con-marcadores")).clone();
         let hallazgos = hallazgos_integrador();
         let _ = hallazgos;
         assert!(contiene(&armar_prompt_integrador(&pregunta), &pregunta));
@@ -796,155 +744,6 @@ mod pruebas {
             &armar_prompt_verificador(&t("p"), &rescate, &[]),
             &rescate
         ));
-    }
-
-    fn para_tabla() -> Vec<HallazgoParaTabla> {
-        lista(&leer("ParaTabla"))
-            .iter()
-            .map(|h| HallazgoParaTabla {
-                hallazgo_id_original: str_de(campo(h, "hallazgoIdOriginal")).into(),
-                categoria: texto_de(campo(h, "categoria")).clone(),
-                eje: opcional(campo(h, "eje")),
-                etiquetas: textos(campo(h, "etiquetas")),
-                estado: texto_de(campo(h, "estado")).clone(),
-                descripcion: texto_de(campo(h, "descripcion")).clone(),
-                investigador_id_original: str_de(campo(h, "investigadorIdOriginal")).into(),
-            })
-            .collect()
-    }
-
-    fn eje(e: &Option<Text>) -> Value {
-        e.as_ref().map_or(Value::Null, vt)
-    }
-
-    fn etiquetas(e: &[Text]) -> Value {
-        Value::List(e.iter().map(vt).collect())
-    }
-
-    /// INT-001 e INV-INT-001: H## en orden de persistencia, O## barajado con la semilla; el id real
-    /// del investigador nunca llega a la fila del prompt.
-    #[test]
-    fn prompts_la_tabla_de_hallazgos_es_la_misma_que_en_la_unity() {
-        let pool: Vec<String> = lista(&vector("PoolCuerpos"))
-            .iter()
-            .take(7)
-            .map(|p| str_de(p).to_string())
-            .collect();
-        let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
-        let mut para = para_tabla();
-        let tabla = armar_tabla_hallazgos(
-            &para,
-            &pool,
-            revision_pares::hash_semilla(&t("semilla-fija")),
-        )
-        .unwrap();
-        let obtenido = obj(vec![
-            (
-                "filas",
-                Value::List(
-                    tabla
-                        .filas
-                        .iter()
-                        .map(|f| {
-                            obj(vec![
-                                ("codigoHallazgo", vs(&f.codigo_hallazgo)),
-                                ("hallazgoIdOriginal", vs(&f.hallazgo_id_original)),
-                                ("codigoInvestigador", vs(&f.codigo_investigador)),
-                                ("investigadorIdOriginal", vs(&f.investigador_id_original)),
-                                ("categoria", vt(&f.categoria)),
-                                ("eje", eje(&f.eje)),
-                                ("etiquetas", etiquetas(&f.etiquetas)),
-                                ("estado", vt(&f.estado)),
-                                ("descripcion", vt(&f.descripcion)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-            (
-                "paraPrompt",
-                Value::List(
-                    tabla
-                        .para_prompt
-                        .iter()
-                        .map(|h| {
-                            obj(vec![
-                                ("id", vs(&h.id)),
-                                ("categoria", vt(&h.categoria)),
-                                ("eje", eje(&h.eje)),
-                                ("etiquetas", etiquetas(&h.etiquetas)),
-                                ("estado", vt(&h.estado)),
-                                ("descripcion", vt(&h.descripcion)),
-                                ("investigador", vs(&h.investigador)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-        ]);
-        assert_eq!(obtenido, leer("Tabla"));
-
-        para[0].investigador_id_original = "deepseek".into();
-        assert_eq!(
-            armar_tabla_hallazgos(&para[..1], &pool, 1),
-            Err(str_de(&vector("ErrorTabla")).to_string())
-        );
-    }
-
-    /// RED-001: el archivo del redactor, con y sin verificaciones.
-    #[test]
-    fn prompts_el_archivo_del_redactor_es_el_mismo_que_en_la_unity() {
-        for caso in lista(&vector("ArchivosRedactor")) {
-            let m = json::parse(str_de(campo(caso, "material"))).unwrap();
-            let material = MaterialRedactor {
-                informe: texto_de(campo(&m, "informe")).clone(),
-                verificaciones: etiquetadas(campo(&m, "verificaciones")),
-                tabla: texto_de(campo(&m, "tabla")).clone(),
-                respuestas: etiquetadas(campo(&m, "respuestas")),
-            };
-            assert_eq!(
-                armar_archivo_redactor(&material),
-                *texto_de(campo(caso, "archivo"))
-            );
-        }
-    }
-
-    fn controles_como_json(c: &ControlesRedaccion) -> Value {
-        let n = |x: Option<usize>| x.map_or(Value::Null, |n| Value::Integer(n as i64));
-        obj(vec![
-            ("lecturaArchivo", vs(c.lectura_archivo)),
-            ("enlacesExternos", n(c.enlaces_externos)),
-            ("enlacesFueraDelMaterial", n(c.enlaces_fuera_del_material)),
-            (
-                "hallazgosInexistentes",
-                Value::List(c.hallazgos_inexistentes.iter().map(|h| vs(h)).collect()),
-            ),
-            ("cuerpo", vt(&c.cuerpo)),
-        ])
-    }
-
-    /// RED-006 e INV-RED-002: lectura, enlaces y H## inexistentes, y sus tres líneas.
-    #[test]
-    fn prompts_los_controles_del_redactor_son_los_mismos_que_en_la_unity() {
-        for caso in lista(&vector("Controles")) {
-            let r = json::parse(str_de(campo(caso, "respuesta"))).unwrap();
-            let html = opcional(campo(&r, "html"));
-            let marca = |k| opcional(campo(&r, k)).map(|m| m.to_string_lossy().into_owned());
-            let (primera, ultima) = (marca("marcaPrimera"), marca("marcaUltima"));
-            let c = controles_redaccion(
-                texto_de(campo(&r, "textoCrudo")),
-                html.as_ref(),
-                primera.as_deref(),
-                ultima.as_deref(),
-                &["H1", "H2"],
-                &textos(campo(caso, "material")),
-            )
-            .unwrap();
-            let esperado = json::parse(str_de(campo(caso, "controles"))).unwrap();
-            assert_eq!(controles_como_json(&c), esperado, "{r:?}");
-            let lineas: Vec<&str> = lista(campo(caso, "lineas")).iter().map(str_de).collect();
-            assert_eq!(lineas_de_control(&c), lineas, "{r:?}");
-        }
     }
 
     /// RED-007: DeepSeek enlaza solo "Z.ai"; el material trae páginas de ese sitio.

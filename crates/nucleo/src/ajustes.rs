@@ -329,7 +329,7 @@ mod pruebas {
 
     #[test]
     fn el_estado_de_una_cuenta_sale_de_la_sesion_deducida() {
-        // PAN-006 y PAN-007 (Configuracion.cs:28, 163-270).
+        // PAN-006 y PAN-007.
         assert_eq!(texto_de_sesion("con-sesion"), "Sesión abierta");
         assert_eq!(
             texto_de_sesion("sin-sesion"),
@@ -375,7 +375,7 @@ mod pruebas {
         assert!(ETIQUETAS_DE_ROL[4].ends_with("puede ser el integrador"));
     }
 
-    // AJU-002, AJU-003 y AJU-005: se escribe sin BOM con el formato de la Unity; lo guardado es lo
+    // AJU-002, AJU-003 y AJU-005: se escribe sin BOM con el formato de siempre; lo guardado es lo
     // que se lee al reabrir, y las cuentas son solo los proveedores marcados.
     #[test]
     fn ajustes_la_seleccion_se_guarda_y_se_aplica_al_reabrir() {
@@ -571,7 +571,7 @@ mod pruebas {
         ] {
             assert_eq!(leer_apariencia(contenido), sistema, "{contenido:?}");
         }
-        // Cada valor se salva por separado, como en la Unity.
+        // Cada valor se salva por separado.
         assert_eq!(
             leer_apariencia(Some(r#"{"tema":"claro","texto":"grande"}"#)),
             Apariencia {

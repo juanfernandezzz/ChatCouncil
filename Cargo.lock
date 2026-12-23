@@ -3987,8 +3987,6 @@ version = "0.1.0"
 dependencies = [
  "chatcog",
  "flate2",
- "serde",
- "serde_json",
  "sha2",
  "verificado",
 ]

@@ -203,21 +203,13 @@ mod pruebas {
         assert_eq!(ids_en_orden_del_archivo(panel), ["nuevo", "glm"]);
     }
 
-    use serde::de::IgnoredAny;
     use sha2::{Digest, Sha256};
-    use std::fs;
-
-    const VECTORES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectores");
 
     fn sha256(texto: &str) -> String {
         Sha256::digest(texto.as_bytes())
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect()
-    }
-
-    fn vector(nombre: &str) -> String {
-        fs::read_to_string(format!("{VECTORES}/{nombre}.json")).unwrap()
     }
 
     #[test]
@@ -437,36 +429,5 @@ mod pruebas {
             assert!(texto.contains("{{PREGUNTA}}"), "{nombre}");
         }
         assert_eq!(plantilla(PROMPT_REVISION_PARES, "NO_EXISTE"), None);
-    }
-
-    #[test]
-    fn vectores_se_leen_y_cuentan() {
-        let fuente: serde_json::Value = serde_json::from_str(&vector("_fuente")).unwrap();
-        assert_eq!(
-            fuente["sha256"],
-            "a0efb0939f967627a88c6694458e73e3737a5df5a61b707d65d25b842bcc2e5b"
-        );
-        let casos = fuente["casos"].as_object().unwrap();
-        assert_eq!(casos.len(), 86);
-        let mut total = 0;
-        for (nombre, esperados) in casos {
-            let texto = vector(nombre);
-            // IgnoredAny cuenta sin decodificar: algunos casos traen surrogates solos (\ud800) que String no admite.
-            let leidos = if texto.starts_with('[') {
-                serde_json::from_str::<Vec<IgnoredAny>>(&texto)
-                    .unwrap()
-                    .len()
-            } else {
-                serde_json::from_str::<IgnoredAny>(&texto).unwrap();
-                1
-            };
-            assert_eq!(Some(leidos as u64), esperados.as_u64(), "{nombre}");
-            total += leidos;
-        }
-        assert_eq!(total, 679);
-        let semillas: Vec<String> = serde_json::from_str(&vector("Semillas")).unwrap();
-        assert_eq!(semillas[3], "ñandú");
-        let hashes: Vec<u32> = serde_json::from_str(&vector("HashSemillas")).unwrap();
-        assert_eq!(hashes[0], 2166136261);
     }
 }

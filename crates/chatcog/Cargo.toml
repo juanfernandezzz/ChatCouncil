@@ -14,6 +14,14 @@ chatcog-verified = { path = "../chatcog-verified" }
 name = "panels"
 harness = false
 
+[[test]]
+name = "library"
+harness = false
+
+[[example]]
+name = "library"
+crate-type = ["cdylib"]
+
 # The pages are only for Windows for now. windows and webview2-com are the exact versions wry brings.
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39.1"

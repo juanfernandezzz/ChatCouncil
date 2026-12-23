@@ -334,7 +334,7 @@ impl Gateway {
         espera: Duration,
     ) -> Result<Pasted, PasteError> {
         let (panel, spec) = self.abierto(id).map_err(PasteError::Failed)?;
-        let e = panel.escribir_detallado(&spec, texto, espera).await?;
+        let e = panel.escribir(&spec, texto, espera).await?;
         self.con(id, |p| {
             p.pegar(Pegado {
                 texto: e.para_enviar,

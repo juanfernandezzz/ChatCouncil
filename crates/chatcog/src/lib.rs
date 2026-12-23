@@ -4,6 +4,8 @@
 mod error;
 #[cfg(windows)]
 mod gateway;
+#[cfg(test)]
+mod guarda;
 pub mod json;
 #[cfg(windows)]
 mod panel;
@@ -19,9 +21,8 @@ pub use error::Error;
 pub use gateway::{Chat, Gateway, NotSent, PendingSend, SendOutcome};
 #[cfg(windows)]
 pub use panel::{
-    AnswerFile, BROWSER_SWITCHES, Browser, BrowserOptions, ErrorEnvio, FileProblem, Finish,
-    MAX_FILES, OPERACIONES, Origin, POLL_EVERY, PageState, Panel, PasteError, Pasted, Reading,
-    SCRIPT_TIMEOUT, TEST_HOSTS, sondear,
+    AnswerFile, BROWSER_SWITCHES, Browser, BrowserOptions, FileProblem, Finish, MAX_FILES, Origin,
+    POLL_EVERY, PageState, Panel, PasteError, Pasted, Reading, SCRIPT_TIMEOUT, TEST_HOSTS,
 };
 pub use reply::{Reply, ReplySender, channel, shutdown, sleep};
 pub use tasks::Tasks;

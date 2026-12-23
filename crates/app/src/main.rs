@@ -21,7 +21,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use chatcog::{Browser, BrowserOptions, Panel, TEST_HOSTS};
+use chatcog::{Browser, BrowserOptions, TEST_HOSTS};
 use slint::ComponentHandle;
 
 use crate::del_motor::EnTexto;
@@ -280,11 +280,6 @@ fn ppp_de_la_ventana(ventana: &slint::Window) -> Result<u32, String> {
     Ok(unsafe { windows::Win32::UI::HiDpi::GetDpiForWindow(hwnd) })
 }
 
-/// La spec de un proveedor, tal cual specs.json, en JSON compacto.
-fn spec_de(proveedor: &str) -> Option<String> {
-    chatcog::specs::page(chatcog::specs::SPECS, proveedor)
-}
-
 /// El navegador de la app: su carpeta dentro de los datos, el título de sus emergentes y F1 a F5 para la app (PAN-012).
 fn navegador(datos: &Path, paginas_de_prueba: Option<PathBuf>) -> Browser {
     use windows::Win32::UI::Input::KeyboardAndMouse::{VK_F1, VK_F5};
@@ -328,15 +323,6 @@ async fn con_ventana<T>(mut crear: impl FnMut() -> Result<T, chatcog::Error>) ->
         chatcog::sleep(Duration::from_millis(10)).await.en_texto()?;
     }
     Err(ultimo)
-}
-
-async fn crear_panel(
-    navegador: &Browser,
-    ventana: &slint::Window,
-    perfil: &str,
-    rect: (f64, f64, f64, f64),
-) -> Result<Panel, String> {
-    con_ventana(|| navegador.create_panel(&ventana.window_handle(), perfil, rect)).await
 }
 
 fn con_autoprueba(salida: PathBuf, arranque: Instant) -> i32 {
@@ -689,6 +675,23 @@ mod pruebas {
         assert!(
             a.bytes()
                 .all(|c| c == b'-' || c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        );
+    }
+
+    #[test]
+    fn un_fallo_queda_en_una_linea_con_fecha_y_tipo() {
+        // D27, A2: «2026-11-14 00:12:03 ProcessFailed RENDER_PROCESS_EXITED»: fecha, hora y tipo, nada más.
+        let datos = std::env::temp_dir().join(format!("cc-fallos-{}", crate::nuevo_id()));
+        crate::anotar_fallo(&datos, "ProcessFailed RENDER_PROCESS_EXITED");
+        let log = std::fs::read_to_string(datos.join("fallos.log")).unwrap_or_default();
+        std::fs::remove_dir_all(&datos).unwrap();
+        let forma: String = log
+            .chars()
+            .map(|c| if c.is_ascii_digit() { '0' } else { c })
+            .collect();
+        assert_eq!(
+            forma,
+            "0000-00-00 00:00:00 ProcessFailed RENDER_PROCESS_EXITED\n"
         );
     }
 }

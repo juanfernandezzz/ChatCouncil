@@ -63,6 +63,53 @@ fn solo_confirmed_by_person_pide_el_envio() {
     assert_eq!(donde(&c, "confirmed_by_person("), ["gateway.rs"]);
 }
 
+/// Las funciones que usan algo, en orden y sin repetir.
+fn quien<'a>(codigo: &'a [(String, String)], patron: &str) -> Vec<&'a str> {
+    let mut nombres: Vec<&str> = Vec::new();
+    for (_, f) in codigo {
+        for (i, _) in f.match_indices(patron) {
+            let antes = &f[..i];
+            if !antes.ends_with("fn ") {
+                let firma = &antes[antes.rfind("fn ").expect("una función") + 3..];
+                nombres.push(firma.split(['(', '<']).next().unwrap_or_default());
+            }
+        }
+    }
+    nombres.dedup();
+    nombres
+}
+
+#[test]
+fn solo_estas_funciones_corren_algo_en_una_pagina() {
+    let c = codigo();
+    assert_eq!(
+        quien(&c, "ejecutar("),
+        [
+            "run_script",
+            "pulsar_chat_nuevo",
+            "pedir_al_script",
+            "adjuntar"
+        ]
+    );
+    assert_eq!(
+        quien(&c, "ejecutar_o("),
+        [
+            "ejecutar",
+            "sondear_chat",
+            "pulsar_enviar",
+            "pedir_al_script"
+        ]
+    );
+    assert_eq!(
+        quien(&c, "pedir_a_devtools("),
+        ["devtools", "borrar_sitio", "adjuntar"]
+    );
+    assert_eq!(quien(&c, "evaluate_script"), ["ejecutar_o"]);
+    assert_eq!(quien(&c, "ExecuteScript("), ["ejecutar_en_iframe"]);
+    assert_eq!(quien(&c, "CallDevToolsProtocolMethod("), ["devtools"]);
+    assert_eq!(quien(&c, "SendInput("), ["teclado"]);
+}
+
 #[test]
 fn un_pending_send_no_se_copia_ni_se_construye_fuera() {
     let c = codigo();

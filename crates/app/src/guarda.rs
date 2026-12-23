@@ -11,7 +11,9 @@ fn codigo_de_la_app() -> Vec<(String, String)> {
             if ruta.is_dir() {
                 agregar(&ruta, archivos);
             } else if ruta.extension().is_some_and(|e| e == "rs") && !ruta.ends_with("guarda.rs") {
-                let t = std::fs::read_to_string(&ruta).expect("el archivo");
+                let t = std::fs::read_to_string(&ruta)
+                    .expect("el archivo")
+                    .replace("\r\n", "\n");
                 let codigo = t.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
                 archivos.push((f.file_name().to_string_lossy().into(), codigo.into()));
             }

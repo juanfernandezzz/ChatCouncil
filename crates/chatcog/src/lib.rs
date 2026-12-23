@@ -7,6 +7,7 @@ pub mod json;
 mod panel;
 mod reply;
 pub mod specs;
+mod tasks;
 pub mod text;
 #[cfg(windows)]
 mod windows;
@@ -18,7 +19,8 @@ pub use panel::{
     MAX_FILES, OPERACIONES, Origin, POLL_EVERY, Panel, PasteError, Pasted, Reading, SCRIPT_TIMEOUT,
     TEST_HOSTS, sondear,
 };
-pub use reply::{Reply, ReplySender, channel, sleep};
+pub use reply::{Reply, ReplySender, channel, shutdown, sleep};
+pub use tasks::Tasks;
 pub use text::Text;
 #[cfg(windows)]
 pub use wry::raw_window_handle;

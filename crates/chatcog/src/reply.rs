@@ -3,8 +3,9 @@
 use std::collections::BinaryHeap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex};
 use std::task::{Context, Poll, Waker};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use crate::error::Error;
@@ -123,55 +124,81 @@ impl Ord for Alarma {
     }
 }
 
-type Alarmas = (Mutex<(BinaryHeap<Alarma>, u64)>, Condvar);
+struct Reloj {
+    alarmas: BinaryHeap<Alarma>,
+    orden: u64,
+    hilo: Option<JoinHandle<()>>,
+    /// Sube en cada `shutdown`: el hilo de una vuelta anterior termina aunque ya haya otro.
+    vuelta: u64,
+}
+
+static RELOJ: Mutex<Reloj> = Mutex::new(Reloj {
+    alarmas: BinaryHeap::new(),
+    orden: 0,
+    hilo: None,
+    vuelta: 0,
+});
+static AVISO: Condvar = Condvar::new();
 
 fn programar(en: Duration, accion: impl FnOnce() + Send + 'static) {
-    static RELOJ: OnceLock<Alarmas> = OnceLock::new();
-    let mut nuevo = false;
-    let reloj = RELOJ.get_or_init(|| {
-        nuevo = true;
-        Default::default()
-    });
-    if nuevo {
+    let mut g = RELOJ.lock().unwrap_or_else(|p| p.into_inner());
+    if g.hilo.is_none() {
+        let vuelta = g.vuelta;
         // Sin el hilo ninguna espera vencería: es un fallo del sistema, no algo que la app pueda seguir sin él.
-        std::thread::Builder::new()
-            .name("temporizador".into())
-            .spawn(|| sonar(reloj))
-            .expect("the timer thread could not start");
+        g.hilo = Some(
+            std::thread::Builder::new()
+                .name("temporizador".into())
+                .spawn(move || sonar(vuelta))
+                .expect("the timer thread could not start"),
+        );
     }
-    let (alarmas, aviso) = reloj;
-    let mut g = alarmas.lock().unwrap_or_else(|p| p.into_inner());
-    let orden = g.1;
-    g.1 += 1;
-    g.0.push(Alarma {
+    let orden = g.orden;
+    g.orden += 1;
+    g.alarmas.push(Alarma {
         cuando: Instant::now() + en,
         orden,
         accion: Box::new(accion),
     });
-    aviso.notify_one();
+    AVISO.notify_all();
 }
 
-fn sonar((alarmas, aviso): &Alarmas) -> ! {
-    loop {
-        let mut g = alarmas.lock().unwrap_or_else(|p| p.into_inner());
-        let alarma = loop {
-            let ahora = Instant::now();
-            match g.0.peek().map(|a| a.cuando) {
-                None => g = aviso.wait(g).unwrap_or_else(|p| p.into_inner()),
-                Some(cuando) if cuando > ahora => {
-                    g = aviso
-                        .wait_timeout(g, cuando - ahora)
-                        .unwrap_or_else(|p| p.into_inner())
-                        .0;
-                }
-                Some(_) => break g.0.pop(),
+fn sonar(vuelta: u64) {
+    let mut g = RELOJ.lock().unwrap_or_else(|p| p.into_inner());
+    while g.vuelta == vuelta {
+        let ahora = Instant::now();
+        match g.alarmas.peek().map(|a| a.cuando) {
+            None => g = AVISO.wait(g).unwrap_or_else(|p| p.into_inner()),
+            Some(cuando) if cuando > ahora => {
+                g = AVISO
+                    .wait_timeout(g, cuando - ahora)
+                    .unwrap_or_else(|p| p.into_inner())
+                    .0;
             }
-        };
-        drop(g);
-        if let Some(a) = alarma {
-            (a.accion)();
+            Some(_) => {
+                let alarma = g.alarmas.pop();
+                drop(g);
+                if let Some(a) = alarma {
+                    (a.accion)();
+                }
+                g = RELOJ.lock().unwrap_or_else(|p| p.into_inner());
+            }
         }
     }
+}
+
+/// Stops the thread behind the waits and drops the pending ones; a library calls it before it is unloaded.
+pub fn shutdown() {
+    let (hilo, alarmas) = {
+        let mut g = RELOJ.lock().unwrap_or_else(|p| p.into_inner());
+        g.vuelta += 1;
+        (g.hilo.take(), std::mem::take(&mut g.alarmas))
+    };
+    AVISO.notify_all();
+    if let Some(h) = hilo {
+        let _ = h.join();
+    }
+    // Fuera del candado: soltar una alarma despierta a quien la esperaba.
+    drop(alarmas);
 }
 
 #[cfg(test)]

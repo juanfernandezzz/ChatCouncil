@@ -17,9 +17,9 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
 use windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW,
-    GetClassInfoW, MSG, PM_REMOVE, PeekMessageW, RegisterClassW, SendMessageW, TranslateMessage,
-    WINDOW_EX_STYLE, WM_LBUTTONDOWN, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW,
-    WS_VISIBLE,
+    GetClassInfoW, MSG, PM_REMOVE, PeekMessageW, PostMessageW, RegisterClassW, SendMessageW,
+    TranslateMessage, WINDOW_EX_STYLE, WM_CLOSE, WM_LBUTTONDOWN, WNDCLASSW, WS_CHILD,
+    WS_CLIPCHILDREN, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{HSTRING, PCSTR, PCWSTR, s, w};
 
@@ -249,6 +249,22 @@ fn vuelta(a: &mut Anotador, n: u32, ruta: &HSTRING, v: HWND, control: HWND) -> R
             estado == ENVIADO,
             "vuelta 2: con yes, lo pegado se envía",
             &format!("tick {estado}"),
+        );
+        // SAFETY: la emergente es de este hilo; WM_CLOSE la cierra como su botón.
+        unsafe {
+            PostMessageW(
+                Some(FindWindowW(EMERGENTE, None)?),
+                WM_CLOSE,
+                WPARAM(0),
+                LPARAM(0),
+            )
+        }?;
+        hasta(&dll, ENVIADO, hay_emergente);
+        let sigue = el_clic_mueve_el_foco(v, control);
+        a.anotar(
+            !hay_emergente() && sigue,
+            "vuelta 2: cerrada la emergente, el clic sigue devolviendo el teclado",
+            &format!("emergente {}, gancho {sigue}", hay_emergente()),
         );
     }
     println!(

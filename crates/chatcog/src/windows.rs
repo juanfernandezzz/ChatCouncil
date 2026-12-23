@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use ::windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 use ::windows::Win32::Foundation::{
-    CloseHandle, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, UNICODE_STRING, WPARAM,
+    CloseHandle, ERROR_CLASS_DOES_NOT_EXIST, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT,
+    UNICODE_STRING, WPARAM,
 };
 use ::windows::Win32::Graphics::Gdi::MapWindowPoints;
 use ::windows::Win32::System::LibraryLoader::{
@@ -639,10 +640,16 @@ fn modulo() -> Result<HMODULE, Error> {
 pub(crate) fn soltar_emergentes() {
     // Fuera del préstamo: cerrar una ventana puede llamar a proc_emergente.
     drop(EMERGENTES.take());
+    if GANCHOS.with_borrow(|v| !v.is_empty()) {
+        eprintln!("The engine was shut down with panels still open: unloading it now is not safe.");
+    }
     if let Ok(m) = modulo() {
         // SAFETY: el nombre es estático; si la clase no se registró, solo falla.
-        unsafe {
-            let _ = UnregisterClassW(CLASE_EMERGENTE, Some(m.into()));
+        let quitada = unsafe { UnregisterClassW(CLASE_EMERGENTE, Some(m.into())) };
+        if let Err(e) = quitada
+            && e.code() != ERROR_CLASS_DOES_NOT_EXIST.to_hresult()
+        {
+            eprintln!("The class of the popup windows is still in use: {e}");
         }
     }
 }

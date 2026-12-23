@@ -45,3 +45,6 @@ El punto 7 queda así: «7. La app envía solo con confirmación (ADR-0011). pan
 El punto 11 queda así: «11. Nombre. La ventana, los accesos y la entrada de desinstalación dicen «ChatCouncil». El binario sigue llamándose ChatCouncilNueva.exe y la carpeta de instalación ChatCouncilNueva, para no tocar el actualizador ni las rutas (D38.2).»
 
 Enmienda del 2026-11-28 (D52.4): el binario pasa a llamarse ChatCouncil.exe y la carpeta de instalación ChatCouncil. El Release publica también el mismo instalador con el nombre ChatCouncilNueva-instalador.exe, para que las versiones instaladas se actualicen. Los datos y las sesiones siguen en %LOCALAPPDATA%\ChatCouncil.
+
+## Enmienda · 2026-12-22 · ADR-0012 · Corrige los puntos 1, 3 y 7
+El punto 1 queda así: «1. El motor (crates/chatcog) maneja las páginas y coordina varios paneles; nucleo decide la ronda; app es el binario con Slint.» El punto 3 pierde «No se reescribe»: el script de página lo mantiene el motor. El punto 7 queda así: «7. La app envía solo con confirmación (ADR-0011). El motor no expone ninguna función que envíe sin PendingSend::confirmed_by_person, y la app lo llama en un solo lugar, después de «Sí, enviar».»

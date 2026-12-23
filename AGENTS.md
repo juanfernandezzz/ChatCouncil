@@ -35,13 +35,21 @@ La referencia de funciones es el tag referencia-port-chatcouncil de github.com/j
 - %LOCALAPPDATA%\ChatCouncil tampoco se lista de forma recursiva ni con comodines: rutas exactas, para no tocar navegador\ (incidente de PART-057).
 - Antes de un atajo de teclado con agent-desktop (ctrl+a, delete), un snapshot confirma que el foco está en el compositor del panel que quieres tocar (incidente de PART-056).
 
+## Motor y app (ADR-0012)
+
+- crates/chatcog y crates/chatcog-verified son el motor; todo lo demás es la app. En el motor no entra Slint ni otra interfaz, ni el nombre de la app, ni un texto en español para la persona.
+- Si cualquier app sobre el motor lo necesitaría igual, va al motor; si solo una lo usa, va a esa app.
+- Lo público del motor va en inglés, con una línea `///` que diga qué hace.
+- La app lee, escribe y envía en una página solo a través de Gateway, y llama a confirmed_by_person solo desde «Sí, enviar».
+- `cargo test -p chatcog` entero abre ventanas: en la máquina de Juan solo corre con `--lib --test tasks`; lo demás, en el CI.
+
 ## Evidencia
 
 Mandan `superpowers:verification-before-completion` y `superpowers:systematic-debugging`. Con plannable, la salida real va a `PLAN_EVIDENCE.md` antes de `plannable complete`.
 
 ## Comprobaciones
 
-La lista viva de gates vive en el CI (`.github/workflows/`); `scripts/gates.ps1` corre sus comandos y el CI lo usa. El trabajo `verus` verifica crates/verificado antes de compilar, y main exige su check en verde (D97). En crates/verificado no hay assume, admit ni external_body. Un gate no pierde comprobaciones; cambiar cuándo corre es una decisión registrada. Todo gate nuevo se muestra primero en rojo en el CI, con la URL de la corrida en el informe, y después en verde.
+La lista viva de gates vive en el CI (`.github/workflows/`); `scripts/gates.ps1` corre sus comandos y el CI lo usa. El trabajo `verus` verifica crates/verificado y crates/chatcog-verified antes de compilar, y main exige su check en verde (D97). En esos dos crates no hay assume, admit ni external_body. Un gate no pierde comprobaciones; cambiar cuándo corre es una decisión registrada. Todo gate nuevo se muestra primero en rojo en el CI, con la URL de la corrida en el informe, y después en verde.
 
 ## Git
 

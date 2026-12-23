@@ -296,19 +296,21 @@ fn vuelta(a: &mut Anotador, n: u32, ruta: &HSTRING, v: HWND, control: HWND) -> R
     Ok(())
 }
 
-/// `cargo test` deja la DLL del ejemplo en target/<perfil>/examples, al lado de la carpeta de esta prueba.
+/// `cargo test` deja la DLL del ejemplo en target/<perfil>/examples; cuántas carpetas más abajo queda esta prueba
+/// cambia con la versión de cargo.
 fn ruta_de_la_dll() -> Res<PathBuf> {
-    let deps = std::env::current_exe()?;
-    let perfil = deps.ancestors().nth(2).ok_or("sin carpeta de perfil")?;
-    let ruta = perfil.join("examples").join("library.dll");
-    if !ruta.exists() {
-        return Err(format!(
-            "falta {}: cargo build -p chatcog --examples",
-            ruta.display()
-        )
-        .into());
-    }
-    Ok(ruta)
+    let prueba = std::env::current_exe()?;
+    prueba
+        .ancestors()
+        .map(|carpeta| carpeta.join("examples").join("library.dll"))
+        .find(|dll| dll.exists())
+        .ok_or_else(|| {
+            format!(
+                "falta examples/library.dll sobre {}: cargo build -p chatcog --examples",
+                prueba.display()
+            )
+            .into()
+        })
 }
 
 pub fn correr() -> i32 {

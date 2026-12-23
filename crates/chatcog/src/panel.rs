@@ -428,6 +428,7 @@ pub(crate) fn enganchar(
         caidas,
         marcos,
         _ventana: ventana,
+        _gancho: windows::Gancho::nuevo(comun.padre),
         _contexto: comun.contexto.clone(),
     })
 }
@@ -587,6 +588,7 @@ pub struct Panel {
     /// Revisión PART-011, hallazgo 5: los campos se sueltan en orden, así el contexto sobrevive al webview,
     /// y la ventana propia de una emergente se cierra después de soltar su webview.
     pub(crate) _ventana: Option<windows::VentanaPropia>,
+    _gancho: windows::Gancho,
     _contexto: Rc<RefCell<WebContext>>,
 }
 

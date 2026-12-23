@@ -186,8 +186,11 @@ fn sonar(vuelta: u64) {
     }
 }
 
-/// Stops the thread behind the waits and drops the pending ones; a library calls it before it is unloaded.
+/// Closes the windows the pages left open, stops the thread behind the waits and drops the pending ones. A library
+/// calls it before it is unloaded, once its panels are closed and from the thread that owns the window.
 pub fn shutdown() {
+    #[cfg(windows)]
+    crate::windows::soltar_emergentes();
     let (hilo, alarmas) = {
         let mut g = RELOJ.lock().unwrap_or_else(|p| p.into_inner());
         g.vuelta += 1;

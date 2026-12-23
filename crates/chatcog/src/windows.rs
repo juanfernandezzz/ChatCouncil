@@ -5,14 +5,16 @@ use std::ffi::c_void;
 use std::num::NonZeroIsize;
 use std::path::Path;
 use std::rc::Rc;
-use std::sync::OnceLock;
 
 use ::windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
 use ::windows::Win32::Foundation::{
-    CloseHandle, HWND, LPARAM, LRESULT, POINT, RECT, UNICODE_STRING, WPARAM,
+    CloseHandle, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT, UNICODE_STRING, WPARAM,
 };
 use ::windows::Win32::Graphics::Gdi::MapWindowPoints;
-use ::windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use ::windows::Win32::System::LibraryLoader::{
+    GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+    GetModuleHandleExW,
+};
 use ::windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 use ::windows::Win32::UI::Input::KeyboardAndMouse::{
     GetFocus, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
@@ -20,15 +22,17 @@ use ::windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 // IStream llega con Win32_System_Com, que webview2-com-sys ya activa en windows (su CapturePreview lo pide).
 use ::windows::Win32::System::Com::{IStream, STREAM_SEEK_END, STREAM_SEEK_SET};
-use ::windows::Win32::UI::Shell::{DefSubclassProc, SHCreateMemStream, SetWindowSubclass};
+use ::windows::Win32::UI::Shell::{
+    DefSubclassProc, RemoveWindowSubclass, SHCreateMemStream, SetWindowSubclass,
+};
 use ::windows::Win32::UI::WindowsAndMessaging::{
     CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDFIRST, GW_HWNDNEXT,
     GetClassNameW, GetParent, GetWindow, GetWindowRect, HWND_BOTTOM, HWND_TOP, IDC_ARROW, IsChild,
     IsWindow, LoadCursorW, PostMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-    SWP_SHOWWINDOW, SetWindowPos, WINDOW_EX_STYLE, WM_CLOSE, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_POINTERDOWN, WM_RBUTTONDOWN, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    SWP_SHOWWINDOW, SetWindowPos, UnregisterClassW, WINDOW_EX_STYLE, WM_CLOSE, WM_LBUTTONDOWN,
+    WM_MBUTTONDOWN, WM_POINTERDOWN, WM_RBUTTONDOWN, WNDCLASSW, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
-use ::windows::core::{BOOL, HSTRING, Interface, PWSTR, w};
+use ::windows::core::{BOOL, HSTRING, Interface, PCWSTR, PWSTR, w};
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG, COREWEBVIEW2_DOWNLOAD_STATE,
     COREWEBVIEW2_DOWNLOAD_STATE_COMPLETED, COREWEBVIEW2_DOWNLOAD_STATE_IN_PROGRESS,
@@ -510,11 +514,6 @@ pub(crate) fn teclado(
         Ok(())
     }));
     let mut token = 0i64;
-    // SAFETY: padre es la ventana viva de la app, de este hilo; con el mismo id, la segunda vez no
-    // agrega otro gancho.
-    if !unsafe { SetWindowSubclass(hwnd(padre), Some(clic_devuelve_el_foco), 1, 0) }.as_bool() {
-        eprintln!("The click that gives the keyboard back to the program could not be hooked.");
-    }
     // SAFETY: el controlador vive tanto como el webview, que es dueño de los manejadores.
     unsafe {
         controlador
@@ -545,6 +544,46 @@ unsafe extern "system" fn clic_devuelve_el_foco(
             let _ = SetFocus(Some(h));
         }
         DefSubclassProc(h, mensaje, w, l)
+    }
+}
+
+thread_local! {
+    /// La ventana de la app de cada gancho vivo, una vez por panel.
+    static GANCHOS: RefCell<Vec<isize>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `clic_devuelve_el_foco` en la ventana de la app mientras quede un panel suyo: el último lo quita, porque la
+/// función deja de existir si el motor está en una DLL que se descarga.
+pub(crate) struct Gancho(isize);
+
+impl Gancho {
+    pub(crate) fn nuevo(padre: isize) -> Gancho {
+        // SAFETY: padre es la ventana viva de la app, de este hilo; con el mismo id, la segunda vez no
+        // agrega otro gancho.
+        if !unsafe { SetWindowSubclass(hwnd(padre), Some(clic_devuelve_el_foco), 1, 0) }.as_bool() {
+            eprintln!("The click that gives the keyboard back to the program could not be hooked.");
+        }
+        GANCHOS.with_borrow_mut(|v| v.push(padre));
+        Gancho(padre)
+    }
+}
+
+impl Drop for Gancho {
+    fn drop(&mut self) {
+        // try_with: al terminar el hilo, una emergente puede soltarse después de esta lista.
+        let _ = GANCHOS.try_with(|v| {
+            let mut v = v.borrow_mut();
+            if let Some(i) = v.iter().position(|p| *p == self.0) {
+                v.swap_remove(i);
+            }
+            if !v.contains(&self.0) {
+                // SAFETY: es la misma función y el mismo id con que se puso, en el mismo hilo; si la ventana ya no
+                // existe, solo falla.
+                unsafe {
+                    let _ = RemoveWindowSubclass(hwnd(self.0), Some(clic_devuelve_el_foco), 1);
+                }
+            }
+        });
     }
 }
 
@@ -579,6 +618,35 @@ pub(crate) fn registrar(panel: Rc<crate::panel::Panel>) {
     EMERGENTES.with_borrow_mut(|v| v.push(panel));
 }
 
+const CLASE_EMERGENTE: PCWSTR = w!("ChatCogPopup");
+
+/// El módulo que contiene este código: el ejecutable, o la DLL donde esté el motor. La clase va a su nombre.
+fn modulo() -> Result<HMODULE, Error> {
+    let mut m = HMODULE::default();
+    // SAFETY: con FROM_ADDRESS el nombre es una dirección de este módulo; UNCHANGED_REFCOUNT no lo retiene.
+    unsafe {
+        GetModuleHandleExW(
+            GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            PCWSTR(proc_emergente as *const () as *const u16),
+            &mut m,
+        )
+    }
+    .map_err(Error::system)?;
+    Ok(m)
+}
+
+/// Lo que hace falta antes de descargar el motor: las emergentes que sigan abiertas y su clase.
+pub(crate) fn soltar_emergentes() {
+    // Fuera del préstamo: cerrar una ventana puede llamar a proc_emergente.
+    drop(EMERGENTES.take());
+    if let Ok(m) = modulo() {
+        // SAFETY: el nombre es estático; si la clase no se registró, solo falla.
+        unsafe {
+            let _ = UnregisterClassW(CLASE_EMERGENTE, Some(m.into()));
+        }
+    }
+}
+
 unsafe extern "system" fn proc_emergente(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     if m == WM_CLOSE {
         // Como Liberar(id) de panel.cpp: soltar el panel cierra el webview y destruye la ventana.
@@ -600,22 +668,18 @@ pub(crate) fn abrir_emergente(
     comun: &Rc<crate::panel::Comun>,
     pedido: NewWindowFeatures,
 ) -> Result<crate::panel::Panel, Error> {
-    static CLASE: OnceLock<()> = OnceLock::new();
-    let clase = w!("ChatCogPopup");
-    // SAFETY: GetModuleHandleW(None) es este ejecutable; la clase se registra una sola vez.
-    let instancia = unsafe { GetModuleHandleW(None) }.map_err(Error::system)?;
-    CLASE.get_or_init(|| {
-        let wc = WNDCLASSW {
-            lpfnWndProc: Some(proc_emergente),
-            hInstance: instancia.into(),
-            // SAFETY: un cursor del sistema.
-            hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
-            lpszClassName: clase,
-            ..Default::default()
-        };
-        // SAFETY: wc vive durante la llamada y su nombre es estático.
-        unsafe { RegisterClassW(&wc) };
-    });
+    let instancia = modulo()?;
+    let wc = WNDCLASSW {
+        lpfnWndProc: Some(proc_emergente),
+        hInstance: instancia.into(),
+        // SAFETY: un cursor del sistema.
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
+        lpszClassName: CLASE_EMERGENTE,
+        ..Default::default()
+    };
+    // Desde la segunda emergente la clase ya está y Windows la deja como estaba.
+    // SAFETY: wc vive durante la llamada y su nombre es estático.
+    unsafe { RegisterClassW(&wc) };
     let (ancho, alto) = match pedido.size {
         Some(t) => ((t.width as i32).max(400), (t.height as i32).max(500)),
         None => (520, 680),
@@ -624,7 +688,7 @@ pub(crate) fn abrir_emergente(
     let ventana = unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
-            clase,
+            CLASE_EMERGENTE,
             &HSTRING::from(comun.titulo.as_str()),
             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             CW_USEDEFAULT,

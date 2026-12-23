@@ -385,7 +385,8 @@ impl Gateway {
         let destinos: Vec<String> = ids
             .iter()
             .zip(entran)
-            .filter_map(|(id, entra)| entra.then(|| id.clone()))
+            .filter(|(_, entra)| *entra)
+            .map(|(id, _)| id.clone())
             .collect();
         let textos = destinos
             .iter()
@@ -664,8 +665,10 @@ mod tests {
 
     #[test]
     fn answered_needs_a_finished_answer_after_the_last_paste() {
-        let mut p = Participante::default();
-        p.estado = Some(estado(Some(Finish::Seen), 1));
+        let mut p = Participante {
+            estado: Some(estado(Some(Finish::Seen), 1)),
+            ..Default::default()
+        };
         assert!(!p.respondio(), "no se pegó nada");
         p.pegar(Pegado {
             texto: "a".into(),

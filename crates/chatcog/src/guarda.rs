@@ -20,6 +20,8 @@ fn codigo() -> Vec<(String, String)> {
             archivos.push((f.file_name().to_string_lossy().into(), codigo.into()));
         }
     }
+    // En Linux la carpeta no viene en orden.
+    archivos.sort();
     archivos
 }
 

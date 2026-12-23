@@ -1127,10 +1127,12 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
         if let Some(r) = i.ronda.borrow().as_ref() {
             r.pagina.borrow_mut().insert(
                 id_visible.clone(),
-                chatcog::EstadoPagina {
-                    generando: None,
-                    fin: None,
+                chatcog::PageState {
+                    generating: None,
+                    finished: None,
                     zoom: Some(z),
+                    messages: 0,
+                    answers: 0,
                 },
             );
         }

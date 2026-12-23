@@ -26,6 +26,8 @@ const ENVIAR_JS: &str = include_str!("../page/enviar.js");
 const LEER_TODOS_JS: &str = include_str!("../page/leer-todos.js");
 /// PART-051 (CAP-017, CAP-018): las imágenes, descargas y fuentes del turno según la spec (datos/pagina/ORIGEN.md).
 const BINARIOS_JS: &str = include_str!("../page/binarios.js");
+/// Cuántos mensajes de la persona hay y si la última respuesta trae un enlace de descarga.
+const SONDA_JS: &str = include_str!("../page/sonda.js");
 const BINARIOS: (&str, &str, &str) = ("__chatcogFiles", BINARIOS_JS, "chatcog-binarios");
 /// CAP-017: lo que se espera a que termine cada descarga. En las páginas de prueba, 3 s: la descarga que nunca
 /// termina no alarga la prueba 30 s; el motivo que se dice es el mismo.
@@ -66,6 +68,8 @@ const ESPERA: Duration = Duration::from_secs(30);
 const ESPERA_LEER: Duration = Duration::from_secs(60);
 const ESPERA_CORTA: Duration = Duration::from_secs(5);
 const ESPERA_DIAGNOSTICO: Duration = Duration::from_secs(30);
+/// La sonda del chat es un agregado de la lectura: una página lenta no la demora.
+const ESPERA_SONDA: Duration = Duration::from_secs(2);
 /// How often to ask each page whether it is still answering.
 pub const POLL_EVERY: Duration = Duration::from_millis(1500);
 
@@ -83,14 +87,74 @@ pub const OPERACIONES: [&str; 7] = [
 /// El lector del informe en un iframe, tal cual Paneles.LectorInforme de la Unity.
 const LECTOR_INFORME: &str = "(sel) => { const docs = [document]; for (const f of document.querySelectorAll('iframe')) { try { if (f.contentDocument) docs.push(f.contentDocument); } catch (e) {} } for (const d of docs) { const el = Array.from(d.querySelectorAll(sel)).pop(); if (!el) continue; const c = el.cloneNode(true); c.querySelectorAll('style, script').forEach((n) => n.remove()); const t = c.textContent || ''; if (t.trim().length > 0) return { texto: t, html: el.outerHTML }; } return null; }";
 
-/// CAP-014: lo que la página dice de su generación. Sin dato de la página no hay estado (INV-CAP-003).
-#[derive(Debug, Clone, PartialEq)]
-pub struct EstadoPagina {
-    pub generando: Option<bool>,
-    /// «observado» o «deducido»; None mientras no hay fin.
-    pub fin: Option<String>,
-    /// El zoom que la página informa; None si no lo dijo (PantallaRonda toma 100).
+/// How an answer is known to be finished.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finish {
+    /// The page showed that it was writing and then that it stopped.
+    Seen,
+    /// The answer has been still for long enough.
+    Deduced,
+}
+
+/// What a page says about its chat.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageState {
+    /// Whether it is writing an answer; None if it cannot tell.
+    pub generating: Option<bool>,
+    /// How the last answer finished; None while it has not.
+    pub finished: Option<Finish>,
+    /// The page's zoom, in percent; None if it does not say.
     pub zoom: Option<i64>,
+    /// How many messages of the person the chat has.
+    pub messages: i64,
+    /// How many answers the chat has.
+    pub answers: i64,
+}
+
+/// La descripción de una página, leída una vez: el texto va en cada pedido y el valor contesta lo demás.
+pub(crate) struct Spec {
+    texto: String,
+    valor: Value,
+}
+
+impl Spec {
+    /// Un texto que no es JSON queda igual, y la página dice qué falló, como siempre.
+    pub(crate) fn new(texto: &str) -> Spec {
+        Spec {
+            texto: texto.into(),
+            valor: json::parse(texto).unwrap_or(Value::Null),
+        }
+    }
+
+    /// La dirección de un chat nuevo; sin ella, una página en blanco.
+    pub(crate) fn url(&self) -> String {
+        texto_de(campo(&self.valor, "newConversationUrl")).unwrap_or_else(|| "about:blank".into())
+    }
+}
+
+impl Default for Spec {
+    fn default() -> Spec {
+        Spec::new("")
+    }
+}
+
+impl From<Value> for Spec {
+    fn from(valor: Value) -> Spec {
+        let mut b = Vec::new();
+        json::write(&valor, &mut b);
+        Spec {
+            texto: String::from_utf8_lossy(&b).into_owned(),
+            valor,
+        }
+    }
+}
+
+// Mientras la app siga llamando a los paneles con el texto de la descripción.
+impl std::ops::Deref for Spec {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.texto
+    }
 }
 
 fn fallida<T>(error: Error) -> Reply<T> {
@@ -406,6 +470,14 @@ pub(crate) fn tipo_de_caida(k: i32) -> &'static str {
 }
 
 /// PAN-005: `/(logout|log-out|signout|sign-out)(\b|/|\?|$)`, sin distinguir mayúsculas, como panel.cpp.
+/// Lo que un programa puede abrir en un panel: una página de internet o una en blanco, nunca un archivo ni un script.
+fn se_puede_abrir(url: &str) -> bool {
+    url.eq_ignore_ascii_case("about:blank")
+        || url
+            .get(..8)
+            .is_some_and(|e| e.eq_ignore_ascii_case("https://"))
+}
+
 pub(crate) fn es_cierre_de_sesion(url: &str) -> bool {
     let url = url.to_ascii_lowercase();
     let b = url.as_bytes();
@@ -543,6 +615,10 @@ pub struct Reading {
     pub source_links: Option<i64>,
     /// The files the answer shows in cards: title and content, or None if it could not be read in 15 s.
     pub files: Vec<(String, Option<Text>)>,
+    /// How many messages of the person the chat has; None if the page cannot tell.
+    pub user_messages: Option<i64>,
+    /// Whether the last answer offers a download.
+    pub download_link: bool,
     /// Why the reading is not good.
     pub problem: Option<Error>,
 }
@@ -639,7 +715,9 @@ impl Panel {
     pub fn navigate(&self, url: &str) -> impl Future<Output = Result<(), Error>> + use<> {
         let bloqueada = Error::SignOutBlocked { url: url.into() };
         let (nav, antes) = (self.nav.clone(), self.blocked());
-        let carga = if es_cierre_de_sesion(url) {
+        let carga = if !se_puede_abrir(url) {
+            fallida(Error::AddressNotAllowed { url: url.into() })
+        } else if es_cierre_de_sesion(url) {
             let mut n = self.nav.borrow_mut();
             n.bloqueadas += 1;
             n.ultima_bloqueada = url.to_string();
@@ -734,6 +812,12 @@ impl Panel {
         self.ejecutar_o(js, techo, Error::ScriptTimeout { wait: techo })
     }
 
+    /// Como `run_script`, para lo que el motor hace en cualquier página.
+    fn ejecutar(&self, js: &str) -> Reply<String> {
+        let wait = SCRIPT_TIMEOUT;
+        self.ejecutar_o(js, wait, Error::ScriptTimeout { wait })
+    }
+
     /// Ejecuta con `techo`; si vence, responde `error`.
     fn ejecutar_o(&self, js: &str, techo: Duration, error: Error) -> Reply<String> {
         let (enviar, respuesta) = channel();
@@ -750,6 +834,40 @@ impl Panel {
 
             Err(e) => fallida(Error::system(e)),
         }
+    }
+
+    /// Pulsa el botón que abre un chat nuevo (`nuevaConversacion.boton` de la descripción): Muse abre en «Chat
+    /// principal» y el suyo es un chat paralelo. false si todavía no está; true si se pulsó o no hay botón que pulsar.
+    pub(crate) async fn pulsar_chat_nuevo(&self, spec: &Spec) -> bool {
+        let Some(boton @ Value::Text(_)) =
+            campo(&spec.valor, "nuevaConversacion").and_then(|n| campo(n, "boton"))
+        else {
+            return true;
+        };
+        // El selector va como literal JSON (escapado), no la descripción entera.
+        let mut js = b"(()=>{const b=document.querySelector(".to_vec();
+        json::write(boton, &mut js);
+        js.extend_from_slice(b"); if(!b) return false; b.click(); return true;})()");
+        self.ejecutar(&String::from_utf8_lossy(&js))
+            .await
+            .is_ok_and(|r| r == "true")
+    }
+
+    /// Cuántos mensajes de la persona tiene el chat y si la última respuesta trae un enlace de descarga. Sin
+    /// selector o sin poder mirar, no se dice nada.
+    // shortcut: ignora `exclude` de la descripción y no mira dentro de iframes; si un proveedor deja el enlace ahí,
+    // ampliar.
+    pub(crate) async fn sondear_chat(&self, spec: &Spec) -> (Option<i64>, bool) {
+        if spec.valor == Value::Null {
+            return (None, false);
+        }
+        let error = Error::ScriptTimeout { wait: ESPERA_SONDA };
+        let js = SONDA_JS.trim_end().replace("__SPEC__", &spec.texto);
+        let Ok(r) = self.ejecutar_o(&js, ESPERA_SONDA, error).await else {
+            return (None, false);
+        };
+        let (n, enlace) = r.trim_matches('"').split_once(',').unwrap_or(("-1", "0"));
+        (n.parse().ok().filter(|n| *n >= 0), enlace == "1")
     }
 
     /// Una operación del script de página (escribir, leerCompositor, chatVacio…), como Paneles.cs:
@@ -1364,12 +1482,19 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
     }
 
     /// CAP-014: generando, fin y zoom, como los da la página.
-    pub async fn estado(&self, spec: &str) -> Result<EstadoPagina, Error> {
+    pub async fn estado(&self, spec: &str) -> Result<PageState, Error> {
         let e = self.correr("estado", spec, None, ESPERA_CORTA).await?;
-        Ok(EstadoPagina {
-            generando: bool_de(campo(&e, "generando")),
-            fin: texto_de(campo(&e, "fin")),
-            zoom: entero_de(campo(&e, "zoom")),
+        let entero = |k| entero_de(campo(&e, k));
+        Ok(PageState {
+            generating: bool_de(campo(&e, "generando")),
+            finished: match texto_de(campo(&e, "fin")).as_deref() {
+                Some("observado") => Some(Finish::Seen),
+                Some("deducido") => Some(Finish::Deduced),
+                _ => None,
+            },
+            zoom: entero("zoom"),
+            messages: entero("mensajes").unwrap_or(0),
+            answers: entero("respuestas").unwrap_or(0),
         })
     }
 
@@ -1526,10 +1651,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
 
 /// CAP-014 e INV-CAP-003, una vuelta de PantallaRonda.Sondear: pide el estado a cada página (techo 5 s) y la
 /// que no responde pierde su dato, en vez de quedarse con uno viejo.
-pub async fn sondear(
-    paneles: &[(&str, &Panel, &str)],
-    estados: &mut HashMap<String, EstadoPagina>,
-) {
+pub async fn sondear(paneles: &[(&str, &Panel, &str)], estados: &mut HashMap<String, PageState>) {
     for (id, panel, spec) in paneles {
         match panel.estado(spec).await {
             Ok(e) => {
@@ -1705,6 +1827,26 @@ mod pruebas {
         let regla = r"/^[/@][\p{Alphabetic}\p{N}][\p{Alphabetic}\p{N}\-_.:]*\s+/u";
         assert_eq!(PAGINA_JS.matches(regla).count(), 2);
         assert_eq!(ENVIAR_JS.matches(regla).count(), 2);
+    }
+
+    #[test]
+    fn solo_se_abre_https_o_una_pagina_en_blanco() {
+        for si in ["https://x.test/a", "HTTPS://x.test", "about:blank"] {
+            assert!(se_puede_abrir(si), "{si}");
+        }
+        for no in [
+            "http://x.test/",
+            "file:///C:/x.html",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "about:blank2",
+            "https:x",
+            " https://x.test",
+            "",
+            "ñññññ",
+        ] {
+            assert!(!se_puede_abrir(no), "{no}");
+        }
     }
 
     #[test]

@@ -47,6 +47,8 @@ pub enum Error {
     ReadWithoutPageScript,
     /// The page script did not say whether it wrote the text.
     WriteUnconfirmed { answer: String },
+    /// The page script did not say whether it sent the message.
+    SendUnconfirmed { answer: String },
     /// The page shows its own failure instead of an answer.
     PageFailure { shown: String },
     /// The person's message was not found, so there is no telling where the answer starts.
@@ -83,6 +85,12 @@ pub enum Error {
     SendOnTestPagesOnly { host: String },
     /// The address has no scheme or no host.
     BadAddress { url: String },
+    /// Only `https:` addresses and `about:blank` can be opened.
+    AddressNotAllowed { url: String },
+    /// There is no open panel with that id.
+    PanelClosed,
+    /// The new chat did not become empty, or did not stay so.
+    ChatNotEmpty,
     /// The file to attach does not exist.
     FileMissing { path: PathBuf },
     /// The page has no composer to drop the files on.
@@ -176,6 +184,9 @@ impl fmt::Display for Error {
             Error::WriteUnconfirmed { answer } => {
                 write!(f, "the page script did not confirm the text: {answer}")
             }
+            Error::SendUnconfirmed { answer } => {
+                write!(f, "the page script did not confirm the sending: {answer}")
+            }
             Error::PageFailure { shown } => {
                 write!(f, "the page shows \"{shown}\" instead of the answer")
             }
@@ -220,6 +231,14 @@ impl fmt::Display for Error {
                 write!(f, "a test only sends on the test pages, not on {host}")
             }
             Error::BadAddress { url } => write!(f, "{url} has no scheme or no host"),
+            Error::AddressNotAllowed { url } => {
+                write!(
+                    f,
+                    "{url} is neither https: nor about:blank: it was not opened"
+                )
+            }
+            Error::PanelClosed => f.write_str("the panel is not open"),
+            Error::ChatNotEmpty => f.write_str("the new chat did not stay empty"),
             Error::FileMissing { path } => write!(f, "{} does not exist", path.display()),
             Error::NoComposer => f.write_str("the page has no composer"),
             Error::Folder { path, message } => {

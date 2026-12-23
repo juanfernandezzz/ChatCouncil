@@ -9,7 +9,7 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant, SystemTime};
 
 use chatcog::specs::provider_name;
-use chatcog::{Browser, EstadoPagina, Panel, PasteError, Pasted, Text};
+use chatcog::{Browser, PageState, Panel, PasteError, Pasted, Text};
 use nucleo::actualizacion as act;
 use nucleo::ajustes::{self, Apariencia};
 use nucleo::datos;
@@ -121,7 +121,7 @@ pub struct Ronda {
     paneles: RefCell<HashMap<String, Rc<Panel>>>,
     pub visible: RefCell<Option<String>>,
     /// CAP-014: lo último que dijo cada página; el sondeo lo renueva y lo que no responde se quita.
-    pub(crate) pagina: RefCell<HashMap<String, EstadoPagina>>,
+    pub(crate) pagina: RefCell<HashMap<String, PageState>>,
     /// Las navegaciones de cada panel en la última captura: la continuidad de hilo (PantallaRonda.Contexto).
     navegaciones: RefCell<HashMap<String, u64>>,
     /// «No volver a avisar en esta sesión» del aviso de capacidades.

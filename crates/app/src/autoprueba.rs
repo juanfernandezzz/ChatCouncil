@@ -560,9 +560,9 @@ async fn lectura(
         .await
         .en_texto()?;
     a.anotar(
-        antes.generando == Some(true)
-            && antes.fin.is_none()
-            && despues.fin.as_deref() == Some("observado")
+        antes.generating == Some(true)
+            && antes.finished.is_none()
+            && despues.finished == Some(chatcog::Finish::Seen)
             && num(en(&crudo, &["largo"])).unwrap_or(0) > 0,
         "estado de generación",
         &format!("antes {antes:?}, después {}", json(&crudo)),

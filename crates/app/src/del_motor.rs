@@ -63,6 +63,7 @@ pub fn error(e: &Error) -> String {
         Error::SendWithoutPageScript => "pagina.js no está cargado: no se envía".into(),
         Error::ReadWithoutPageScript => "pagina.js no está cargado: no se lee".into(),
         Error::WriteUnconfirmed { answer } => format!("escribir no dijo ok: {answer}"),
+        Error::SendUnconfirmed { answer } => format!("enviar.js respondió «{answer}»."),
         Error::PageFailure { shown } => format!(
             "la página mostró «{shown}» en lugar de la respuesta: recárgala y vuelve a capturar"
         ),
@@ -102,6 +103,11 @@ pub fn error(e: &Error) -> String {
         Error::SendOnTestPagesOnly { host } => {
             format!("en las pruebas solo se envía en las páginas de prueba, no en {host}")
         }
+        Error::AddressNotAllowed { url } => {
+            format!("La dirección {url} no se abre en un panel: solo las que empiezan por https.")
+        }
+        Error::PanelClosed => "el panel no está abierto".into(),
+        Error::ChatNotEmpty => crate::interfaz::NO_QUEDO_VACIA.into(),
         Error::BadAddress { url } => {
             format!("La URL {url} no tiene esquema y host: no se puede borrar su sitio.")
         }
@@ -297,7 +303,7 @@ mod pruebas {
     fn cada_error_del_motor_dice_el_texto_de_siempre() {
         let s = Duration::from_secs;
         let t = |x: &str| x.to_string();
-        let casos: [(Error, &str); 42] = [
+        let casos: [(Error, &str); 46] = [
             (
                 Error::System {
                     message: t("Acceso denegado. (0x80070005)"),
@@ -394,6 +400,21 @@ mod pruebas {
             (
                 Error::WriteUnconfirmed { answer: t("Null") },
                 "escribir no dijo ok: Null",
+            ),
+            (
+                Error::SendUnconfirmed { answer: t("x") },
+                "enviar.js respondió «x».",
+            ),
+            (Error::PanelClosed, "el panel no está abierto"),
+            (
+                Error::ChatNotEmpty,
+                "la conversación nueva no quedó vacía: no se pega, porque el modelo leería su propia respuesta. Abre una conversación nueva a mano y vuelve a pegar",
+            ),
+            (
+                Error::AddressNotAllowed {
+                    url: t("http://x.test/"),
+                },
+                "La dirección http://x.test/ no se abre en un panel: solo las que empiezan por https.",
             ),
             (
                 Error::PageFailure {

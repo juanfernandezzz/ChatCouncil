@@ -1,6 +1,6 @@
 "use strict";
-// ESC-014 a ESC-017 (ADR-0011): pulsa enviar solo si el compositor sigue con el texto pegado y el chat no tiene
-// un mensaje enviado. Usa las funciones de pagina.js (inyectado antes); sin ellas no envía.
+// ESC-014 a ESC-017 (ADR-0011): pulsa enviar solo si el compositor sigue con el texto pegado y el chat tiene los
+// mismos mensajes que se esperan (`previos`: 0 en un chat nuevo). Usa las funciones de pagina.js (inyectado antes); sin ellas no envía.
 (() => {
     const w = window;
     // La huella distingue este objeto de uno que la página haya definido con el mismo nombre.
@@ -18,8 +18,8 @@
         return r;
     };
     const desactivado = (b) => b.disabled === true || b.getAttribute("aria-disabled") === "true";
-    async function enviar(spec, texto) {
-        if (typeof leerCompositor !== "function" || typeof chatVacio !== "function" || typeof buscar !== "function"
+    async function enviar(spec, texto, previos) {
+        if (typeof leerCompositor !== "function" || typeof cuentas !== "function" || typeof buscar !== "function"
             || typeof buscarTodos !== "function" || typeof dormir !== "function")
             throw new Error("send-without-page-script");
         const actual = leerCompositor(spec);
@@ -27,7 +27,8 @@
             return { estado: "compositor-vacio" };
         if (normal(actual) !== normal(texto) && normal(sinSkill(actual)) !== normal(texto))
             return { estado: "compositor-distinto" };
-        if (!chatVacio(spec))
+        const hay = cuentas(spec);
+        if (hay.mensajes + hay.respuestas !== previos)
             return { estado: "ya-enviado" };
         // PART-059 (AC6): la página que pide un clic antes de enviar (Muse despierta así al agente, D94.3a): se pulsa
         // una vez, se espera lo que dice la spec, con techo de 5 s (la app espera 40 s), y se compara otra vez el texto.
@@ -94,7 +95,7 @@
             // Un pedido que Rust dejó de consultar (venció a los 40 s) no se acumula.
             pedidos.clear();
             pedidos.set(p.id, { estado: "pendiente" });
-            enviar(p.spec, p.texto ?? "").then((resultado) => pedidos.set(p.id, { estado: "listo", resultado }), (e) => pedidos.set(p.id, { estado: "error", error: e instanceof Error ? e.message : String(e) }));
+            enviar(p.spec, p.texto ?? "", p.previos ?? 0).then((resultado) => pedidos.set(p.id, { estado: "listo", resultado }), (e) => pedidos.set(p.id, { estado: "error", error: e instanceof Error ? e.message : String(e) }));
             return "ok";
         },
         consultar(id) {

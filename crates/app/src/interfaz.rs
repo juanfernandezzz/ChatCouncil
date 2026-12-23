@@ -2193,8 +2193,14 @@ impl Interfaz {
         let t0 = Instant::now();
         match p.escribir_detallado(&spec, pregunta, ESPERA_ESCRIBIR).await {
             Ok(n) => {
-                diagnosticar_pegado_ok(id, "La pregunta", &n, t0.elapsed().as_millis(), None);
-                r.anotar_pegado(id, pregunta);
+                diagnosticar_pegado_ok(
+                    id,
+                    "La pregunta",
+                    &n.pegado,
+                    t0.elapsed().as_millis(),
+                    None,
+                );
+                r.anotar_pegado(id, &n.para_enviar);
                 Ok(())
             }
             Err(f) => Err(self
@@ -2497,7 +2503,7 @@ impl Interfaz {
                 slint::spawn_local(async move {
                     match (panel, texto) {
                         (Some(p), Some(t)) => p
-                            .pulsar_enviar(&spec, &t)
+                            .pulsar_enviar(&spec, &t, 0)
                             .await
                             .map_err(|e| (del_motor::error(&e.error), e.tras_el_pedido)),
                         (None, _) => Err(("el panel no está abierto".into(), false)),
@@ -3158,16 +3164,6 @@ impl Interfaz {
             .await
         {
             Ok(n) => n,
-            // PART-054 (AC2): la misma regla que verificar_igualdad; lo que la tolera no es un fallo.
-            Err(PasteError::Changed {
-                written,
-                present,
-                found,
-            }) if chatcog::only_adds_spaces(texto_, &found) => Pasted {
-                written,
-                present,
-                found,
-            },
             Err(f) => {
                 return Some(
                     self.explicar_fallo(&p, &spec, id, etapa, texto_, f, cuerpo.is_some())
@@ -3178,7 +3174,7 @@ impl Interfaz {
         let ms_texto = t0.elapsed().as_millis();
         // PART-060 (AC4): el evento sale después de los adjuntos, con sus ms; si algo corta antes, sale sin ellos.
         let diagnosticar =
-            |ms_adjuntos| diagnosticar_pegado_ok(id, etapa, &n, ms_texto, ms_adjuntos);
+            |ms_adjuntos| diagnosticar_pegado_ok(id, etapa, &n.pegado, ms_texto, ms_adjuntos);
         let leido = match p.leer_compositor(&spec).await {
             Ok(t) => t.unwrap_or_default(),
             Err(e) => {
@@ -3195,7 +3191,7 @@ impl Interfaz {
             diagnosticar(None);
             return error;
         }
-        r.anotar_pegado(id, texto_);
+        r.anotar_pegado(id, &n.para_enviar);
         let t_adjuntos = Instant::now();
         let propio = cuerpo.zip(ruta);
         let mut rutas = Vec::new();

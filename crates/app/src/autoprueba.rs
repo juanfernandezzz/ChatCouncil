@@ -1405,10 +1405,10 @@ async fn perfiles(
     );
     drop(c);
 
-    let enviar = async |spec: &str, t: &Text| p.pulsar_enviar(spec, t).await;
+    let enviar = async |spec: &str, t: &Text| p.pulsar_enviar(spec, t, 0).await;
 
-    // PART-067 (AC6), antes del cambio: la página agrega un espacio después de «(», la app acepta el pegado por la
-    // tolerancia de la revisión de pares, y el envío no sale porque compara con el texto de antes.
+    // PART-067 (AC6): la página agrega un espacio después de «(»: el pegado se acepta y, como al enviar se compara
+    // con lo que quedó en el compositor, el envío sale. Antes respondía «compositor-distinto».
     p.navigate(&format!("{ORIGEN}ronda.html?chip=1"))
         .await
         .en_texto()?;
@@ -1416,12 +1416,15 @@ async fn perfiles(
     let pegado = p
         .escribir_detallado(SPEC_ENVIO, &texto, ESPERA_ESCRIBIR)
         .await;
-    let aceptado = matches!(&pegado, Err(chatcog::PasteError::Changed { found, .. })
-        if chatcog::only_adds_spaces(&texto, found));
-    let envio = enviar(SPEC_ENVIO, &texto).await;
+    let quedo = pegado
+        .as_ref()
+        .map(|e| e.para_enviar.clone())
+        .unwrap_or_default();
+    let envio = enviar(SPEC_ENVIO, &quedo).await;
     a.anotar(
-        aceptado && matches!(&envio, Ok((estado, _)) if estado == "compositor-distinto"),
-        "antes de PART-067: el espacio que agrega la página deja pegar y no deja enviar",
+        quedo.to_string_lossy().contains("( https")
+            && matches!(&envio, Ok((estado, true)) if estado == "enviado-pulsado"),
+        "un espacio que agrega la página deja pegar y enviar",
         &format!("{pegado:?}; {envio:?}"),
     );
 

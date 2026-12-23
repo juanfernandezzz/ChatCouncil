@@ -16,7 +16,7 @@ use wry::{Rect, WebContext, WebView, WebViewBuilder};
 use crate::error::Error;
 use crate::json::{self, Value};
 use crate::reply::{Reply, ReplySender, channel, sleep};
-use crate::{Text, windows};
+use crate::{Text, only_adds_spaces, windows};
 
 /// DAT-003: el script de página de la Unity, compilado; PART-043 (B1) le agregó a mano la invocación de skill (datos/pagina/ORIGEN.md).
 const PAGINA_JS: &str = include_str!("../page/pagina.js");
@@ -537,6 +537,8 @@ pub struct Reading {
     pub model_label: Option<Text>,
     /// The person's message the answer belongs to.
     pub user_text: Option<Text>,
+    /// The person's last message in the chat.
+    pub last_user_text: Option<Text>,
     /// How many links the answer has.
     pub source_links: Option<i64>,
     /// The files the answer shows in cards: title and content, or None if it could not be read in 15 s.
@@ -594,6 +596,17 @@ pub struct Pasted {
     pub present: i64,
     /// The text in the composer.
     pub found: Text,
+}
+
+/// Lo que quedó al escribir y lo que hace falta para enviarlo después.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Escrito {
+    pub pegado: Pasted,
+    /// Lo que quedó en el compositor, sin la invocación de skill que ya estaba.
+    pub para_enviar: Text,
+    /// Los mensajes de la persona y las respuestas que había en el chat.
+    pub mensajes: i64,
+    pub respuestas: i64,
 }
 
 /// Why a paste is not good. Nothing was sent.
@@ -753,17 +766,22 @@ impl Panel {
                 operation: op.into(),
             });
         }
-        self.pedir_al_script(None, op, spec, texto, espera, &Cell::new(false))
+        let datos: Vec<_> = texto
+            .map(|t| ("texto", Value::Text(t.clone())))
+            .into_iter()
+            .collect();
+        self.pedir_al_script(None, op, spec, &datos, espera, &Cell::new(false))
             .await
     }
 
-    /// ESC-016 y ESC-017: pulsa enviar con enviar.js solo si el compositor sigue con `texto` y el chat no tiene
-    /// un mensaje enviado; responde el estado de enviar.js y si se comprobó que salió. Nunca reintenta.
+    /// ESC-016 y ESC-017: pulsa enviar con enviar.js solo si el compositor sigue con `texto` y el chat tiene
+    /// `previos` mensajes, contando los de la persona y las respuestas (0 en un chat nuevo); responde el estado de enviar.js y si se comprobó que salió. Nunca reintenta.
     /// INV-ESC-001: en las pruebas, solo en las páginas de prueba.
     pub async fn pulsar_enviar(
         &self,
         spec: &str,
         texto: &Text,
+        previos: i64,
     ) -> Result<(String, bool), ErrorEnvio> {
         let pedido_hecho = Cell::new(false);
         let error = |error: Error| ErrorEnvio {
@@ -784,7 +802,10 @@ impl Panel {
                 Some(("__chatcogSend", ENVIAR_JS, "chatcog-enviar")),
                 "enviar",
                 spec,
-                Some(texto),
+                &[
+                    ("texto", Value::Text(texto.clone())),
+                    ("previos", Value::Integer(previos)),
+                ],
                 ESPERA_ENVIAR,
                 &pedido_hecho,
             )
@@ -802,7 +823,7 @@ impl Panel {
         extra: Option<(&str, &str, &str)>,
         op: &str,
         spec: &str,
-        texto: Option<&Text>,
+        datos: &[(&str, Value)],
         espera: Duration,
         pedido_hecho: &Cell<bool>,
     ) -> Result<Value, Error> {
@@ -848,10 +869,12 @@ impl Panel {
         json::escape(&op.into(), &mut pedido);
         pedido.extend_from_slice(b",\"spec\":");
         pedido.extend_from_slice(spec.as_bytes());
-        if let Some(t) = texto {
-            pedido.extend_from_slice(b",\"texto\":");
-            // escapar deja cada surrogate suelto como \uXXXX: el pedido es UTF-8 válido y nada se pierde.
-            json::escape(t, &mut pedido);
+        for (nombre, valor) in datos {
+            pedido.push(b',');
+            json::escape(&(*nombre).into(), &mut pedido);
+            pedido.push(b':');
+            // Cada surrogate suelto queda como \uXXXX: el pedido es UTF-8 válido y nada se pierde.
+            json::write(valor, &mut pedido);
         }
         pedido.push(b'}');
         // Desde aquí el clic pudo ocurrir aunque la respuesta falle (revisión PART-021, hallazgo 6).
@@ -922,7 +945,9 @@ impl Panel {
                 Some(BINARIOS),
                 op,
                 spec,
-                k.as_ref(),
+                &k.map(|k| ("texto", Value::Text(k)))
+                    .into_iter()
+                    .collect::<Vec<_>>(),
                 ESPERA_LEER.min(resta()),
                 &Cell::new(false),
             )
@@ -1271,7 +1296,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
         spec: &str,
         texto: &Text,
         espera: Duration,
-    ) -> Result<Pasted, PasteError> {
+    ) -> Result<Escrito, PasteError> {
         let r = self
             .correr("escribir", spec, Some(texto), espera)
             .await
@@ -1283,14 +1308,28 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             _ => Text::default(),
         };
         // El script no lanza: responde ok:false con su código (compositor ausente, borrador, texto que no asentó).
-        if campo(&r, "ok") == Some(&Value::Bool(true)) {
-            return Ok(Pasted {
-                written,
-                present,
-                found,
+        let codigo = texto_de(campo(&r, "error"));
+        let para_enviar = match campo(&r, "sinInvocacion") {
+            Some(Value::Text(t)) => t.clone(),
+            _ => Text::default(),
+        };
+        // Una página que agrega espacios junto a la puntuación (el chip que ChatGPT hace con cada enlace) no cambió
+        // el texto: se acepta, y al enviar se compara con lo que quedó.
+        if campo(&r, "ok") == Some(&Value::Bool(true))
+            || codigo.as_deref() == Some("text-changed") && only_adds_spaces(texto, &para_enviar)
+        {
+            return Ok(Escrito {
+                pegado: Pasted {
+                    written,
+                    present,
+                    found,
+                },
+                para_enviar,
+                mensajes: entero("mensajes"),
+                respuestas: entero("respuestas"),
             });
         }
-        Err(match texto_de(campo(&r, "error")).as_deref() {
+        Err(match codigo.as_deref() {
             Some("no-composer") => PasteError::NoComposer,
             Some("draft") => PasteError::Draft { found },
             Some("text-changed") => PasteError::Changed {
@@ -1350,7 +1389,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             Some(("__chatcogAll", LEER_TODOS_JS, "chatcog-todos")),
             "leer",
             spec,
-            None,
+            &[],
             ESPERA_LEER,
             &pedido_hecho,
         )
@@ -1380,6 +1419,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
             quiescence_ms: entero_de(campo(&j, "quiescenceMs")),
             model_label: t("modelLabel"),
             user_text: t("userText"),
+            last_user_text: t("ultimoUserText"),
             source_links: entero_de(campo(&j, "fuentesHref")),
             html: t("html"),
             files: archivos_de(&j),
@@ -1394,7 +1434,7 @@ return { x: Math.round(r.left + r.width / 2), y: Math.round((arriba + abajo) / 2
                     Some(BINARIOS),
                     "fuentes",
                     spec,
-                    None,
+                    &[],
                     ESPERA_LEER,
                     &Cell::new(false),
                 )

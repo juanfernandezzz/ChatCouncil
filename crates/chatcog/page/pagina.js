@@ -132,16 +132,20 @@ async function escribirEnCompositor(el, tipo, texto, escritura, previo) {
 function normal(t) {
     return t.replace(/\s+/g, " ").trim();
 }
+// PART-067: los mensajes de la persona y las respuestas de la IA que hay en el chat.
+function cuentas(spec) {
+    return { mensajes: buscarTodos(spec.userMessage?.selector).length, respuestas: buscarTodos(spec.assistantMessage?.selector).length };
+}
 async function escribir(spec, texto) {
     texto = texto.replace(/\r\n?/g, "\n");
     const compositor = await esperarElemento(spec.composer.selector, spec.timeouts?.composerMs ?? 15000);
     if (!compositor)
-        return { ok: false, error: "no-composer", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
+        return { ok: false, error: "no-composer", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0, ...cuentas(spec) };
     const leer = () => leerTexto(compositor, spec.composer.kind);
     const previo = leer();
     const conservar = previo.trim().length > 0 && sinInvocaciones(previo + " ").trim().length === 0;
     if (previo.trim().length > 0 && !conservar) {
-        return { ok: false, error: "draft", ms: 0, textoFinal: "", caracteresEscritos: texto.length, caracteresPresentes: 0 };
+        return { ok: false, error: "draft", ms: 0, textoFinal: previo, caracteresEscritos: texto.length, caracteresPresentes: 0, ...cuentas(spec) };
     }
     const t0 = performance.now();
     await escribirEnCompositor(compositor, spec.composer.kind, texto, spec.escritura, conservar ? previo.trim() : "");
@@ -161,10 +165,12 @@ async function escribir(spec, texto) {
     }
     const textoFinal = leer();
     const ms = Math.round(performance.now() - t0);
-    if (normal(textoFinal) !== normal(conservar ? previo.trim() + " " + texto : texto)) {
-        return { ok: false, error: "text-changed", ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
-    }
-    return { ok: true, ms, textoFinal, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length };
+    // PART-067 (AC6): lo que se compara al enviar, sin la invocación que ya estaba: la persona puede cambiarla después.
+    const sinInvocacion = conservar ? sinInvocaciones(textoFinal) : textoFinal;
+    const quedo = { ms, textoFinal, sinInvocacion, caracteresEscritos: texto.length, caracteresPresentes: textoFinal.length, ...cuentas(spec) };
+    if (normal(textoFinal) !== normal(conservar ? previo.trim() + " " + texto : texto))
+        return { ok: false, error: "text-changed", ...quedo };
+    return { ok: true, ...quedo };
 }
 function leerCompositor(spec) {
     const el = buscar(spec.composer.selector);
@@ -291,6 +297,11 @@ function leerMensajeUsuario(spec) {
     const nodo = spec.userMessage?.pick === "first" ? nodos[0] : nodos[nodos.length - 1];
     return nodo ? (nodo.textContent ?? "").trim() || null : null;
 }
+// PART-067: el último mensaje de la persona, sin mirar pick.
+function leerUltimoMensajeUsuario(spec) {
+    const nodos = buscarTodos(spec.userMessage?.selector);
+    return (nodos[nodos.length - 1]?.textContent ?? "").trim() || null;
+}
 function leerEtiquetaModelo(spec) {
     const el = spec.modelLabel ? buscar(spec.modelLabel.selector) : null;
     const t = el ? textoConEspacios(el) : undefined;
@@ -318,6 +329,7 @@ async function leer(spec) {
         text: base,
         archivos: archivos ? { leidos: archivos.leidos, total: archivos.total, partes: archivos.partes } : null,
         userText: leerMensajeUsuario(spec),
+        ultimoUserText: leerUltimoMensajeUsuario(spec),
         fuentesHref: contarEnlacesDeFuente(nodo),
         html: nodo ? nodo.outerHTML + (canvas ? "\n" + canvas.html : "") + (archivos ? "\n" + archivos.html : "") : null,
         informeEnIframe: !!(spec.informeEnIframe && nodo?.closest(spec.informeEnIframe.turno)?.querySelector(spec.informeEnIframe.iframe)),
@@ -345,7 +357,7 @@ function estadoDeGeneracion(spec) {
             : quietoMs >= spec.completion.quiescenceMs ? "deducido"
                 : null;
     desbloquearScroll(spec);
-    return { generando, largo, quietoMs, fin, zoom: outerWidth > 0 && innerWidth > 0 ? Math.round((outerWidth / innerWidth) * 100) : null };
+    return { generando, largo, quietoMs, fin, zoom: outerWidth > 0 && innerWidth > 0 ? Math.round((outerWidth / innerWidth) * 100) : null, ...cuentas(spec) };
 }
 function compositorConTexto(spec) {
     const el = buscar(spec.composer.selector);

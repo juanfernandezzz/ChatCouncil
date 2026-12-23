@@ -21,7 +21,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use chatcog::{Browser, BrowserOptions, TEST_HOSTS};
+use chatcog::{Browser, BrowserOptions};
 use slint::ComponentHandle;
 
 use crate::del_motor::EnTexto;
@@ -29,22 +29,10 @@ use crate::ventana::Lienzo;
 
 /// Las páginas de prueba viajan dentro del ejecutable (ADR-0010, consecuencias) y se escriben en la
 /// carpeta de datos que se esté usando, para servirlas como chatcog.test.
-const PAGINAS_DE_PRUEBA: [(&str, &[u8]); 13] = [
-    (
-        "adjuntar.html",
-        include_bytes!("../../../tests/paginas/adjuntar.html"),
-    ),
+const PAGINAS_DE_PRUEBA: [(&str, &[u8]); 9] = [
     (
         "chatgpt.html",
         include_bytes!("../../../tests/paginas/chatgpt.html"),
-    ),
-    (
-        "cierre.html",
-        include_bytes!("../../../tests/paginas/cierre.html"),
-    ),
-    (
-        "emergente.html",
-        include_bytes!("../../../tests/paginas/emergente.html"),
     ),
     (
         "informe.html",
@@ -77,10 +65,6 @@ const PAGINAS_DE_PRUEBA: [(&str, &[u8]); 13] = [
     (
         "textarea.html",
         include_bytes!("../../../tests/paginas/textarea.html"),
-    ),
-    (
-        "varios.html",
-        include_bytes!("../../../tests/paginas/varios.html"),
     ),
 ];
 
@@ -300,12 +284,6 @@ fn escribir_paginas_de_prueba(datos: &Path) -> Result<PathBuf, String> {
         if let Some(padre) = ruta.parent() {
             std::fs::create_dir_all(padre).map_err(|e| e.to_string())?;
         }
-        // Las páginas nombran el otro host de prueba con su nombre de antes del motor.
-        // shortcut: se cambia al escribirlas porque tests/ no entra en PART-066; sale en PART-068, con las páginas.
-        let bytes = match std::str::from_utf8(bytes) {
-            Ok(t) => t.replace("cc-otro.test", TEST_HOSTS[1]).into_bytes(),
-            Err(_) => bytes.to_vec(),
-        };
         std::fs::write(ruta, bytes).map_err(|e| e.to_string())?;
     }
     Ok(carpeta)

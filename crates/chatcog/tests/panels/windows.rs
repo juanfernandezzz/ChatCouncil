@@ -13,7 +13,7 @@ use chatcog::raw_window_handle::{
 };
 use chatcog::{
     BROWSER_SWITCHES, Browser, BrowserOptions, Chat, Error, Finish, Gateway, NotSent, PageState,
-    Panel, PasteError, Pasted, Reading, SCRIPT_TIMEOUT, SendOutcome, TEST_HOSTS, Tasks, Text,
+    Panel, PasteError, Pasted, Reading, SCRIPT_TIMEOUT, SendOutcome, TEST_HOSTS, Tasks, Text, join,
     sleep, specs,
 };
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
@@ -36,62 +36,26 @@ const TECHO: Duration = Duration::from_secs(600);
 
 /// La descripción mínima que el script de página necesita para un textarea.
 const SPEC_TEXTAREA: &str = r##"{"composer":{"selector":"#compositor","kind":"textarea"},"escritura":"insertText","assistantMessage":{"selector":".respuesta","pick":"last"},"completion":{"kind":"quiescence","quiescenceMs":10000},"version":1}"##;
-/// La de ronda.html, con su botón de enviar.
+/// La de turnos.html, con su botón de enviar.
 const SPEC_ENVIO: &str = r##"{"composer":{"selector":"#compositor","kind":"textarea"},"escritura":"insertText","submit":{"kind":"click","selector":"#enviar"},"assistantMessage":{"selector":".respuesta","pick":"last"},"userMessage":{"selector":".usuario"},"completion":{"kind":"quiescence","quiescenceMs":1500},"version":1}"##;
 
 const PAGINAS: [(&str, &str); 13] = [
-    (
-        "adjuntar.html",
-        include_str!("../../../../tests/paginas/adjuntar.html"),
-    ),
-    (
-        "chatgpt.html",
-        include_str!("../../../../tests/paginas/chatgpt.html"),
-    ),
-    (
-        "cierre.html",
-        include_str!("../../../../tests/paginas/cierre.html"),
-    ),
-    (
-        "emergente.html",
-        include_str!("../../../../tests/paginas/emergente.html"),
-    ),
-    (
-        "informe.html",
-        include_str!("../../../../tests/paginas/informe.html"),
-    ),
-    (
-        "kimi.html",
-        include_str!("../../../../tests/paginas/kimi.html"),
-    ),
+    ("adjuntar.html", include_str!("../pages/adjuntar.html")),
+    ("chatgpt.html", include_str!("../pages/chatgpt.html")),
+    ("cierre.html", include_str!("../pages/cierre.html")),
+    ("emergente.html", include_str!("../pages/emergente.html")),
+    ("informe.html", include_str!("../pages/informe.html")),
+    ("kimi.html", include_str!("../pages/kimi.html")),
     (
         "kimink/embed.html",
-        include_str!("../../../../tests/paginas/kimink/embed.html"),
+        include_str!("../pages/kimink/embed.html"),
     ),
-    (
-        "mistral.html",
-        include_str!("../../../../tests/paginas/mistral.html"),
-    ),
-    (
-        "popup.html",
-        include_str!("../../../../tests/paginas/popup.html"),
-    ),
-    (
-        "recorte.html",
-        include_str!("../../../../tests/paginas/recorte.html"),
-    ),
-    (
-        "ronda.html",
-        include_str!("../../../../tests/paginas/ronda.html"),
-    ),
-    (
-        "textarea.html",
-        include_str!("../../../../tests/paginas/textarea.html"),
-    ),
-    (
-        "varios.html",
-        include_str!("../../../../tests/paginas/varios.html"),
-    ),
+    ("mistral.html", include_str!("../pages/mistral.html")),
+    ("popup.html", include_str!("../pages/popup.html")),
+    ("recorte.html", include_str!("../pages/recorte.html")),
+    ("turnos.html", include_str!("../pages/turnos.html")),
+    ("textarea.html", include_str!("../pages/textarea.html")),
+    ("varios.html", include_str!("../pages/varios.html")),
 ];
 
 /// La descripción mínima de varios.html, con el pick que se prueba.
@@ -261,8 +225,7 @@ impl Banco {
         for (nombre, texto) in PAGINAS {
             let ruta = carpeta.join(nombre);
             std::fs::create_dir_all(ruta.parent().ok_or("una página sin carpeta")?)?;
-            // Las páginas nombran el otro host de prueba con su nombre de antes del motor.
-            std::fs::write(ruta, texto.replace("cc-otro.test", TEST_HOSTS[1]))?;
+            std::fs::write(ruta, texto)?;
         }
         let navegador = navegador(datos, Some(carpeta));
         let fallos = Rc::new(RefCell::new(Vec::new()));
@@ -425,6 +388,8 @@ async fn grupos(a: &mut Anotador, ventana: Rc<Ventana>, datos: &Path) -> Res {
     a.grupo("compositor recortado", r);
     let r = perfiles(a, &b, &p).await;
     a.grupo("perfiles", r);
+    let r = turnos(a, &b).await;
+    a.grupo("turnos", r);
     let r = techo_externo(a, &b, &p).await;
     a.grupo("techo externo", r);
     let r = surrogate_suelto(a, &b, &p).await;
@@ -1151,7 +1116,7 @@ async fn perfiles(a: &mut Anotador, b: &Banco, p: &Panel) -> Res {
 
     // La página agrega un espacio después de «(»: el pegado se acepta y, como al enviar se compara con lo que quedó
     // en el compositor, el envío sale.
-    b.llevar("prueba-a", "ronda.html?chip=1", SPEC_ENVIO)
+    b.llevar("prueba-a", "turnos.html?chip=1", SPEC_ENVIO)
         .await?;
     let texto = Text::from("Ver el comunicado oficial (https://example.org/c) y seguir.");
     let pegado = b.pegar("prueba-a", &texto, ESPERA_PEGAR).await;
@@ -1164,7 +1129,7 @@ async fn perfiles(a: &mut Anotador, b: &Banco, p: &Panel) -> Res {
     );
 
     // En las pruebas solo se envía en las páginas de prueba; en otro host se niega antes de tocar la página.
-    b.llevar("prueba-a", "ronda.html", SPEC_ENVIO).await?;
+    b.llevar("prueba-a", "turnos.html", SPEC_ENVIO).await?;
     let pegado = b.pegar("prueba-a", &"x".into(), ESPERA_PEGAR).await;
     p.navigate("about:blank").await?;
     let envio = b.enviar("prueba-a").await;
@@ -1192,6 +1157,234 @@ async fn perfiles(a: &mut Anotador, b: &Banco, p: &Panel) -> Res {
         "borrado de los datos del perfil",
         &format!("marca después de borrar: {despues:?}"),
     );
+    Ok(())
+}
+
+const TURNOS: [&str; 3] = ["turno-1", "turno-2", "turno-3"];
+
+/// Lo que cada página de turnos.html tiene como mensajes de la persona, separados por «|».
+async fn mensajes(b: &Banco) -> Res<Vec<String>> {
+    let mut v = Vec::new();
+    for id in TURNOS {
+        let p = b.web.panel(id).ok_or("sin panel")?;
+        v.push(cadena(&p.run_script("mensajes()").await?).unwrap_or_default());
+    }
+    Ok(v)
+}
+
+/// Pega un texto en cada participante, todos a la vez, y dice cuántos quedaron pegados.
+async fn pegar_a_todos(b: &Banco, textos: [&str; 3]) -> usize {
+    let textos: Vec<(String, Text)> = TURNOS
+        .into_iter()
+        .zip(textos)
+        .map(|(id, t)| (id.into(), t.into()))
+        .collect();
+    let r = b.web.paste(&textos, ESPERA_PEGAR).await;
+    r.iter().filter(|(_, r)| r.is_ok()).count()
+}
+
+/// Sondea hasta que todos terminaron una respuesta posterior a lo último que se pegó.
+async fn respondieron(b: &Banco) -> Res<bool> {
+    let limite = Instant::now() + Duration::from_secs(20);
+    loop {
+        b.web.poll().await;
+        if TURNOS.into_iter().all(|id| b.web.answered(id)) {
+            return Ok(true);
+        }
+        if Instant::now() > limite {
+            return Ok(false);
+        }
+        sleep(Duration::from_millis(200)).await?;
+    }
+}
+
+/// Un chat por participante, varios turnos en el mismo chat: cada uno recibe su texto, solo con el «Sí» y una vez.
+async fn turnos(a: &mut Anotador, b: &Banco) -> Res {
+    const CADA_UNO: [SendOutcome; 3] = [const { SendOutcome::Sent { seen: true } }; 3];
+    let ids: Vec<String> = TURNOS.map(String::from).into();
+    let mut paneles = Vec::new();
+    for id in TURNOS {
+        paneles.push(b.abrir(id, "turnos.html", SPEC_ENVIO).await?);
+    }
+    let resultados = |r: Vec<(String, SendOutcome)>| -> Vec<SendOutcome> {
+        r.into_iter().map(|(_, r)| r).collect()
+    };
+
+    // Primer turno.
+    let primeros = ["uno para el 1", "uno para el 2", "uno para el 3"];
+    let pegados = pegar_a_todos(b, primeros).await;
+    let mut quedo = Vec::new();
+    for id in TURNOS {
+        quedo.push(txt(b.web.composer(id).await?.as_ref()));
+    }
+    a.anotar(
+        pegados == 3 && quedo == primeros,
+        "tres textos distintos se pegan a la vez",
+        &format!("{pegados} pegados: {quedo:?}"),
+    );
+    let pendiente = b.web.prepare_send(&ids, Chat::New).await;
+    let destinos = pendiente.destinations().to_vec();
+    let sin_si = mensajes(b).await?;
+    a.anotar(
+        destinos == ids && sin_si == ["", "", ""],
+        "sin confirmar, ninguna página tiene mensajes",
+        &format!("destinos {destinos:?}, mensajes {sin_si:?}"),
+    );
+    drop(pendiente);
+    // Un envío perdido tardaría menos que esto en verse.
+    sleep(Duration::from_secs(1)).await?;
+    let soltado = mensajes(b).await?;
+    a.anotar(
+        soltado == ["", "", ""],
+        "soltar el envío preparado no envía nada",
+        &format!("mensajes {soltado:?}"),
+    );
+    let pendiente = b.web.prepare_send(&ids, Chat::New).await;
+    let repetido = b.web.prepare_send(&ids, Chat::New).await;
+    let envio = resultados(pendiente.confirmed_by_person().await);
+    let recibido = mensajes(b).await?;
+    a.anotar(
+        envio == CADA_UNO && recibido == primeros,
+        "con el sí de la persona, cada página recibe el suyo una sola vez",
+        &format!("{envio:?}, mensajes {recibido:?}"),
+    );
+    let otra_vez = resultados(repetido.confirmed_by_person().await);
+    let otro = b.web.prepare_send(&ids, Chat::Ongoing).await;
+    let quedan = otro.destinations().to_vec();
+    drop(otro);
+    let recibido = mensajes(b).await?;
+    a.anotar(
+        otra_vez == [const { SendOutcome::NotSent(NotSent::AlreadySent) }; 3]
+            && quedan.is_empty()
+            && recibido == primeros,
+        "lo mismo no se envía dos veces sin pegar de nuevo",
+        &format!("{otra_vez:?}, destinos {quedan:?}, mensajes {recibido:?}"),
+    );
+
+    // La respuesta.
+    b.web.poll().await;
+    let antes = TURNOS.map(|id| b.web.answered(id));
+    for (i, p) in paneles.iter().enumerate() {
+        p.run_script(&format!("responder('respuesta 1 del {}')", i + 1))
+            .await?;
+    }
+    let despues = respondieron(b).await?;
+    a.anotar(
+        antes == [false; 3] && despues,
+        "answered espera la respuesta nueva",
+        &format!("antes {antes:?}, después {despues}"),
+    );
+
+    // Segundo turno, en el mismo chat.
+    let segundos = ["dos para el 1", "dos para el 2", "dos para el 3"];
+    let pegados = pegar_a_todos(b, segundos).await;
+    let nuevo = b.web.prepare_send(&ids, Chat::New).await;
+    let nuevo = resultados(nuevo.confirmed_by_person().await);
+    let en_curso = b.web.prepare_send(&ids, Chat::Ongoing).await;
+    let en_curso = resultados(en_curso.confirmed_by_person().await);
+    let recibido = mensajes(b).await?;
+    let esperado: Vec<String> = (0..3)
+        .map(|i| format!("{}|{}", primeros[i], segundos[i]))
+        .collect();
+    a.anotar(
+        pegados == 3
+            && nuevo == [const { SendOutcome::NotSent(NotSent::AlreadySent) }; 3]
+            && en_curso == CADA_UNO
+            && recibido == esperado,
+        "el segundo turno sale en el chat en curso y no como chat nuevo",
+        &format!("New {nuevo:?}; Ongoing {en_curso:?}; mensajes {recibido:?}"),
+    );
+    // La respuesta del turno anterior sigue quieta en la página: no cuenta como la de este.
+    sleep(Duration::from_secs(2)).await?;
+    b.web.poll().await;
+    let antes = TURNOS.map(|id| b.web.answered(id));
+    for (i, p) in paneles.iter().enumerate() {
+        p.run_script(&format!("responder('respuesta 2 del {}')", i + 1))
+            .await?;
+    }
+    let despues = respondieron(b).await?;
+    a.anotar(
+        antes == [false; 3] && despues,
+        "la respuesta del turno anterior no cuenta como nueva",
+        &format!("antes {antes:?}, después {despues}"),
+    );
+    let pedidos = ["turno-3", "turno-1", "turno-2"].map(String::from);
+    let leidas = b.web.read(&pedidos).await;
+    let textos: Vec<(&str, &Text)> = leidas
+        .iter()
+        .map(|(id, r)| (id.as_str(), &r.text))
+        .collect();
+    let juntas = join(&textos).to_string_lossy().into_owned();
+    let esperadas = "=== turno-3 ===\nrespuesta 2 del 3\n\n=== turno-1 ===\nrespuesta 2 del 1\n\n=== turno-2 ===\nrespuesta 2 del 2";
+    a.anotar(
+        juntas == esperadas,
+        "leer trae la respuesta nueva y join las une en el orden pedido",
+        &format!("{juntas:?}"),
+    );
+
+    // Tercer turno: algo cambia entre el pegado y el sí. En el 2 la persona envió a mano; en el 3, además, volvió a
+    // escribir lo mismo.
+    let terceros = ["tres para el 1", "tres para el 2", "tres para el 3"];
+    let pegados = pegar_a_todos(b, terceros).await;
+    let pendiente = b.web.prepare_send(&ids, Chat::Ongoing).await;
+    paneles[0]
+        .run_script("compositor.value = 'otra cosa'; 'ok'")
+        .await?;
+    paneles[1]
+        .run_script("document.getElementById('enviar').click(); 'ok'")
+        .await?;
+    paneles[2]
+        .run_script(
+            "document.getElementById('enviar').click(); compositor.value = 'tres para el 3'; 'ok'",
+        )
+        .await?;
+    let envio = resultados(pendiente.confirmed_by_person().await);
+    let recibido = mensajes(b).await?;
+    a.anotar(
+        pegados == 3
+            && envio
+                == [
+                    SendOutcome::NotSent(NotSent::TextChanged),
+                    SendOutcome::NotSent(NotSent::EmptyComposer),
+                    SendOutcome::NotSent(NotSent::AlreadySent),
+                ]
+            && recibido[0] == esperado[0]
+            && recibido[1] == format!("{}|{}", esperado[1], terceros[1])
+            && recibido[2] == format!("{}|{}", esperado[2], terceros[2]),
+        "un texto cambiado o un envío a mano entre el pegado y el sí no envían nada",
+        &format!("{envio:?}, mensajes {recibido:?}"),
+    );
+
+    // Un panel cerrado entre el pegado y el sí no detiene a los demás.
+    paneles[0]
+        .run_script("compositor.value = 'tres para el 1'; 'ok'")
+        .await?;
+    let pendiente = b.web.prepare_send(&ids[..2], Chat::Ongoing).await;
+    let solo_el_1 = pendiente.destinations().to_vec();
+    drop(pendiente);
+    let dos = [
+        ("turno-1".to_string(), Text::from("cuatro")),
+        ("turno-2".to_string(), Text::from("cuatro")),
+    ];
+    paneles[0].run_script("compositor.value = ''; 'ok'").await?;
+    let repegados = b.web.paste(&dos, ESPERA_PEGAR).await;
+    let pendiente = b.web.prepare_send(&ids[..2], Chat::Ongoing).await;
+    b.web.close("turno-1");
+    let envio = resultados(pendiente.confirmed_by_person().await);
+    a.anotar(
+        solo_el_1 == ["turno-1"]
+            && repegados.iter().all(|(_, r)| r.is_ok())
+            && envio
+                == [
+                    SendOutcome::NotSent(NotSent::PanelClosed),
+                    SendOutcome::Sent { seen: true },
+                ],
+        "un panel cerrado da PanelClosed y los demás se envían",
+        &format!("con el compositor vacío fuera: {solo_el_1:?}; {envio:?}"),
+    );
+    for id in TURNOS {
+        b.web.close(id);
+    }
     Ok(())
 }
 

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>Prueba: un chat por turnos</title></head>
+<body>
+  <!-- Un chat con compositor, botón de enviar, mensajes y respuestas. La respuesta llega cuando la prueba llama a
+       responder(). Con ?chip=1 el compositor agrega un espacio después de «(», como el chip que una página hace con
+       cada enlace. -->
+  <main id="chat"></main>
+  <textarea id="compositor" rows="6" cols="60"></textarea>
+  <button id="enviar" type="button">Enviar</button>
+  <script>
+    const compositor = document.getElementById("compositor");
+    function agregar(clase, texto) {
+      const d = document.createElement("div");
+      d.className = clase;
+      d.textContent = texto;
+      document.getElementById("chat").append(d);
+      return "ok";
+    }
+    function responder(texto) {
+      return agregar("respuesta", texto);
+    }
+    function mensajes() {
+      return [...document.querySelectorAll(".usuario")].map((d) => d.textContent).join("|");
+    }
+    document.getElementById("enviar").addEventListener("click", () => {
+      agregar("usuario", compositor.value);
+      compositor.value = "";
+    });
+    if (new URLSearchParams(location.search).get("chip") === "1") {
+      compositor.addEventListener("input", () => {
+        compositor.value = compositor.value.replace(/\((?=\S)/g, "( ");
+      });
+    }
+  </script>
+</body>
+</html>

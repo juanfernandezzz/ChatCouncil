@@ -5,7 +5,7 @@ Created: 2026-11-10T05:22:26.876Z
 
 ## Current Part
 
-Next: plans/PART67_PLAN.ai.md
+Next: plans/PART68_PLAN.ai.md
 
 ## Parts
 
@@ -329,10 +329,10 @@ Next: plans/PART67_PLAN.ai.md
   - Outcome: crates/chatcog tiene lo que maneja las páginas, con nombres públicos en inglés, errores con código y sin nada de la app; compila sin Slint, sin Verus y para Android lo que no toca una página; la app hace lo mismo sobre él.
   - Evidence: recorded
 
-- [ ] Part 67: plans/PART67_PLAN.ai.md
+- [x] Part 67: plans/PART67_PLAN.ai.md
   - Scenario: SCN-067
   - Outcome: El motor abre, pega, envía, vigila y captura en varias IA a la vez, sin interfaz; no puede enviar sin un «Sí»; admite turnos en el mismo chat; y la app hace todo eso solo a través de él.
-  - Evidence: pending
+  - Evidence: recorded
 
 - [ ] Part 68: plans/PART68_PLAN.ai.md
   - Scenario: SCN-068

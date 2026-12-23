@@ -1,69 +1,65 @@
 //! INV-ESC-001: la app envía solo con confirmación y solo pide a la página lo permitido. Lee el código de la app y del
 //! motor.
 
+use std::path::Path;
+
 use chatcog::OPERACIONES;
 
+/// El código de cada archivo de la app, sin sus pruebas ni esta guarda.
+fn codigo_de_la_app() -> Vec<(String, String)> {
+    fn agregar(carpeta: &Path, archivos: &mut Vec<(String, String)>) {
+        for f in std::fs::read_dir(carpeta).expect("la carpeta").flatten() {
+            let ruta = f.path();
+            if ruta.is_dir() {
+                agregar(&ruta, archivos);
+            } else if ruta.extension().is_some_and(|e| e == "rs") && !ruta.ends_with("guarda.rs") {
+                let t = std::fs::read_to_string(&ruta).expect("el archivo");
+                let codigo = t.split("#[cfg(test)]\nmod ").next().unwrap_or_default();
+                archivos.push((f.file_name().to_string_lossy().into(), codigo.into()));
+            }
+        }
+    }
+    let mut archivos = Vec::new();
+    agregar(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut archivos,
+    );
+    archivos
+}
+
 #[test]
-fn la_app_envia_solo_con_confirmacion() {
-    // INV-ESC-001 (ADR-0011): pagina.js sigue sin enviar; el único envío es pulsar_enviar (enviar.js), con la
-    // guardia de host de las pruebas, y la app lo llama en un solo lugar: enviar_a_todos, que corre solo desde
-    // la ventana de la etapa con «Sí, enviar».
-    let codigo = |f: &'static str| f.split("#[cfg(test)]").next().unwrap_or_default();
-    let lib = codigo(include_str!("../../chatcog/src/panel.rs"));
-    assert_eq!(lib.matches("ENVIAR_JS").count(), 2, "la constante y su uso");
-    let cuerpo = &lib[lib
-        .find("pub async fn pulsar_enviar(")
-        .expect("pulsar_enviar")..];
-    let cuerpo = &cuerpo[..cuerpo.find("\n    }\n").unwrap_or(cuerpo.len())];
-    assert!(cuerpo.contains("ENVIAR_JS") && cuerpo.contains("TEST_HOSTS"));
-    // Los patrones se arman en partes para que esta misma prueba no se encuentre a sí misma.
-    let pulsar = concat!(".pulsar_", "enviar(");
-    let a_todos = concat!("enviar_a_", "todos(");
-    let app = [
-        ("interfaz.rs", codigo(include_str!("interfaz.rs"))),
-        ("ventana.rs", codigo(include_str!("ventana.rs"))),
-        ("main.rs", codigo(include_str!("main.rs"))),
-        ("autoprueba.rs", codigo(include_str!("autoprueba.rs"))),
-        ("pruebaronda.rs", codigo(include_str!("pruebaronda.rs"))),
-        (
-            "pruebainterfaz.rs",
-            codigo(include_str!("pruebainterfaz.rs")),
-        ),
-        ("panel.rs", lib),
-    ];
-    for (nombre, f) in app {
+fn solo_si_enviar_llama_a_confirmed_by_person() {
+    // INV-ESC-001 (ADR-0011): el motor envía solo con confirmed_by_person. La app lo nombra una vez: en
+    // enviar_a_todos, que corre solo desde la ventana de la etapa con «Sí, enviar».
+    let app = codigo_de_la_app();
+    let mut nombran = Vec::new();
+    for (nombre, f) in &app {
+        nombran.extend(
+            f.match_indices("confirmed_by_person")
+                .map(|_| nombre.as_str()),
+        );
         // `invoke_enviar_a_todos()` pulsa el botón de la ventana: abre la confirmación, no envía.
-        let t = f
-            .match_indices(a_todos)
+        let todos = f
+            .match_indices("enviar_a_todos(")
             .filter(|(i, _)| !f[..*i].ends_with("invoke_"))
             .count();
-        let p = f.matches(pulsar).count();
-        // autoprueba llama una vez a pulsar_enviar fuera de las páginas de prueba: comprueba que se niega.
-        let (p_esperado, t_esperado) = match nombre {
-            "interfaz.rs" => (1, 2),
-            "autoprueba.rs" => (1, 0),
-            _ => (0, 0),
-        };
-        assert_eq!(
-            (p, t),
-            (p_esperado, t_esperado),
-            "{nombre}: pulsar_enviar y enviar_a_todos"
-        );
+        let esperado = if nombre == "interfaz.rs" { 2 } else { 0 };
+        assert_eq!(todos, esperado, "{nombre}: enviar_a_todos");
     }
-    let interfaz = app[0].1;
-    let pulsa = interfaz.find(pulsar).unwrap();
-    let def = interfaz.find(concat!("fn enviar_a_", "todos(")).unwrap();
+    assert_eq!(nombran, ["interfaz.rs"], "quién nombra confirmed_by_person");
+    let (_, interfaz) = app.iter().find(|(n, _)| n == "interfaz.rs").unwrap();
+    let cuerpo = &interfaz[interfaz.find("fn enviar_a_todos(").unwrap()..];
+    let cuerpo = &cuerpo[..cuerpo.find("\n    }\n").unwrap()];
     assert!(
-        def < pulsa,
-        "pulsar_enviar se llama dentro de enviar_a_todos"
+        cuerpo.contains("confirmed_by_person"),
+        "se confirma dentro de enviar_a_todos"
     );
-    let llamada_unica = interfaz
-        .match_indices(a_todos)
+    let llamada = interfaz
+        .match_indices("enviar_a_todos(")
         .map(|(i, _)| i)
         .find(|i| !interfaz[..*i].ends_with("fn "))
         .unwrap();
-    let dialogo =
-        &interfaz[interfaz[..llamada_unica].rfind("abrir_dialogo(").unwrap()..llamada_unica];
+    let dialogo = &interfaz[interfaz[..llamada].rfind("abrir_dialogo(").unwrap()..llamada];
     assert!(
         dialogo.contains("\"Sí, enviar\""),
         "enviar_a_todos corre solo desde la ventana con «Sí, enviar»"

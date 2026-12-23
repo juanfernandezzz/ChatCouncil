@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use chatcog::json::{self, Value};
+use chatcog::{NotSent, SendOutcome};
 use nucleo::puerta;
 use nucleo::registro::{self, Hecho};
 use slint::{ComponentHandle, Model};
@@ -665,19 +666,19 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let inyectada = en(i, "claude", previa).await;
     esperar(2000).await;
     let con_previa = estado_en_la_lista(i, "claude");
-    // El sondeo del panel visible, con la respuesta de antes y el compositor lleno: mediana de 10.
+    // Un sondeo de todos los paneles, con la respuesta de antes y el compositor lleno: mediana de 10.
     let mut ms = Vec::new();
-    if let Some(p) = i.panel_de("claude") {
-        let spec = i.spec_de("claude");
+    let web = i.ronda.borrow().as_ref().map(|r| r.web.clone());
+    if let Some(web) = web {
         for _ in 0..10 {
             let t = Instant::now();
-            let _ = p.estado(&spec).await;
+            web.poll().await;
             ms.push(t.elapsed().as_secs_f64() * 1000.0);
         }
     }
     ms.sort_by(f64::total_cmp);
     a.medido(&format!(
-        "sondeo del panel visible (mediana de 10): {:.2} ms {ms:.2?}",
+        "sondeo de todos los paneles (mediana de 10): {:.2} ms {ms:.2?}",
         ms.get(5).copied().unwrap_or(f64::NAN)
     ));
     let _ = en(i, "claude", "document.getElementById('previa')?.remove()").await;
@@ -932,17 +933,17 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("chatgpt {chatgpt:?}"),
     );
     let mut cabeceras = Vec::new();
-    for (id, estado) in [
-        ("gemini", "compositor-distinto"),
-        ("claude", "ya-enviado"),
-        ("mistral", "sin-boton"),
-        ("minimax", "sin-comprobar"),
+    for (id, salio) in [
+        ("gemini", SendOutcome::NotSent(NotSent::TextChanged)),
+        ("claude", SendOutcome::NotSent(NotSent::AlreadySent)),
+        ("mistral", SendOutcome::NotSent(NotSent::NoButton)),
+        ("minimax", SendOutcome::Sent { seen: false }),
     ] {
         i.seleccionar(id);
         esperar(400).await;
         let c = ui.get_cabecera_problema().to_string();
         cabeceras.push((
-            c == crate::interfaz::texto_de_envio(estado).unwrap_or_default(),
+            crate::interfaz::falla_de_envio(&salio) == Some(Ok(c.as_str())),
             format!("{id}: «{c}»"),
         ));
     }
@@ -1518,19 +1519,36 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         (unir, chatgpt.repeat(2), "2,0", "dos mensajes (ChatGPT)"),
         (anidar, mistral.repeat(2), "2,0", "dos mensajes (Mistral)"),
     ];
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
     for (spec, dom, esperado, caso) in cuentas {
-        let js = format!(
-            "(() => {{ const c = document.createElement('div'); c.innerHTML = {}; document.body.append(c); const r = {}; c.remove(); return r; }})()",
-            cadena_js(&dom),
-            crate::interfaz::script_de_la_sonda(spec)
-        );
-        let visto = en(i, "claude", &js).await.unwrap_or_default();
+        en(
+            i,
+            "claude",
+            &format!(
+                "(() => {{ const c = document.createElement('div'); c.id = 'sonda'; c.innerHTML = {}; document.body.append(c); return 'ok'; }})()",
+                cadena_js(&dom)
+            ),
+        )
+        .await?;
+        // Lo demás que pide leer: ninguna respuesta y un fin que no se mira.
+        let resto = r##"{"assistantMessage":{"selector":"#ninguna","pick":"last"},"completion":{"kind":"quiescence","quiescenceMs":1500},"##;
+        r.web.set_spec("claude", &spec.replacen('{', resto, 1));
+        let leidas = r.web.read(&["claude".to_string()]).await;
+        let visto = leidas.first().map_or(String::new(), |(_, l)| {
+            format!(
+                "{},{}",
+                l.user_messages.unwrap_or(-1),
+                i32::from(l.download_link)
+            )
+        });
+        en(i, "claude", "document.getElementById('sonda').remove()").await?;
         a.anotar(
-            visto.trim_matches('"') == esperado,
+            visto == esperado,
             &format!("la sonda cuenta mensajes: {caso}"),
             &format!("{visto}; esperado {esperado}"),
         );
     }
+    i.dar_direccion_de_ronda(&r, "claude");
     Ok(())
 }
 

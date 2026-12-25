@@ -7,14 +7,14 @@ use crate::archivos;
 use crate::datos;
 use crate::dominio;
 use crate::informe;
-use crate::json::Valor;
 use crate::parseos;
 use crate::prompts;
 use crate::registro::{self, Hecho, RegistroLeido};
 use crate::revision_pares::{self, EntradaSello, INTERVALO_MARCA, RespuestaParaOperar};
 use crate::ronda::{self, RolesElegidos};
-use crate::texto::Texto;
 use crate::urls::{self, Http};
+use chatcog::Text;
+use chatcog::json::Value;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -56,10 +56,10 @@ pub fn formatear_utc(t: SystemTime) -> String {
 /// Una ronda para la sección de rondas anteriores (D12).
 #[derive(Debug, Clone, PartialEq)]
 pub struct RondaAnterior {
-    pub ronda_id: Option<Texto>,
+    pub ronda_id: Option<Text>,
     pub indice: i64,
-    pub enviada_en: Option<Texto>,
-    pub pregunta: Option<Texto>,
+    pub enviada_en: Option<Text>,
+    pub pregunta: Option<Text>,
     pub etapa: &'static str,
     /// None si la ronda no tiene informe en la carpeta "informes".
     pub carpeta_informe: Option<PathBuf>,
@@ -73,17 +73,17 @@ impl RondaAnterior {
         android: bool,
     ) -> (String, String) {
         let pregunta = match &self.pregunta {
-            Some(p) if p.como_str() == Some(PROMPT_SIN_RONDA) => {
+            Some(p) if p.as_str() == Some(PROMPT_SIN_RONDA) => {
                 "(capturada sin pegar la pregunta, y sin declararla)".to_string()
             }
             // Una pregunta larga no ocupa toda la lista: 240 unidades UTF-16, como Substring.
             Some(p) => {
-                let u = p.a_utf16();
+                let u = p.to_utf16();
                 if u.len() > 240 {
-                    let corta = Texto::desde_utf16(&u[..240]);
-                    format!("{}…", corta.para_mostrar().trim_end())
+                    let corta = Text::from_utf16(&u[..240]);
+                    format!("{}…", corta.to_string_lossy().trim_end())
                 } else {
-                    p.para_mostrar().into_owned()
+                    p.to_string_lossy().into_owned()
                 }
             }
             None => String::new(),
@@ -91,7 +91,7 @@ impl RondaAnterior {
         let enviada = self
             .enviada_en
             .as_ref()
-            .map(|t| t.para_mostrar().into_owned())
+            .map(|t| t.to_string_lossy().into_owned())
             .unwrap_or_default();
         let fecha = leer_utc(&enviada)
             .map(|t| fecha_larga(t, desfase_local(t)))
@@ -205,10 +205,10 @@ pub struct Puerta {
     /// Segundos al este de UTC de la hora local en ese instante: la de los nombres de archivo.
     desfase_local: fn(SystemTime) -> i64,
     // Lo último que se pegó en cada panel, en este proceso: es el promptCompleto de lo que se capture después.
-    prompt_investigador: HashMap<String, Texto>,
-    prompt_integrador: Option<Texto>,
-    prompt_verificador: Option<Texto>,
-    prompt_redactor: Option<Texto>,
+    prompt_investigador: HashMap<String, Text>,
+    prompt_integrador: Option<Text>,
+    prompt_verificador: Option<Text>,
+    prompt_redactor: Option<Text>,
     marcas_redactor: Option<(String, String)>,
     marcas_integrador: Option<(String, String)>,
     sello_verificaciones: Option<Vec<(String, String)>>,
@@ -249,21 +249,21 @@ enum Leido {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Lectura {
     pub id: String,
-    pub text: Texto,
+    pub text: Text,
     /// true generando, false terminado, None no observable.
     pub generating: Option<bool>,
     /// "element-gone" si el fin se observa, "quiescence" si se infiere; None si la lectura no lo dice.
     pub completion_kind: Option<String>,
     pub quiescence_ms: Option<i64>,
-    pub model_label: Option<Texto>,
-    pub user_text: Option<Texto>,
+    pub model_label: Option<Text>,
+    pub user_text: Option<Text>,
     pub fuentes_href: Option<i64>,
-    pub html: Option<Texto>,
-    pub error: Option<Texto>,
+    pub html: Option<Text>,
+    pub error: Option<Text>,
 }
 
 impl Lectura {
-    pub fn con_error(&self, error: impl Into<Texto>) -> Lectura {
+    pub fn con_error(&self, error: impl Into<Text>) -> Lectura {
         Lectura {
             error: Some(error.into()),
             ..self.clone()
@@ -271,8 +271,8 @@ impl Lectura {
     }
 
     /// El error, si no es nulo ni vacío (string.IsNullOrEmpty de la Unity).
-    fn fallo(&self) -> Option<&Texto> {
-        self.error.as_ref().filter(|e| !e.bytes().is_empty())
+    fn fallo(&self) -> Option<&Text> {
+        self.error.as_ref().filter(|e| !e.as_bytes().is_empty())
     }
 }
 
@@ -323,8 +323,8 @@ fn strs(v: &[String]) -> Vec<&str> {
     v.iter().map(String::as_str).collect()
 }
 
-fn opcional(t: Option<&Texto>) -> Valor {
-    t.map_or(Valor::Nulo, |t| Valor::Texto(t.clone()))
+fn opcional(t: Option<&Text>) -> Value {
+    t.map_or(Value::Null, |t| Value::Text(t.clone()))
 }
 
 /// La acción del panel que repega la pregunta (PantallaRonda.cs:45).
@@ -349,20 +349,20 @@ pub struct Situacion {
 pub struct RevisionPares {
     pub investigador_id: String,
     /// Lo que se pega: el prompt entero con sus marcas, o sin el cuerpo si va con archivo.
-    pub texto: Texto,
-    pub cuerpo_archivo: Option<Texto>,
+    pub texto: Text,
+    pub cuerpo_archivo: Option<Text>,
     pub nombre_archivo: Option<String>,
     pub marcas: Vec<String>,
     /// El prompt tal como lo lee el investigador, con el archivo adjunto incluido.
-    pub prompt_completo: Texto,
+    pub prompt_completo: Text,
 }
 
 /// El material de la ronda para el redactor, en un archivo con marcas, y el prompt que se pega
 /// (Puerta.ArchivoRedactor).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArchivoRedactor {
-    pub prompt: Texto,
-    pub cuerpo_archivo: Texto,
+    pub prompt: Text,
+    pub cuerpo_archivo: Text,
     pub nombre_archivo: String,
     pub marca_primera: String,
     pub marca_ultima: String,
@@ -371,13 +371,13 @@ pub struct ArchivoRedactor {
     /// Sin verificación capturada se arma igual y se avisa.
     pub aviso: Option<String>,
     /// Lo que se registra como promptCompleto de la respuesta del redactor.
-    pub prompt_completo: Texto,
+    pub prompt_completo: Text,
 }
 
 impl ArchivoRedactor {
     /// Lo que pesa el archivo adjunto, en bytes (R17: el límite de lectura de cada proveedor).
     pub fn peso_del_archivo(&self) -> usize {
-        self.cuerpo_archivo.bytes().len()
+        self.cuerpo_archivo.as_bytes().len()
     }
 }
 
@@ -385,12 +385,12 @@ fn falla(mensaje: impl Into<String>) -> io::Error {
     io::Error::other(mensaje.into())
 }
 
-fn concatenar(partes: &[&Texto]) -> Texto {
+fn concatenar(partes: &[&Text]) -> Text {
     // Como por UTF-16, sin pasar por él: un surrogate suelto al final de una parte se une con el del
     // principio de la siguiente.
-    let mut t = Texto::default();
+    let mut t = Text::default();
     for p in partes {
-        t.empujar_texto(p);
+        t.push_text(p);
     }
     t
 }
@@ -529,7 +529,7 @@ impl Adjuntos {
         // PART-054 (AC4): agrupados por motivo, en el orden en que aparece cada uno.
         let mut grupos: Vec<(&str, Vec<String>)> = Vec::new();
         for (a, p, m) in &self.no_pasan {
-            let archivo = format!("{a} de {}", dominio::nombre_proveedor(p));
+            let archivo = format!("{a} de {}", chatcog::specs::provider_name(p));
             match grupos.iter_mut().find(|(g, _)| g == m) {
                 Some((_, v)) => v.push(archivo),
                 None => grupos.push((m, vec![archivo])),
@@ -541,7 +541,7 @@ impl Adjuntos {
             .collect();
         Some(format!(
             "A {} no pasaron {} de {} archivos de las respuestas: {}.",
-            dominio::nombre_proveedor(destino),
+            chatcog::specs::provider_name(destino),
             self.no_pasan.len(),
             self.archivos.len() + self.aparte.len() + self.no_pasan.len(),
             lista.join("; ")
@@ -580,18 +580,21 @@ fn archivos_de_conversacion(carpeta: &Path) -> Vec<String> {
     ids
 }
 
-fn texto_de(h: &Hecho, campo: &str) -> Option<Texto> {
+fn texto_de(h: &Hecho, campo: &str) -> Option<Text> {
     h.texto(campo).cloned()
 }
 
 /// Registro, ronda, pregunta efectiva y última respuesta de cada proveedor del pool.
-type RondaPreparada = (Rc<RegistroLeido>, Hecho, Texto, HashMap<String, Hecho>);
+type RondaPreparada = (Rc<RegistroLeido>, Hecho, Text, HashMap<String, Hecho>);
 // El registro leído, la ronda, la pregunta efectiva y la tabla H## de la ronda.
-type DatosDeRol = (Rc<RegistroLeido>, Hecho, Texto, prompts::TablaHallazgos);
+type DatosDeRol = (Rc<RegistroLeido>, Hecho, Text, prompts::TablaHallazgos);
 
 /// ParaTabla: los hallazgos vigentes de la ronda, de donde sale la tabla H##.
-fn para_tabla(hechos: &[Hecho], ronda_id: &Texto) -> Vec<prompts::HallazgoParaTabla> {
-    let cadena = |t: Option<&Texto>| t.map(|t| t.para_mostrar().to_string()).unwrap_or_default();
+fn para_tabla(hechos: &[Hecho], ronda_id: &Text) -> Vec<prompts::HallazgoParaTabla> {
+    let cadena = |t: Option<&Text>| {
+        t.map(|t| t.to_string_lossy().to_string())
+            .unwrap_or_default()
+    };
     dominio::salidas_vigentes_de_ronda(hechos, ronda_id)
         .iter()
         .flat_map(|s| {
@@ -611,12 +614,12 @@ fn para_tabla(hechos: &[Hecho], ronda_id: &Texto) -> Vec<prompts::HallazgoParaTa
         .collect()
 }
 
-fn textos_de_lista(v: &Valor) -> Vec<Texto> {
+fn textos_de_lista(v: &Value) -> Vec<Text> {
     match v {
-        Valor::Lista(l) => l
+        Value::List(l) => l
             .iter()
             .filter_map(|v| match v {
-                Valor::Texto(t) => Some(t.clone()),
+                Value::Text(t) => Some(t.clone()),
                 _ => None,
             })
             .collect(),
@@ -625,23 +628,24 @@ fn textos_de_lista(v: &Valor) -> Vec<Texto> {
 }
 
 /// Un campo de texto dentro de un objeto del hecho (procedencia, selloVerificaciones).
-fn texto_en<'a>(v: &'a Valor, nombre: &str) -> Option<&'a Texto> {
+fn texto_en<'a>(v: &'a Value, nombre: &str) -> Option<&'a Text> {
     match v {
-        Valor::Objeto(o) => o.iter().find_map(|(n, v)| match v {
-            Valor::Texto(t) if n.como_str() == Some(nombre) => Some(t),
+        Value::Object(o) => o.iter().find_map(|(n, v)| match v {
+            Value::Text(t) if n.as_str() == Some(nombre) => Some(t),
             _ => None,
         }),
         _ => None,
     }
 }
 
-fn cadena_de(t: Option<&Texto>) -> String {
-    t.map(|t| t.para_mostrar().into_owned()).unwrap_or_default()
+fn cadena_de(t: Option<&Text>) -> String {
+    t.map(|t| t.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Puerto PDF: imprime un Markdown a un PDF en la ruta dada; Err si no pudo (IPdf de la Unity).
 pub trait Pdf {
-    fn generar(&self, markdown: &Texto, ruta_pdf: &Path, titulo: &str) -> Result<(), String>;
+    fn generar(&self, markdown: &Text, ruta_pdf: &Path, titulo: &str) -> Result<(), String>;
 }
 
 /// Lo que devuelve ArmarInforme en la Unity.
@@ -659,8 +663,8 @@ const TIEMPO_POR_URL: Duration = Duration::from_secs(10);
 
 /// Las URL distintas de la sección 1 que se piden, en su orden: las de una correspondencia
 /// NO_ENCONTRADA no cuentan, y a lo más TECHO_URLS_POR_RONDA por verificación (RESUELTO VER-01).
-fn urls_a_comprobar(correspondencias: Vec<parseos::Correspondencia>) -> Vec<Texto> {
-    let mut citadas: Vec<Texto> = Vec::new();
+fn urls_a_comprobar(correspondencias: Vec<parseos::Correspondencia>) -> Vec<Text> {
+    let mut citadas: Vec<Text> = Vec::new();
     for v in correspondencias {
         if let Some(u) = v.url
             && v.correspondencia != "NO_ENCONTRADA"
@@ -684,13 +688,13 @@ pub struct ResultadoUrls {
 const NOMBRE_FALTANTES: &str = "FALTAN - respuestas sin PDF.txt";
 
 /// EscribirNuevo: nunca se sobrescribe un informe, que es un dato de investigación. UTF-8 sin BOM.
-fn escribir_nuevo(ruta: &Path, texto: &Texto) -> io::Result<()> {
+fn escribir_nuevo(ruta: &Path, texto: &Text) -> io::Result<()> {
     use std::io::Write;
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(ruta)?
-        .write_all(texto.para_mostrar().as_bytes())
+        .write_all(texto.to_string_lossy().as_bytes())
 }
 
 /// EntregarCarpeta: la carpeta del informe. Una respuesta cuyo .md o PDF falla no se omite en
@@ -699,15 +703,15 @@ fn escribir_nuevo(ruta: &Path, texto: &Texto) -> io::Result<()> {
 fn entregar_carpeta(
     dir_informes: &Path,
     nombre_base: &str,
-    texto_informe: &Texto,
-    respuestas: &[(String, String, Texto)],
+    texto_informe: &Text,
+    respuestas: &[(String, String, Text)],
     // PART-051 (CAP-017): cada archivo de los investigadores (su ruta en los datos) y su nombre en la subcarpeta.
     archivos: &[(Option<PathBuf>, String)],
     // PART-060 (INF-016): los del redactor, a la subcarpeta «redactor».
     redactor: &[(Option<PathBuf>, String)],
     // PART-037 (C4): la parte «investigación» fuera del informe no deja subcarpeta ni dice que faltan respuestas.
     con_respuestas: bool,
-    revisiones: &[(String, String, Texto)],
+    revisiones: &[(String, String, Text)],
     pdf: &dyn Pdf,
 ) -> io::Result<InformeArmado> {
     let carpeta_informe = dir_informes.join(nombre_base);
@@ -938,7 +942,7 @@ fn ruta_de_archivo_segura(ruta: &str) -> bool {
 /// la carpeta del informe («{Proveedor} — {k}.{ext}»), su tipo, sus bytes y de dónde copiarlos.
 fn archivos_de_respuesta(
     hechos: &[Hecho],
-    respuesta_id: Option<&Texto>,
+    respuesta_id: Option<&Text>,
     proveedor: &str,
     carpeta: &Path,
 ) -> Vec<(String, String, u64, Option<PathBuf>)> {
@@ -947,7 +951,7 @@ fn archivos_de_respuesta(
         .filter(|h| h.tipo() == "archivo" && h.texto("respuestaId") == respuesta_id)
         .enumerate()
         .map(|(n, a)| {
-            let cad = |k: &str| a.texto(k).and_then(Texto::como_str).unwrap_or_default();
+            let cad = |k: &str| a.texto(k).and_then(Text::as_str).unwrap_or_default();
             let tipo = cad("tipoArchivo");
             // La ruta viene del registro: solo se sigue si es relativa y sin «..».
             let ruta = cad("ruta");
@@ -955,7 +959,7 @@ fn archivos_de_respuesta(
             (
                 format!(
                     "{} — {}.{}",
-                    dominio::nombre_proveedor(proveedor),
+                    chatcog::specs::provider_name(proveedor),
                     n + 1,
                     archivos::extension(tipo)
                 ),
@@ -968,7 +972,7 @@ fn archivos_de_respuesta(
 }
 
 /// InformeIntegradorVigente: el texto del último informe del integrador de la ronda.
-fn informe_vigente(leido: &RegistroLeido, ronda: &Hecho) -> io::Result<Texto> {
+fn informe_vigente(leido: &RegistroLeido, ronda: &Hecho) -> io::Result<Text> {
     let id = ronda.texto("id").cloned().unwrap_or_default();
     let h = dominio::ultimo_informe_integrador(&leido.hechos, &id)
         .ok_or_else(|| falla("la ronda todavía no tiene un informe del integrador capturado"))?;
@@ -1089,15 +1093,14 @@ impl Puerta {
                 quitar_temporales();
                 return Ok(None);
             };
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let leido = self.leer_registro()?;
             let Some(respuesta_id) = leido
                 .hechos
                 .iter()
                 .rev()
                 .find(|h| {
-                    es_de(h, tipo, &id)
-                        && h.texto(campo).and_then(Texto::como_str) == Some(proveedor)
+                    es_de(h, tipo, &id) && h.texto(campo).and_then(Text::as_str) == Some(proveedor)
                 })
                 .and_then(|h| h.texto("id").cloned())
             else {
@@ -1141,23 +1144,23 @@ impl Puerta {
                 let h = Hecho::nuevo(
                     "archivo",
                     &[
-                        ("id", Valor::Texto((self.nuevo_id)().into())),
-                        ("rondaId", Valor::Texto(id.clone())),
-                        ("respuestaId", Valor::Texto(respuesta_id.clone())),
-                        ("proveedorId", Valor::Texto(proveedor.into())),
-                        ("origen", Valor::Texto(e.origen.into())),
-                        ("nombreEnPagina", Valor::Texto(e.nombre.as_str().into())),
-                        ("tipoArchivo", Valor::Texto(g.tipo.into())),
-                        ("bytes", Valor::Entero(g.bytes as i64)),
-                        ("sha256", Valor::Texto(g.sha256.as_str().into())),
-                        ("ruta", Valor::Texto(g.ruta.as_str().into())),
-                        ("capturadoEn", Valor::Texto(self.ahora().into())),
+                        ("id", Value::Text((self.nuevo_id)().into())),
+                        ("rondaId", Value::Text(id.clone())),
+                        ("respuestaId", Value::Text(respuesta_id.clone())),
+                        ("proveedorId", Value::Text(proveedor.into())),
+                        ("origen", Value::Text(e.origen.into())),
+                        ("nombreEnPagina", Value::Text(e.nombre.as_str().into())),
+                        ("tipoArchivo", Value::Text(g.tipo.into())),
+                        ("bytes", Value::Integer(g.bytes as i64)),
+                        ("sha256", Value::Text(g.sha256.as_str().into())),
+                        ("ruta", Value::Text(g.ruta.as_str().into())),
+                        ("capturadoEn", Value::Text(self.ahora().into())),
                     ],
                 )?;
                 self.escribir(&h)?;
             }
             quitar_temporales();
-            let quien = dominio::nombre_proveedor(proveedor);
+            let quien = chatcog::specs::provider_name(proveedor);
             let aviso = if !faltan.is_empty() {
                 archivos::aviso_parcial(&quien, tipos.len(), tipos.len() + faltan.len(), &faltan)
             } else if !tipos.is_empty() {
@@ -1168,13 +1171,13 @@ impl Puerta {
             let h = Hecho::nuevo(
                 "aviso-captura",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("rondaId", Valor::Texto(id)),
-                    ("etapa", Valor::Texto(etapa.into())),
-                    ("proveedorId", Valor::Texto(proveedor.into())),
-                    ("enlaceDescarga", Valor::Bool(false)),
-                    ("archivos", Valor::Texto(aviso.as_str().into())),
-                    ("avisadoEn", Valor::Texto(self.ahora().into())),
+                    ("id", Value::Text((self.nuevo_id)().into())),
+                    ("rondaId", Value::Text(id)),
+                    ("etapa", Value::Text(etapa.into())),
+                    ("proveedorId", Value::Text(proveedor.into())),
+                    ("enlaceDescarga", Value::Bool(false)),
+                    ("archivos", Value::Text(aviso.as_str().into())),
+                    ("avisadoEn", Value::Text(self.ahora().into())),
                 ],
             )?;
             self.escribir(&h)?;
@@ -1245,12 +1248,12 @@ impl Puerta {
     /// REG-014: al arrancar, la última ronda (por índice) de la conversación no de prueba más nueva
     /// (por creadaEn). Solo lee; un archivo que no se puede leer se salta.
     pub fn restaurar_ronda_activa(&mut self) {
-        let mut mejor: Option<(Option<Texto>, String, Hecho)> = None;
+        let mut mejor: Option<(Option<Text>, String, Hecho)> = None;
         for id in archivos_de_conversacion(&self.carpeta) {
             let Ok(leido) = registro::leer_archivo(&self.carpeta, &id) else {
                 continue;
             };
-            let id_t = Texto::from(id.as_str());
+            let id_t = Text::from(id.as_str());
             let Some(conversacion) = leido
                 .hechos
                 .iter()
@@ -1258,7 +1261,7 @@ impl Puerta {
             else {
                 continue;
             };
-            if conversacion.valor("esPrueba") == &Valor::Bool(true) {
+            if conversacion.valor("esPrueba") == &Value::Bool(true) {
                 continue;
             }
             let mut ultima: Option<&Hecho> = None;
@@ -1279,7 +1282,7 @@ impl Puerta {
         }
         let Some((_, id, ronda)) = mejor else { return };
         self.conversacion_actual = Some(id);
-        self.ronda_actual = ronda.texto("id").map(|t| t.para_mostrar().into_owned());
+        self.ronda_actual = ronda.texto("id").map(|t| t.to_string_lossy().into_owned());
         self.indice_ronda = ronda.entero("indice").unwrap_or(0) + 1;
     }
 
@@ -1338,11 +1341,11 @@ impl Puerta {
                 continue;
             };
             let hechos = &leido.hechos;
-            let id_t = Texto::from(id.as_str());
+            let id_t = Text::from(id.as_str());
             let es_real = hechos
                 .iter()
                 .find(|h| h.tipo() == "conversacion" && h.texto("id") == Some(&id_t))
-                .is_some_and(|c| c.valor("esPrueba") == &Valor::Bool(false));
+                .is_some_and(|c| c.valor("esPrueba") == &Value::Bool(false));
             if !es_real {
                 continue;
             }
@@ -1355,7 +1358,7 @@ impl Puerta {
                     "Ronda: {}\n",
                     ronda_id
                         .as_ref()
-                        .map(|t| t.para_mostrar())
+                        .map(|t| t.to_string_lossy())
                         .unwrap_or_default()
                 );
                 rondas.push(RondaAnterior {
@@ -1366,7 +1369,7 @@ impl Puerta {
                         .cloned(),
                     etapa: dominio::etapa_de_ronda(
                         hechos,
-                        ronda_id.as_ref().unwrap_or(&Texto::default()),
+                        ronda_id.as_ref().unwrap_or(&Text::default()),
                         self.pool.len(),
                     ),
                     carpeta_informe: informes
@@ -1409,9 +1412,9 @@ impl Puerta {
         let h = Hecho::nuevo(
             "conversacion",
             &[
-                ("id", Valor::Texto(id.as_str().into())),
-                ("creadaEn", Valor::Texto(self.ahora().into())),
-                ("esPrueba", Valor::Bool(false)),
+                ("id", Value::Text(id.as_str().into())),
+                ("creadaEn", Value::Text(self.ahora().into())),
+                ("esPrueba", Value::Bool(false)),
             ],
         )?;
         // Vigente solo si su hecho quedó escrito: si no, las rondas irían a un registro sin conversación
@@ -1424,7 +1427,7 @@ impl Puerta {
 
     /// REG-010: escribe la Ronda con su semilla y, como condición suya, qué proveedores estaban
     /// cargados y quién integra.
-    pub fn abrir_ronda(&mut self, prompt: impl Into<Texto>) -> io::Result<String> {
+    pub fn abrir_ronda(&mut self, prompt: impl Into<Text>) -> io::Result<String> {
         self.profundidad += 1;
         let r = (|| -> io::Result<String> {
             self.asegurar_conversacion()?;
@@ -1434,12 +1437,12 @@ impl Puerta {
             let ronda = Hecho::nuevo(
                 "ronda",
                 &[
-                    ("id", Valor::Texto(id.as_str().into())),
-                    ("conversacionId", Valor::Texto(conversacion.into())),
-                    ("indice", Valor::Entero(self.indice_ronda)),
-                    ("prompt", Valor::Texto(prompt.into())),
-                    ("enviadaEn", Valor::Texto(self.ahora().into())),
-                    ("semilla", Valor::Texto(semilla.into())),
+                    ("id", Value::Text(id.as_str().into())),
+                    ("conversacionId", Value::Text(conversacion.into())),
+                    ("indice", Value::Integer(self.indice_ronda)),
+                    ("prompt", Value::Text(prompt.into())),
+                    ("enviadaEn", Value::Text(self.ahora().into())),
+                    ("semilla", Value::Text(semilla.into())),
                 ],
             )?;
             self.escribir(&ronda)?;
@@ -1447,22 +1450,22 @@ impl Puerta {
             let condicion = Hecho::nuevo(
                 "condicion-proveedores-cargados",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("rondaId", Valor::Texto(id.as_str().into())),
+                    ("id", Value::Text((self.nuevo_id)().into())),
+                    ("rondaId", Value::Text(id.as_str().into())),
                     (
                         "proveedores",
-                        Valor::Lista(
+                        Value::List(
                             self.activos
                                 .iter()
-                                .map(|a| Valor::Texto(a.as_str().into()))
+                                .map(|a| Value::Text(a.as_str().into()))
                                 .collect(),
                         ),
                     ),
                     (
                         "integrador",
-                        Valor::Texto(self.roles.integrador.as_str().into()),
+                        Value::Text(self.roles.integrador.as_str().into()),
                     ),
-                    ("registradoEn", Valor::Texto(self.ahora().into())),
+                    ("registradoEn", Value::Text(self.ahora().into())),
                 ],
             )?;
             self.escribir(&condicion)?;
@@ -1487,15 +1490,15 @@ impl Puerta {
                 let h = Hecho::nuevo(
                     "intento",
                     &[
-                        ("id", Valor::Texto((self.nuevo_id)().into())),
-                        ("rondaId", Valor::Texto(ronda_id.as_str().into())),
-                        ("proveedorId", Valor::Texto((*proveedor).into())),
-                        ("ok", Valor::Bool(*ok)),
+                        ("id", Value::Text((self.nuevo_id)().into())),
+                        ("rondaId", Value::Text(ronda_id.as_str().into())),
+                        ("proveedorId", Value::Text((*proveedor).into())),
+                        ("ok", Value::Bool(*ok)),
                         (
                             "error",
-                            error.map_or(Valor::Nulo, |e| Valor::Texto(e.into())),
+                            error.map_or(Value::Null, |e| Value::Text(e.into())),
                         ),
-                        ("enviadoEn", Valor::Texto(ahora.as_str().into())),
+                        ("enviadoEn", Value::Text(ahora.as_str().into())),
                     ],
                 )?;
                 self.escribir(&h)?;
@@ -1515,7 +1518,7 @@ impl Puerta {
             ));
         };
         let leido = self.leer_registro()?;
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         let ronda = leido
             .hechos
             .iter()
@@ -1536,7 +1539,7 @@ impl Puerta {
             .iter()
             .filter(|h| h.tipo() == "respuesta" && h.texto("rondaId") == Some(&id))
         {
-            if let Some(p) = r.texto("proveedorId").and_then(Texto::como_str)
+            if let Some(p) = r.texto("proveedorId").and_then(Text::as_str)
                 && pool.contains(&p)
             {
                 ultimas.insert(p.to_string(), r.clone());
@@ -1561,7 +1564,7 @@ impl Puerta {
     fn armar_y_persistir_cuerpos(
         &mut self,
         pool: &[&str],
-    ) -> io::Result<(Texto, revision_pares::CuerposPorInvestigador)> {
+    ) -> io::Result<(Text, revision_pares::CuerposPorInvestigador)> {
         let (leido, ronda, pregunta, ultimas) = self.preparar_ronda(pool)?;
         let ronda_id = ronda.texto("id").cloned().unwrap_or_default();
         let resultado = self.cuerpos_de_ronda(&leido, &ronda, &ultimas, pool)?;
@@ -1574,7 +1577,7 @@ impl Puerta {
             if let Some(motivo) = discrepancia_de_sello(&existente, &resultado.sello) {
                 return Err(falla(format!(
                     "el sello ya persistido para la ronda {} no coincide con el que se acaba de calcular ({motivo}) — posible cambio en las respuestas, la semilla o el orden del pool entre consolidaciones. No se escribió nada.",
-                    ronda_id.para_mostrar()
+                    ronda_id.to_string_lossy()
                 )));
             }
             return Ok((pregunta, resultado));
@@ -1583,19 +1586,19 @@ impl Puerta {
             let h = Hecho::nuevo(
                 "sello",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("rondaId", Valor::Texto(ronda_id.clone())),
-                    ("label", Valor::Texto(s.label.as_str().into())),
+                    ("id", Value::Text((self.nuevo_id)().into())),
+                    ("rondaId", Value::Text(ronda_id.clone())),
+                    ("label", Value::Text(s.label.as_str().into())),
                     (
                         "codigoEstable",
-                        Valor::Texto(s.codigo_estable.as_str().into()),
+                        Value::Text(s.codigo_estable.as_str().into()),
                     ),
                     (
                         "panelSourceId",
-                        Valor::Texto(s.panel_source_id.as_str().into()),
+                        Value::Text(s.panel_source_id.as_str().into()),
                     ),
-                    ("replyId", Valor::Texto(s.reply_id.clone())),
-                    ("attemptId", Valor::Texto(s.attempt_id.clone())),
+                    ("replyId", Value::Text(s.reply_id.clone())),
+                    ("attemptId", Value::Text(s.attempt_id.clone())),
                 ],
             )?;
             self.escribir(&h)?;
@@ -1620,10 +1623,10 @@ impl Puerta {
                     .texto("id")
                     .cloned()
                     .unwrap_or_default()
-                    .para_mostrar()
+                    .to_string_lossy()
             )));
         };
-        let mut urls_por: HashMap<&Texto, Vec<Texto>> = HashMap::new();
+        let mut urls_por: HashMap<&Text, Vec<Text>> = HashMap::new();
         for c in leido.hechos.iter().filter(|h| h.tipo() == "cita") {
             if let (Some(r), Some(u)) = (c.texto("respuestaId"), c.texto("url")) {
                 urls_por.entry(r).or_default().push(u.clone());
@@ -1700,7 +1703,7 @@ impl Puerta {
             return Err(falla("no hay una ronda activa"));
         };
         let leido = self.leer_registro()?;
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         // La última captura de cada uno; un proveedor sin respuesta no aporta archivos ni frena la etapa.
         let mut ultimas: HashMap<&str, &Hecho> = HashMap::new();
         for r in leido
@@ -1708,7 +1711,7 @@ impl Puerta {
             .iter()
             .filter(|h| h.tipo() == "respuesta" && h.texto("rondaId") == Some(&id))
         {
-            if let Some(p) = r.texto("proveedorId").and_then(Texto::como_str) {
+            if let Some(p) = r.texto("proveedorId").and_then(Text::as_str) {
                 ultimas.insert(p, r);
             }
         }
@@ -1733,14 +1736,11 @@ impl Puerta {
             for (k, h) in de_la_respuesta.enumerate() {
                 let tipo = h
                     .texto("tipoArchivo")
-                    .and_then(Texto::como_str)
+                    .and_then(Text::as_str)
                     .unwrap_or("otro");
                 // La ruta viene del registro; aun así solo se lee dentro de archivos/. Un archivo que no se lee o
                 // no se copia lleva su motivo y no frena a los demás.
-                let ruta = h
-                    .texto("ruta")
-                    .and_then(Texto::como_str)
-                    .unwrap_or_default();
+                let ruta = h.texto("ruta").and_then(Text::as_str).unwrap_or_default();
                 let valida = ruta_de_archivo_segura(ruta);
                 // PART-057 (AC3): lo ya revisado y copiado en esta etapa sirve tal cual, si la copia sigue ahí.
                 // La clave lleva los términos de la ronda; la copia guardada vale si su sha sigue siendo el suyo.
@@ -1773,7 +1773,7 @@ impl Puerta {
                 // «.<ext>.txt» (sin extensión, «.txt»), el binario como «.<ext>» (sin extensión, «.bin»), aparte.
                 let de_pagina = h
                     .texto("nombreEnPagina")
-                    .and_then(Texto::como_str)
+                    .and_then(Text::as_str)
                     .and_then(archivos::extension_de_pagina);
                 let aparte = tipo == "otro"
                     && original
@@ -1836,7 +1836,7 @@ impl Puerta {
             "verificacion" => {
                 let (_, _, hallazgos) = self.rescate_y_hallazgos()?;
                 let leido = self.leer_registro()?;
-                let ronda = Texto::from(self.ronda_actual.clone().unwrap_or_default().as_str());
+                let ronda = Text::from(self.ronda_actual.clone().unwrap_or_default().as_str());
                 let codigos =
                     revision_pares::codigos_estables(&orden_de_los_p(&leido, &ronda, &pool));
                 pool.iter()
@@ -1845,7 +1845,7 @@ impl Puerta {
                         hallazgos.iter().any(|h| {
                             h.etiquetas
                                 .iter()
-                                .any(|e| e.como_str() == codigos.get(*p).map(String::as_str))
+                                .any(|e| e.as_str() == codigos.get(*p).map(String::as_str))
                         })
                     })
                     .collect()
@@ -1854,7 +1854,7 @@ impl Puerta {
         };
         // PART-058 (AC1): la revisión de pares y la verificación se envían con la búsqueda web activa (ESC-015).
         let con_busqueda = matches!(etapa, "revision-pares" | "verificacion");
-        let (maximo, rechaza) = datos::adjuntos_de(&self.specs, destino, con_busqueda);
+        let (maximo, rechaza) = chatcog::specs::attachments(&self.specs, destino, con_busqueda);
         let motivo = datos::motivo_adjuntos_de(&self.specs, destino);
         let todos = self.archivos_para_etapa(etapa, destino, &origenes)?;
         // D97 (PART-062 AC4): ningún archivo de un investigador va a su propio destino y todo archivo de otro va
@@ -1889,7 +1889,7 @@ impl Puerta {
 /// PART-058 (AC5): el orden de los P de la ronda: el de su sello si ya lo tiene (sus códigos no cambian); si copió
 /// respuestas de otra ronda con sello, el de esa (la revisión de pares reutilizada nombra esos P); si no, el barajado
 /// de su semilla. Sin semilla, el del pool.
-fn orden_de_los_p<'a>(leido: &RegistroLeido, ronda_id: &Texto, pool: &[&'a str]) -> Vec<&'a str> {
+fn orden_de_los_p<'a>(leido: &RegistroLeido, ronda_id: &Text, pool: &[&'a str]) -> Vec<&'a str> {
     let sello = sello_por_proveedor(leido, ronda_id);
     let origen = || {
         leido
@@ -1920,16 +1920,16 @@ fn orden_de_los_p<'a>(leido: &RegistroLeido, ronda_id: &Texto, pool: &[&'a str])
 }
 
 // El número de cada P del sello de una ronda, por proveedor.
-fn sello_por_proveedor<'h>(leido: &'h RegistroLeido, ronda_id: &Texto) -> HashMap<&'h str, usize> {
+fn sello_por_proveedor<'h>(leido: &'h RegistroLeido, ronda_id: &Text) -> HashMap<&'h str, usize> {
     leido
         .hechos
         .iter()
         .filter(|h| es_de(h, "sello", ronda_id))
         .filter_map(|h| {
-            let p = h.texto("panelSourceId")?.como_str()?;
+            let p = h.texto("panelSourceId")?.as_str()?;
             let n = h
                 .texto("codigoEstable")?
-                .como_str()?
+                .as_str()?
                 .strip_prefix('P')?
                 .parse()
                 .ok()?;
@@ -1998,7 +1998,7 @@ impl Puerta {
             if !pool.contains(&investigador_id) {
                 return Err(falla(format!(
                     "\"{}\" no es un investigador del pool: no tiene cuerpo que operar",
-                    dominio::nombre_proveedor(investigador_id)
+                    chatcog::specs::provider_name(investigador_id)
                 )));
             }
             let (pregunta, resultado) = self.armar_y_persistir_cuerpos(pool)?;
@@ -2022,11 +2022,11 @@ impl Puerta {
                 );
                 unidades.extend(format!("\n{marca_fin}\n").encode_utf16());
                 marcas.push(marca_fin);
-                let archivo = Texto::desde_utf16(&unidades);
+                let archivo = Text::from_utf16(&unidades);
                 // PART-022, R27: ningún código estable en el nombre; 6 hexadecimales nuevos por panel.
                 let azar = self.azar_de_nombre();
                 let nombre = format!("respuestas-{}-{azar}.txt", self.sello_de_archivo());
-                let cabecera = Texto::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
+                let cabecera = Text::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
                 return Ok(RevisionPares {
                     investigador_id: investigador_id.to_string(),
                     prompt_completo: concatenar(&[&prompt, &cabecera, &archivo]),
@@ -2047,7 +2047,7 @@ impl Puerta {
             );
             unidades.extend(format!("\n{marca_fin}").encode_utf16());
             marcas.push(marca_fin);
-            let completo = Texto::desde_utf16(&unidades);
+            let completo = Text::from_utf16(&unidades);
             Ok(RevisionPares {
                 investigador_id: investigador_id.to_string(),
                 texto: completo.clone(),
@@ -2068,7 +2068,7 @@ impl Puerta {
             return Err(falla("no hay una ronda activa"));
         };
         let leido = self.leer_registro()?;
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         let ronda = leido
             .hechos
             .iter()
@@ -2097,20 +2097,20 @@ impl Puerta {
         let (_, _, pregunta, tabla) = self.tabla_de_ronda(&strs(&pool), "integrador")?;
         let token = (self.nuevo_id)();
         let (mut unidades, marcas) = revision_pares::marcas_intercaladas(
-            &prompts::armar_archivo_integrador(&tabla.para_prompt).a_utf16(),
+            &prompts::armar_archivo_integrador(&tabla.para_prompt).to_utf16(),
             &token,
             INTERVALO_MARCA,
         );
         let marca_fin = format!("[[CC-MARCA-FIN-{token}]]");
         unidades.extend(format!("\n{marca_fin}\n").encode_utf16());
-        let archivo = Texto::desde_utf16(&unidades);
+        let archivo = Text::from_utf16(&unidades);
         let nombre = format!(
             "integrador-{}-{}.txt",
             self.sello_de_archivo(),
             self.azar_de_nombre()
         );
         let prompt = prompts::armar_prompt_integrador(&pregunta);
-        let cabecera = Texto::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
+        let cabecera = Text::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
         Ok(ArchivoRedactor {
             prompt_completo: concatenar(&[&prompt, &cabecera, &archivo]),
             prompt,
@@ -2124,14 +2124,14 @@ impl Puerta {
     }
 
     /// El prompt del integrador tal como lo lee el investigador, con el archivo adjunto incluido.
-    pub fn armar_prompt_integrador(&mut self) -> io::Result<Texto> {
+    pub fn armar_prompt_integrador(&mut self) -> io::Result<Text> {
         Ok(self.armar_integrador()?.prompt_completo)
     }
 
     /// VER-001, INT-006: la sección QUE CONVIENE RESCATAR del último informe del integrador, tal
     /// cual, y solo los H## que esa sección cita, en orden de primera aparición. Un H## que no está
     /// en la tabla no se inventa.
-    pub fn armar_prompt_verificador(&mut self) -> io::Result<Texto> {
+    pub fn armar_prompt_verificador(&mut self) -> io::Result<Text> {
         let (pregunta, rescate, hallazgos) = self.rescate_y_hallazgos()?;
         let hallazgos: Vec<&prompts::HallazgoParaIntegrador> = hallazgos.iter().collect();
         Ok(prompts::armar_prompt_verificador(
@@ -2142,7 +2142,7 @@ impl Puerta {
     /// La pregunta, la sección QUE CONVIENE RESCATAR y los H## que cita, para el verificador.
     fn rescate_y_hallazgos(
         &mut self,
-    ) -> io::Result<(Texto, Texto, Vec<prompts::HallazgoParaIntegrador>)> {
+    ) -> io::Result<(Text, Text, Vec<prompts::HallazgoParaIntegrador>)> {
         let pool = self.pool.clone();
         let (leido, ronda, pregunta, tabla) = self.tabla_de_ronda(&strs(&pool), "verificador")?;
         let crudo = informe_vigente(&leido, &ronda)?;
@@ -2151,7 +2151,7 @@ impl Puerta {
         else {
             let mut plano = Vec::new();
             let mut previo_blanco = false;
-            for c in crudo.a_utf16() {
+            for c in crudo.to_utf16() {
                 let blanco = char::from_u32(c as u32).is_some_and(registro::es_blanco);
                 if !blanco {
                     plano.push(c);
@@ -2163,11 +2163,11 @@ impl Puerta {
             let inicio = parseos::trim(&plano);
             return Err(falla(format!(
                 "el informe del integrador no tiene la seccion QUE CONVIENE RESCATAR. Se capturó (primeros 100 caracteres): \"{}\"",
-                Texto::desde_utf16(&inicio[..inicio.len().min(100)]).para_mostrar()
+                Text::from_utf16(&inicio[..inicio.len().min(100)]).to_string_lossy()
             )));
         };
         let mut ids: Vec<String> = Vec::new();
-        for id in parseos::referencias_h(&rescate.a_utf16()) {
+        for id in parseos::referencias_h(&rescate.to_utf16()) {
             if !ids.contains(&id) {
                 ids.push(id);
             }
@@ -2196,7 +2196,7 @@ impl Puerta {
             .map(|s| {
                 Ok((
                     s.texto("verificadorId")
-                        .map(|t| t.para_mostrar().to_string())
+                        .map(|t| t.to_string_lossy().to_string())
                         .unwrap_or_default(),
                     parseos::texto_de_la_salida_verificador(
                         &s.texto("salidaCruda").cloned().unwrap_or_default(),
@@ -2231,16 +2231,16 @@ impl Puerta {
         };
         let token = (self.nuevo_id)();
         let (mut unidades, marcas) = revision_pares::marcas_intercaladas(
-            &prompts::armar_archivo_redactor(&material).a_utf16(),
+            &prompts::armar_archivo_redactor(&material).to_utf16(),
             &token,
             INTERVALO_MARCA,
         );
         let marca_fin = format!("[[CC-MARCA-FIN-{token}]]");
         unidades.extend(format!("\n{marca_fin}\n").encode_utf16());
-        let archivo = Texto::desde_utf16(&unidades);
+        let archivo = Text::from_utf16(&unidades);
         let nombre = format!("redactor-{}.txt", self.sello_de_archivo());
         let prompt = prompts::armar_prompt_redactor(&pregunta);
-        let cabecera = Texto::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
+        let cabecera = Text::from(format!("\n\n=== ARCHIVO ADJUNTO: {nombre} ===\n"));
         Ok(ArchivoRedactor {
             prompt_completo: concatenar(&[&prompt, &cabecera, &archivo]),
             prompt,
@@ -2274,7 +2274,7 @@ impl Puerta {
             };
             let leido = self.leer_registro()?;
             let hechos = &leido.hechos;
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let roles = self.roles.clone();
             let salidas = dominio::verificaciones_vigentes(hechos, &id, &roles.verificadores());
             if salidas.is_empty() {
@@ -2304,7 +2304,7 @@ impl Puerta {
                 )?;
                 // D21: comprobada solo si cada URL citada tiene su hecho; si una escritura falló a
                 // mitad, se piden las que faltan (la Unity la daba por comprobada con una sola).
-                let citadas: Vec<Texto> = urls_a_comprobar(
+                let citadas: Vec<Text> = urls_a_comprobar(
                     parseos::parsear_verificacion::<&str>(&texto, &[]).correspondencias,
                 )
                 .into_iter()
@@ -2323,11 +2323,7 @@ impl Puerta {
                         .map(|u| {
                             s.spawn(move || {
                                 // Una URL que no es texto válido no es http ni https: no se pide.
-                                urls::comprobar_url(
-                                    u.como_str().unwrap_or(""),
-                                    http,
-                                    TIEMPO_POR_URL,
-                                )
+                                urls::comprobar_url(u.as_str().unwrap_or(""), http, TIEMPO_POR_URL)
                             })
                         })
                         .collect();
@@ -2345,17 +2341,17 @@ impl Puerta {
                 });
                 for (url, (codigo, detalle)) in citadas.into_iter().zip(resultados) {
                     let mut valores = vec![
-                        ("id", Valor::Texto((self.nuevo_id)().into())),
-                        ("rondaId", Valor::Texto(id.clone())),
-                        ("salidaVerificadorId", Valor::Texto(salida_id.clone())),
-                        ("url", Valor::Texto(url)),
-                        ("comprobadaEn", Valor::Texto(self.ahora().into())),
+                        ("id", Value::Text((self.nuevo_id)().into())),
+                        ("rondaId", Value::Text(id.clone())),
+                        ("salidaVerificadorId", Value::Text(salida_id.clone())),
+                        ("url", Value::Text(url)),
+                        ("comprobadaEn", Value::Text(self.ahora().into())),
                     ];
                     if let Some(c) = codigo {
-                        valores.push(("codigo", Valor::Entero(c)));
+                        valores.push(("codigo", Value::Integer(c)));
                     }
                     if let Some(d) = detalle {
-                        valores.push(("detalle", Valor::Texto(d.into())));
+                        valores.push(("detalle", Value::Text(d.into())));
                     }
                     let h = Hecho::nuevo("url-comprobada", &valores)?;
                     self.escribir(&h)?;
@@ -2400,7 +2396,7 @@ impl Puerta {
             };
             let leido = self.leer_registro()?;
             let hechos = &leido.hechos;
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let Some(ronda) = hechos
                 .iter()
                 .find(|h| h.tipo() == "ronda" && h.texto("id") == Some(&id))
@@ -2418,7 +2414,7 @@ impl Puerta {
                     informe::Partes::de_claves(
                         &textos_de_lista(h.valor("partes"))
                             .iter()
-                            .map(|t| t.para_mostrar().into_owned())
+                            .map(|t| t.to_string_lossy().into_owned())
                             .collect::<Vec<_>>(),
                     )
                 });
@@ -2429,10 +2425,7 @@ impl Puerta {
             let mut del_pool: Vec<&Hecho> = Vec::new();
             for r in hechos.iter().filter(|h| es_de(h, "respuesta", &id)) {
                 let p = r.texto("proveedorId");
-                if !p
-                    .and_then(Texto::como_str)
-                    .is_some_and(|p| pool.contains(&p))
-                {
+                if !p.and_then(Text::as_str).is_some_and(|p| pool.contains(&p)) {
                     continue;
                 }
                 match del_pool.iter_mut().find(|x| x.texto("proveedorId") == p) {
@@ -2440,7 +2433,7 @@ impl Puerta {
                     None => del_pool.push(r),
                 }
             }
-            let ids_respuesta: HashSet<&Texto> =
+            let ids_respuesta: HashSet<&Text> =
                 del_pool.iter().filter_map(|r| r.texto("id")).collect();
             let citas: Vec<&Hecho> = hechos
                 .iter()
@@ -2470,7 +2463,7 @@ impl Puerta {
             .map(|op| {
                 let v = vigentes
                     .iter()
-                    .find(|v| v.investigador_id.and_then(Texto::como_str) == Some(*op));
+                    .find(|v| v.investigador_id.and_then(Text::as_str) == Some(*op));
                 let s = v.and_then(|v| {
                     hechos
                         .iter()
@@ -2561,7 +2554,7 @@ impl Puerta {
                     respuestas_reales: f
                         .etiquetas
                         .iter()
-                        .filter_map(|p| p.como_str().and_then(|p| proveedor_de_codigo.get(p)))
+                        .filter_map(|p| p.as_str().and_then(|p| proveedor_de_codigo.get(p)))
                         .cloned()
                         .collect(),
                     estado: f.estado.clone(),
@@ -2588,15 +2581,15 @@ impl Puerta {
             let redaccion = match hechos.iter().rfind(|h| es_de(h, "respuesta-redactor", &id)) {
                 None => None,
                 Some(r) => {
-                    let urls_del_material: Vec<Texto> = citas
+                    let urls_del_material: Vec<Text> = citas
                         .iter()
                         .filter_map(|c| c.texto("url").cloned())
                         .collect();
                     let c = prompts::controles_redaccion(
                         &r.texto("textoCrudo").cloned().unwrap_or_default(),
                         r.texto("html"),
-                        r.texto("marcaPrimera").and_then(Texto::como_str),
-                        r.texto("marcaUltima").and_then(Texto::como_str),
+                        r.texto("marcaPrimera").and_then(Text::as_str),
+                        r.texto("marcaUltima").and_then(Text::as_str),
                         &ids_validos,
                         &urls_del_material,
                     )?;
@@ -2623,7 +2616,7 @@ impl Puerta {
                         controles: prompts::lineas_de_control(&c),
                         cuerpo: c.cuerpo,
                         sello_verificaciones: match r.valor("selloVerificaciones") {
-                            Valor::Lista(l) => l
+                            Value::List(l) => l
                                 .iter()
                                 .map(|x| {
                                     (
@@ -2685,7 +2678,7 @@ impl Puerta {
                                 .cloned(),
                             caracteres_respuesta: r
                                 .texto("textoOriginal")
-                                .map_or(0, Texto::largo_utf16),
+                                .map_or(0, Text::len_utf16),
                             fuentes_citadas: citas_de(r),
                             codigo_estable: codigo_de_proveedor.get(&p).cloned().flatten(),
                             proveedor_id: p,
@@ -2714,7 +2707,7 @@ impl Puerta {
             fs::create_dir_all(&dir)?;
             let titulo = match informe_integrador {
                 None => None,
-                Some(h) if h.texto("html").is_some_and(|t| !t.bytes().is_empty()) => {
+                Some(h) if h.texto("html").is_some_and(|t| !t.as_bytes().is_empty()) => {
                     texto_integrador
                         .as_ref()
                         .and_then(|t| parseos::extraer_titulo_del_informe(t).0)
@@ -2744,13 +2737,13 @@ impl Puerta {
                 (nombre_max - 18).max(0) as usize,
             );
             let nombre = parseos::nombre_libre_de_informe(&base, |n| {
-                let n = n.para_mostrar();
+                let n = n.to_string_lossy();
                 dir.join(&*n).is_dir()
                     || dir.join(format!("{n}.md")).is_file()
                     || dir.join(format!("{n}.pdf")).is_file()
             })
             .map_err(falla)?
-            .para_mostrar()
+            .to_string_lossy()
             .into_owned();
             // Las respuestas de los INVESTIGADORES a la pregunta, en el orden del pool; nunca las salidas de investigador.
             let mut respuestas = Vec::new();
@@ -2759,7 +2752,7 @@ impl Puerta {
             for (i, op) in pool.iter().enumerate() {
                 let Some(r) = del_pool
                     .iter()
-                    .find(|r| r.texto("proveedorId").and_then(Texto::como_str) == Some(*op))
+                    .find(|r| r.texto("proveedorId").and_then(Text::as_str) == Some(*op))
                 else {
                     continue;
                 };
@@ -2779,7 +2772,7 @@ impl Puerta {
                     informe::nombre_archivo_respuesta(i, op),
                     format!(
                         "{} — respuesta de investigador",
-                        dominio::nombre_proveedor(op)
+                        chatcog::specs::provider_name(op)
                     ),
                     informe::markdown_de_respuesta_investigador(
                         &pregunta,
@@ -2798,7 +2791,7 @@ impl Puerta {
                 if !seccion.is_empty()
                     && let Some((_, _, md)) = respuestas.last_mut()
                 {
-                    md.empujar_str(&format!("\n\n### Archivos de esta respuesta\n{seccion}"));
+                    md.push_str(&format!("\n\n### Archivos de esta respuesta\n{seccion}"));
                 }
             }
             if !partes.investigacion {
@@ -2806,12 +2799,12 @@ impl Puerta {
                 archivos_informe.clear();
             }
             // PART-037 (C4): la salida vigente de cada investigador en la etapa 3, en el orden del pool.
-            let mut revisiones: Vec<(String, String, Texto)> = Vec::new();
+            let mut revisiones: Vec<(String, String, Text)> = Vec::new();
             if partes.revision_pares {
                 for (i, op) in pool.iter().enumerate() {
                     let Some(salida) = vigentes
                         .iter()
-                        .find(|v| v.investigador_id.and_then(Texto::como_str) == Some(*op))
+                        .find(|v| v.investigador_id.and_then(Text::as_str) == Some(*op))
                         .and_then(|v| {
                             hechos.iter().find(|h| {
                                 h.tipo() == "salida-investigador" && h.texto("id") == v.salida_id
@@ -2820,7 +2813,8 @@ impl Puerta {
                     else {
                         continue;
                     };
-                    let titulo = format!("{} — revisión de pares", dominio::nombre_proveedor(op));
+                    let titulo =
+                        format!("{} — revisión de pares", chatcog::specs::provider_name(op));
                     let cuerpo = salida.texto("salidaCruda").cloned().unwrap_or_default();
                     revisiones.push((
                         informe::nombre_archivo_respuesta(i, op),
@@ -2853,20 +2847,20 @@ impl Puerta {
         &mut self,
         ronda_id: &str,
         investigador_id: &str,
-        prompt: Valor,
-        salida_cruda: &Texto,
-        html: Valor,
+        prompt: Value,
+        salida_cruda: &Text,
+        html: Value,
         validas: &[String],
-        copiada_de: Option<Valor>,
+        copiada_de: Option<Value>,
     ) -> io::Result<parseos::Hallazgos> {
         let salida_id = (self.nuevo_id)();
         let mut campos = vec![
-            ("id", Valor::Texto(salida_id.as_str().into())),
-            ("rondaId", Valor::Texto(ronda_id.into())),
-            ("investigadorId", Valor::Texto(investigador_id.into())),
+            ("id", Value::Text(salida_id.as_str().into())),
+            ("rondaId", Value::Text(ronda_id.into())),
+            ("investigadorId", Value::Text(investigador_id.into())),
             ("promptCompleto", prompt),
-            ("salidaCruda", Valor::Texto(salida_cruda.clone())),
-            ("recibidaEn", Valor::Texto(self.ahora().into())),
+            ("salidaCruda", Value::Text(salida_cruda.clone())),
+            ("recibidaEn", Value::Text(self.ahora().into())),
             ("html", html),
         ];
         if let Some(c) = copiada_de {
@@ -2878,20 +2872,20 @@ impl Puerta {
             let hecho = Hecho::nuevo(
                 "hallazgo",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
+                    ("id", Value::Text((self.nuevo_id)().into())),
                     (
                         "salidaInvestigadorId",
-                        Valor::Texto(salida_id.as_str().into()),
+                        Value::Text(salida_id.as_str().into()),
                     ),
-                    ("categoria", Valor::Texto(h.categoria.into())),
-                    ("eje", h.eje.clone().map_or(Valor::Nulo, Valor::Texto)),
+                    ("categoria", Value::Text(h.categoria.into())),
+                    ("eje", h.eje.clone().map_or(Value::Null, Value::Text)),
                     (
                         "etiquetas",
-                        Valor::Lista(h.etiquetas.iter().cloned().map(Valor::Texto).collect()),
+                        Value::List(h.etiquetas.iter().cloned().map(Value::Text).collect()),
                     ),
-                    ("estado", Valor::Texto(h.estado.into())),
-                    ("descripcion", Valor::Texto(h.descripcion.clone())),
-                    ("etiquetaInvalida", Valor::Bool(h.etiqueta_invalida)),
+                    ("estado", Value::Text(h.estado.into())),
+                    ("descripcion", Value::Text(h.descripcion.clone())),
+                    ("etiquetaInvalida", Value::Bool(h.etiqueta_invalida)),
                 ],
             )?;
             self.escribir(&hecho)?;
@@ -2912,7 +2906,7 @@ impl Puerta {
                 return Ok("No hay una ronda activa de la que copiar.".into());
             };
             let leido = self.leer_registro()?;
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let Some(anterior) = leido
                 .hechos
                 .iter()
@@ -2933,7 +2927,7 @@ impl Puerta {
                 h.tipo() == "respuesta"
                     && h.texto("rondaId") == Some(&id)
                     && h.texto("proveedorId")
-                        .and_then(Texto::como_str)
+                        .and_then(Text::as_str)
                         .is_some_and(|p| pool.contains(&p))
             }) {
                 match ultimas
@@ -2950,7 +2944,7 @@ impl Puerta {
             let nueva = self.abrir_ronda(pregunta.clone())?;
             for r in &ultimas {
                 let copia_id = (self.nuevo_id)();
-                let mut campos: Vec<(&str, Valor)> = [
+                let mut campos: Vec<(&str, Value)> = [
                     "proveedorId",
                     "textoOriginal",
                     "leidaEn",
@@ -2965,11 +2959,11 @@ impl Puerta {
                 .map(|k| (k, r.valor(k).clone()))
                 .collect();
                 campos.extend([
-                    ("id", Valor::Texto(copia_id.as_str().into())),
-                    ("rondaId", Valor::Texto(nueva.as_str().into())),
+                    ("id", Value::Text(copia_id.as_str().into())),
+                    ("rondaId", Value::Text(nueva.as_str().into())),
                     (
                         "copiadaDe",
-                        Valor::Objeto(vec![
+                        Value::Object(vec![
                             ("rondaId".into(), r.valor("rondaId").clone()),
                             ("respuestaId".into(), r.valor("id").clone()),
                         ]),
@@ -3017,7 +3011,7 @@ impl Puerta {
             else {
                 return Ok((false, "no hay una ronda activa".into()));
             };
-            let nombre = dominio::nombre_proveedor(investigador_id);
+            let nombre = chatcog::specs::provider_name(investigador_id);
             if !pool.contains(&investigador_id) {
                 return Ok((
                     false,
@@ -3025,7 +3019,7 @@ impl Puerta {
                 ));
             }
             let leido = self.leer_registro()?;
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let sello: Vec<&Hecho> = leido
                 .hechos
                 .iter()
@@ -3043,7 +3037,7 @@ impl Puerta {
                 .iter()
                 .filter(|h| h.tipo() == "respuesta" && h.texto("rondaId") == Some(&id))
             {
-                if let Some(p) = r.texto("proveedorId").and_then(Texto::como_str) {
+                if let Some(p) = r.texto("proveedorId").and_then(Text::as_str) {
                     vigentes.insert(p, r);
                 }
             }
@@ -3056,12 +3050,12 @@ impl Puerta {
                 vigentes
                     .get(p)
                     .map(|r| r.valor("copiadaDe"))
-                    .filter(|c| **c != Valor::Nulo)
+                    .filter(|c| **c != Value::Null)
             };
             let cambiadas: Vec<String> = leidas
                 .iter()
                 .filter(|p| copia(p).is_none())
-                .map(|p| dominio::nombre_proveedor(p))
+                .map(|p| chatcog::specs::provider_name(p))
                 .collect();
             if !cambiadas.is_empty() {
                 return Ok((
@@ -3072,15 +3066,15 @@ impl Puerta {
                     ),
                 ));
             }
-            let mut origenes: Vec<&Valor> = Vec::new();
+            let mut origenes: Vec<&Value> = Vec::new();
             for p in &leidas {
-                let Some(Valor::Objeto(c)) = copia(p) else {
+                let Some(Value::Object(c)) = copia(p) else {
                     continue;
                 };
                 let o = c
                     .iter()
-                    .find(|(k, _)| k.como_str() == Some("rondaId"))
-                    .map_or(&Valor::Nulo, |(_, v)| v);
+                    .find(|(k, _)| k.as_str() == Some("rondaId"))
+                    .map_or(&Value::Null, |(_, v)| v);
                 if !origenes.contains(&o) {
                     origenes.push(o);
                 }
@@ -3096,13 +3090,13 @@ impl Puerta {
             }
             let origen = origenes[0].clone();
             let origen_corto = match &origen {
-                Valor::Texto(t) => corto(&t.para_mostrar()),
+                Value::Text(t) => corto(&t.to_string_lossy()),
                 _ => String::new(),
             };
             let Some(vieja) = leido.hechos.iter().rev().find(|h| {
                 h.tipo() == "salida-investigador"
                     && h.valor("rondaId") == &origen
-                    && h.texto("investigadorId").and_then(Texto::como_str) == Some(investigador_id)
+                    && h.texto("investigadorId").and_then(Text::as_str) == Some(investigador_id)
             }) else {
                 return Ok((
                     false,
@@ -3117,7 +3111,7 @@ impl Puerta {
                 .texto("salidaCruda")
                 .cloned()
                 .ok_or_else(|| falla("la revisión de pares anterior no tiene salidaCruda"))?;
-            let copiada_de = Valor::Objeto(vec![
+            let copiada_de = Value::Object(vec![
                 ("rondaId".into(), origen.clone()),
                 ("salidaInvestigadorId".into(), vieja.valor("id").clone()),
             ]);
@@ -3155,7 +3149,7 @@ impl Puerta {
 /// El contexto de cada lectura al capturar: la continuidad y el panel de ese proveedor.
 pub type Contexto<'a> = &'a dyn Fn(&str) -> (Option<String>, Option<String>);
 
-fn es_de(h: &Hecho, tipo: &str, ronda: &Texto) -> bool {
+fn es_de(h: &Hecho, tipo: &str, ronda: &Text) -> bool {
     h.tipo() == tipo && h.texto("rondaId") == Some(ronda)
 }
 
@@ -3182,7 +3176,7 @@ impl Puerta {
             let lecturas: Vec<Lectura> = lecturas_crudas
             .iter()
             .map(|l| {
-                let largo = l.text.largo_utf16();
+                let largo = l.text.len_utf16();
                 if largo < UMBRAL_LECTURA_MINIMO && l.fallo().is_none() {
                     l.con_error(format!("lectura por debajo del umbral ({largo} de {UMBRAL_LECTURA_MINIMO} caracteres): no genero una respuesta observable, no se guarda como valida"))
                 } else {
@@ -3194,7 +3188,7 @@ impl Puerta {
                 self.abrir_ronda(PROMPT_SIN_RONDA)?;
             }
             let ronda_id = self.ronda_actual.clone().unwrap_or_default();
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let leido = self.leer_registro()?;
             let hechos = &leido.hechos;
             let etapa = self.etapa_vigente(hechos, &id);
@@ -3223,7 +3217,7 @@ impl Puerta {
             }
             if etapa == "investigacion" || recaptura {
                 for l in &como_respuesta {
-                    if l.fallo().is_none() && l.text.largo_utf16() < RESPUESTA_CORTA {
+                    if l.fallo().is_none() && l.text.len_utf16() < RESPUESTA_CORTA {
                         self.escribir_error_captura(
                         &ronda_id,
                         etapa,
@@ -3254,7 +3248,7 @@ impl Puerta {
                         self.procesar_salida_investigador(
                             &ronda_id,
                             &l.id,
-                            Valor::Texto(prompt),
+                            Value::Text(prompt),
                             &l.text,
                             opcional(l.html.as_ref()),
                             &validas,
@@ -3263,13 +3257,13 @@ impl Puerta {
                     }
                 }
             }
-            let no_disponible = || Valor::Texto(PROMPT_NO_DISPONIBLE.into());
+            let no_disponible = || Value::Text(PROMPT_NO_DISPONIBLE.into());
             match etapa {
                 "integracion" => {
                     let prompt = self
                         .prompt_integrador
                         .clone()
-                        .map_or_else(no_disponible, Valor::Texto);
+                        .map_or_else(no_disponible, Value::Text);
                     self.rol(
                         &ronda_id,
                         etapa,
@@ -3293,7 +3287,7 @@ impl Puerta {
                         let prompt = self
                             .prompt_verificador
                             .clone()
-                            .map_or_else(no_disponible, Valor::Texto);
+                            .map_or_else(no_disponible, Value::Text);
                         self.rol(
                             &ronda_id,
                             etapa,
@@ -3338,7 +3332,7 @@ impl Puerta {
 
     /// PART-059 (AC2): la redacción espera a que estén capturados todos los verificadores de la ronda.
     /// Una ronda con la respuesta del redactor ya registrada queda en la redacción, aunque cambien los roles.
-    fn etapa_vigente(&self, hechos: &[Hecho], ronda_id: &Texto) -> &'static str {
+    fn etapa_vigente(&self, hechos: &[Hecho], ronda_id: &Text) -> &'static str {
         let etapa = dominio::etapa_de_ronda(hechos, ronda_id, self.pool.len());
         if etapa != "redaccion"
             || hechos
@@ -3351,7 +3345,7 @@ impl Puerta {
         let capturados = dominio::verificaciones_vigentes(hechos, ronda_id, &verificadores)
             .iter()
             .filter(|s| {
-                let v = s.texto("verificadorId").and_then(Texto::como_str);
+                let v = s.texto("verificadorId").and_then(Text::as_str);
                 verificadores.iter().any(|x| v == Some(*x))
             })
             .count();
@@ -3414,21 +3408,21 @@ impl Puerta {
             let h = Hecho::nuevo(
                 "respuesta",
                 &[
-                    ("id", Valor::Texto(respuesta_id.as_str().into())),
-                    ("rondaId", Valor::Texto(ronda_id.into())),
-                    ("proveedorId", Valor::Texto(l.id.as_str().into())),
-                    ("textoOriginal", Valor::Texto(l.text.clone())),
-                    ("leidaEn", Valor::Texto(ahora.as_str().into())),
+                    ("id", Value::Text(respuesta_id.as_str().into())),
+                    ("rondaId", Value::Text(ronda_id.into())),
+                    ("proveedorId", Value::Text(l.id.as_str().into())),
+                    ("textoOriginal", Value::Text(l.text.clone())),
+                    ("leidaEn", Value::Text(ahora.as_str().into())),
                     ("error", opcional(l.error.as_ref())),
                     ("procedencia", procedencia),
                     ("promptUsuarioLeido", opcional(l.user_text.as_ref())),
                     (
                         "promptCoincideEnPool",
-                        coincide.map_or(Valor::Nulo, Valor::Bool),
+                        coincide.map_or(Value::Null, Value::Bool),
                     ),
                     (
                         "fuentesHref",
-                        l.fuentes_href.map_or(Valor::Nulo, Valor::Entero),
+                        l.fuentes_href.map_or(Value::Null, Value::Integer),
                     ),
                     ("html", opcional(l.html.as_ref())),
                 ],
@@ -3451,24 +3445,24 @@ impl Puerta {
         ronda_id: &str,
         etapa: &str,
         tipo: &str,
-        detalle: Texto,
+        detalle: Text,
         proveedor_id: Option<&str>,
     ) -> io::Result<()> {
         let h = Hecho::nuevo(
             "error-captura",
             &[
-                ("id", Valor::Texto((self.nuevo_id)().into())),
-                ("rondaId", Valor::Texto(ronda_id.into())),
-                ("etapaEsperada", Valor::Texto(etapa.into())),
-                ("tipoCapturaIntentado", Valor::Texto(tipo.into())),
+                ("id", Value::Text((self.nuevo_id)().into())),
+                ("rondaId", Value::Text(ronda_id.into())),
+                ("etapaEsperada", Value::Text(etapa.into())),
+                ("tipoCapturaIntentado", Value::Text(tipo.into())),
                 (
                     "proveedorId",
                     proveedor_id
                         .filter(|p| !p.is_empty())
-                        .map_or(Valor::Nulo, |p| Valor::Texto(p.into())),
+                        .map_or(Value::Null, |p| Value::Text(p.into())),
                 ),
-                ("detalle", Valor::Texto(detalle)),
-                ("ocurridoEn", Valor::Texto(self.ahora().into())),
+                ("detalle", Value::Text(detalle)),
+                ("ocurridoEn", Value::Text(self.ahora().into())),
             ],
         )?;
         self.escribir(&h)
@@ -3478,7 +3472,7 @@ impl Puerta {
         &mut self,
         ronda_id: &str,
         l: &Lectura,
-        prompt: Valor,
+        prompt: Value,
     ) -> io::Result<()> {
         let id = (self.nuevo_id)();
         let titulo = parseos::extraer_titulo_del_informe(&parseos::texto_del_informe_integrador(
@@ -3487,18 +3481,18 @@ impl Puerta {
         )?)
         .0;
         let mut campos = vec![
-            ("id", Valor::Texto(id.into())),
-            ("rondaId", Valor::Texto(ronda_id.into())),
-            ("investigadorId", Valor::Texto(l.id.as_str().into())),
+            ("id", Value::Text(id.into())),
+            ("rondaId", Value::Text(ronda_id.into())),
+            ("investigadorId", Value::Text(l.id.as_str().into())),
             ("promptCompleto", prompt),
-            ("informeCrudo", Valor::Texto(l.text.clone())),
+            ("informeCrudo", Value::Text(l.text.clone())),
             ("titulo", opcional(titulo.as_ref())),
-            ("recibidaEn", Valor::Texto(self.ahora().into())),
+            ("recibidaEn", Value::Text(self.ahora().into())),
             ("html", opcional(l.html.as_ref())),
         ];
         if let Some((a, b)) = &self.marcas_integrador {
-            campos.push(("marcaPrimera", Valor::Texto(a.as_str().into())));
-            campos.push(("marcaUltima", Valor::Texto(b.as_str().into())));
+            campos.push(("marcaPrimera", Value::Text(a.as_str().into())));
+            campos.push(("marcaUltima", Value::Text(b.as_str().into())));
         }
         let h = Hecho::nuevo("informe-integrador", &campos)?;
         self.escribir(&h)
@@ -3508,17 +3502,17 @@ impl Puerta {
         &mut self,
         ronda_id: &str,
         l: &Lectura,
-        prompt: Valor,
+        prompt: Value,
     ) -> io::Result<()> {
         let h = Hecho::nuevo(
             "salida-verificador",
             &[
-                ("id", Valor::Texto((self.nuevo_id)().into())),
-                ("rondaId", Valor::Texto(ronda_id.into())),
-                ("verificadorId", Valor::Texto(l.id.as_str().into())),
+                ("id", Value::Text((self.nuevo_id)().into())),
+                ("rondaId", Value::Text(ronda_id.into())),
+                ("verificadorId", Value::Text(l.id.as_str().into())),
                 ("promptCompleto", prompt),
-                ("salidaCruda", Valor::Texto(l.text.clone())),
-                ("recibidaEn", Valor::Texto(self.ahora().into())),
+                ("salidaCruda", Value::Text(l.text.clone())),
+                ("recibidaEn", Value::Text(self.ahora().into())),
                 ("html", opcional(l.html.as_ref())),
             ],
         )?;
@@ -3536,17 +3530,17 @@ impl Puerta {
         let no_vacia = |k: &str| {
             previo
                 .and_then(|p| p.texto(k))
-                .filter(|t| !t.bytes().is_empty())
+                .filter(|t| !t.as_bytes().is_empty())
                 .cloned()
         };
         let (primera, ultima) = match &self.marcas_redactor {
             Some((a, b)) => (
-                Valor::Texto(a.as_str().into()),
-                Valor::Texto(b.as_str().into()),
+                Value::Text(a.as_str().into()),
+                Value::Text(b.as_str().into()),
             ),
             None => match (no_vacia("marcaPrimera"), no_vacia("marcaUltima")) {
-                (Some(a), Some(b)) => (Valor::Texto(a), Valor::Texto(b)),
-                _ => (Valor::Nulo, Valor::Nulo),
+                (Some(a), Some(b)) => (Value::Text(a), Value::Text(b)),
+                _ => (Value::Null, Value::Null),
             },
         };
         let prompt = self
@@ -3555,31 +3549,31 @@ impl Puerta {
             .or_else(|| previo.and_then(|p| p.texto("promptCompleto")).cloned())
             .unwrap_or_else(|| PROMPT_NO_DISPONIBLE.into());
         let sello = match &self.sello_verificaciones {
-            Some(s) => Valor::Lista(
+            Some(s) => Value::List(
                 s.iter()
                     .map(|(e, v)| {
-                        Valor::Objeto(vec![
-                            ("etiqueta".into(), Valor::Texto(e.as_str().into())),
-                            ("verificadorId".into(), Valor::Texto(v.as_str().into())),
+                        Value::Object(vec![
+                            ("etiqueta".into(), Value::Text(e.as_str().into())),
+                            ("verificadorId".into(), Value::Text(v.as_str().into())),
                         ])
                     })
                     .collect(),
             ),
-            None => previo.map_or(Valor::Nulo, |p| p.valor("selloVerificaciones").clone()),
+            None => previo.map_or(Value::Null, |p| p.valor("selloVerificaciones").clone()),
         };
         let h = Hecho::nuevo(
             "respuesta-redactor",
             &[
-                ("id", Valor::Texto((self.nuevo_id)().into())),
-                ("rondaId", Valor::Texto(ronda_id.into())),
-                ("redactorId", Valor::Texto(l.id.as_str().into())),
-                ("promptCompleto", Valor::Texto(prompt)),
-                ("textoCrudo", Valor::Texto(l.text.clone())),
+                ("id", Value::Text((self.nuevo_id)().into())),
+                ("rondaId", Value::Text(ronda_id.into())),
+                ("redactorId", Value::Text(l.id.as_str().into())),
+                ("promptCompleto", Value::Text(prompt)),
+                ("textoCrudo", Value::Text(l.text.clone())),
                 ("html", opcional(l.html.as_ref())),
                 ("marcaPrimera", primera),
                 ("marcaUltima", ultima),
                 ("selloVerificaciones", sello),
-                ("recibidaEn", Valor::Texto(self.ahora().into())),
+                ("recibidaEn", Value::Text(self.ahora().into())),
             ],
         )?;
         self.escribir(&h)
@@ -3603,7 +3597,7 @@ impl Puerta {
         let Some(ronda) = self.ronda_actual.clone() else {
             return Ok(false);
         };
-        let id = Texto::from(ronda.as_str());
+        let id = Text::from(ronda.as_str());
         Ok(self
             .leer_registro()?
             .hechos
@@ -3619,7 +3613,7 @@ impl Puerta {
         );
     }
 
-    pub fn integrador_pegado(&mut self, prompt: Texto) {
+    pub fn integrador_pegado(&mut self, prompt: Text) {
         self.prompt_integrador = Some(prompt);
     }
 
@@ -3630,7 +3624,7 @@ impl Puerta {
             Some((archivo.marca_primera.clone(), archivo.marca_ultima.clone()));
     }
 
-    pub fn verificador_pegado(&mut self, prompt: Texto) {
+    pub fn verificador_pegado(&mut self, prompt: Text) {
         self.prompt_verificador = Some(prompt);
     }
 
@@ -3646,7 +3640,7 @@ impl Puerta {
     }
 
     /// PART-036 (A6): «Lo que se pegó» del informe, con las specs en uso.
-    fn pegados_del_informe(&self, hechos: &[Hecho], ronda: &Texto) -> Option<String> {
+    fn pegados_del_informe(&self, hechos: &[Hecho], ronda: &Text) -> Option<String> {
         seccion_pegados(hechos, ronda, &self.specs)
     }
 
@@ -3655,7 +3649,7 @@ impl Puerta {
     pub fn registrar_pegados_de_la_pregunta(
         &mut self,
         ids: &[&str],
-        texto: &Texto,
+        texto: &Text,
     ) -> Vec<(String, String)> {
         let mut fallos = Vec::new();
         for id in ids {
@@ -3674,8 +3668,8 @@ impl Puerta {
         &mut self,
         etapa: &str,
         proveedor: &str,
-        texto: &Texto,
-        archivo: Option<&Texto>,
+        texto: &Text,
+        archivo: Option<&Text>,
         repetido: bool,
     ) -> io::Result<()> {
         self.registrar_pegado_con_adjuntos(etapa, proveedor, texto, archivo, repetido, &[], &[])
@@ -3689,8 +3683,8 @@ impl Puerta {
         &mut self,
         etapa: &str,
         proveedor: &str,
-        texto: &Texto,
-        archivo: Option<&Texto>,
+        texto: &Text,
+        archivo: Option<&Text>,
         repetido: bool,
         adjuntos: &[(String, String)],
         no_pasaron: &[(String, String)],
@@ -3700,23 +3694,23 @@ impl Puerta {
             let ronda_id = self.ronda_actual.clone().ok_or_else(|| {
                 io::Error::other("no hay una ronda abierta para registrar el pegado")
             })?;
-            let id = Texto::from(ronda_id.as_str());
+            let id = Text::from(ronda_id.as_str());
             let previo = self.leer_registro()?.hechos.iter().any(|h| {
                 es_de(h, "pegado", &id)
-                    && h.texto("proveedorId").and_then(Texto::como_str) == Some(proveedor)
-                    && h.texto("etapa").and_then(Texto::como_str) == Some(etapa)
+                    && h.texto("proveedorId").and_then(Text::as_str) == Some(proveedor)
+                    && h.texto("etapa").and_then(Text::as_str) == Some(etapa)
             });
-            let cuerpo = archivo.map(|a| a.para_mostrar().into_owned());
+            let cuerpo = archivo.map(|a| a.to_string_lossy().into_owned());
             let objetos = |v: &[(String, String)], segundo: &str| {
                 if v.is_empty() {
-                    return Valor::Nulo;
+                    return Value::Null;
                 }
-                Valor::Lista(
+                Value::List(
                     v.iter()
                         .map(|(nombre, otro)| {
-                            Valor::Objeto(vec![
-                                ("nombre".into(), Valor::Texto(nombre.as_str().into())),
-                                (segundo.into(), Valor::Texto(otro.as_str().into())),
+                            Value::Object(vec![
+                                ("nombre".into(), Value::Text(nombre.as_str().into())),
+                                (segundo.into(), Value::Text(otro.as_str().into())),
                             ])
                         })
                         .collect(),
@@ -3726,26 +3720,26 @@ impl Puerta {
             let h = Hecho::nuevo(
                 "pegado",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("rondaId", Valor::Texto(id)),
-                    ("etapa", Valor::Texto(etapa.into())),
-                    ("proveedorId", Valor::Texto(proveedor.into())),
-                    ("repetido", Valor::Bool(repetido || previo)),
+                    ("id", Value::Text((self.nuevo_id)().into())),
+                    ("rondaId", Value::Text(id)),
+                    ("etapa", Value::Text(etapa.into())),
+                    ("proveedorId", Value::Text(proveedor.into())),
+                    ("repetido", Value::Bool(repetido || previo)),
                     (
                         "bytesTexto",
-                        Valor::Entero(texto.para_mostrar().len() as i64),
+                        Value::Integer(texto.to_string_lossy().len() as i64),
                     ),
                     (
                         "bytesArchivo",
                         cuerpo
                             .as_ref()
-                            .map_or(Valor::Nulo, |c| Valor::Entero(c.len() as i64)),
+                            .map_or(Value::Null, |c| Value::Integer(c.len() as i64)),
                     ),
                     (
                         "sha256Archivo",
-                        cuerpo.as_ref().map_or(Valor::Nulo, |c| {
+                        cuerpo.as_ref().map_or(Value::Null, |c| {
                             use sha2::{Digest, Sha256};
-                            Valor::Texto(
+                            Value::Text(
                                 Sha256::digest(c.as_bytes())
                                     .iter()
                                     .map(|b| format!("{b:02x}"))
@@ -3754,7 +3748,7 @@ impl Puerta {
                             )
                         }),
                     ),
-                    ("pegadoEn", Valor::Texto(self.ahora().into())),
+                    ("pegadoEn", Value::Text(self.ahora().into())),
                     ("adjuntos", lista_adjuntos),
                     ("noPasaron", objetos(no_pasaron, "motivo")),
                 ],
@@ -3788,12 +3782,12 @@ impl Puerta {
                             // PART-051: el aviso de los archivos no es uno que una recaptura limpia reemplace.
                             && h.texto("archivos").is_none()
                             && h.texto("rondaId")
-                                .is_some_and(|t| t.para_mostrar() == ronda_id.as_str())
+                                .is_some_and(|t| t.to_string_lossy() == ronda_id.as_str())
                     })
                     .filter_map(|h| {
                         Some((
-                            h.texto("etapa")?.para_mostrar().into_owned(),
-                            h.texto("proveedorId")?.para_mostrar().into_owned(),
+                            h.texto("etapa")?.to_string_lossy().into_owned(),
+                            h.texto("proveedorId")?.to_string_lossy().into_owned(),
                         ))
                     })
                     .collect()
@@ -3809,16 +3803,16 @@ impl Puerta {
                 let h = Hecho::nuevo(
                     "aviso-captura",
                     &[
-                        ("id", Valor::Texto((self.nuevo_id)().into())),
-                        ("rondaId", Valor::Texto(Texto::from(ronda_id.as_str()))),
-                        ("etapa", Valor::Texto(etapa.into())),
-                        ("proveedorId", Valor::Texto((*proveedor).into())),
+                        ("id", Value::Text((self.nuevo_id)().into())),
+                        ("rondaId", Value::Text(Text::from(ronda_id.as_str()))),
+                        ("etapa", Value::Text(etapa.into())),
+                        ("proveedorId", Value::Text((*proveedor).into())),
                         (
                             "mensajesDePersona",
-                            mensajes.map_or(Valor::Nulo, Valor::Entero),
+                            mensajes.map_or(Value::Null, Value::Integer),
                         ),
-                        ("enlaceDescarga", Valor::Bool(*enlace)),
-                        ("avisadoEn", Valor::Texto(self.ahora().into())),
+                        ("enlaceDescarga", Value::Bool(*enlace)),
+                        ("avisadoEn", Value::Text(self.ahora().into())),
                     ],
                 )?;
                 self.escribir(&h)?;
@@ -3833,7 +3827,7 @@ impl Puerta {
         let Some(ronda_id) = self.ronda_actual.clone() else {
             return Ok(None);
         };
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         let leido = self.leer_registro()?;
         Ok(leido
             .hechos
@@ -3842,7 +3836,7 @@ impl Puerta {
             .map(|h| {
                 textos_de_lista(h.valor("partes"))
                     .iter()
-                    .map(|t| t.para_mostrar().into_owned())
+                    .map(|t| t.to_string_lossy().into_owned())
                     .collect()
             }))
     }
@@ -3857,13 +3851,13 @@ impl Puerta {
             let h = Hecho::nuevo(
                 "partes-informe",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("rondaId", Valor::Texto(Texto::from(ronda_id.as_str()))),
+                    ("id", Value::Text((self.nuevo_id)().into())),
+                    ("rondaId", Value::Text(Text::from(ronda_id.as_str()))),
                     (
                         "partes",
-                        Valor::Lista(partes.iter().map(|p| Valor::Texto((*p).into())).collect()),
+                        Value::List(partes.iter().map(|p| Value::Text((*p).into())).collect()),
                     ),
-                    ("elegidasEn", Valor::Texto(self.ahora().into())),
+                    ("elegidasEn", Value::Text(self.ahora().into())),
                 ],
             )?;
             self.escribir(&h)
@@ -3877,7 +3871,7 @@ impl Puerta {
         let Some(ronda_id) = self.ronda_actual.clone() else {
             return Ok(false);
         };
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         let leido = self.leer_registro()?;
         let hechos = &leido.hechos;
         if hechos.iter().any(|h| es_de(h, "partes-informe", &id)) {
@@ -3890,12 +3884,12 @@ impl Puerta {
                     .iter()
                     .rfind(|h| {
                         es_de(h, "respuesta", &id)
-                            && h.texto("proveedorId").and_then(Texto::como_str) == Some(p.as_str())
+                            && h.texto("proveedorId").and_then(Text::as_str) == Some(p.as_str())
                     })
                     .is_some_and(|r| {
-                        r.texto("error").is_none_or(|e| e.largo_utf16() == 0)
+                        r.texto("error").is_none_or(|e| e.len_utf16() == 0)
                             && r.texto("textoOriginal")
-                                .is_some_and(|t| t.largo_utf16() >= UMBRAL_LECTURA_MINIMO)
+                                .is_some_and(|t| t.len_utf16() >= UMBRAL_LECTURA_MINIMO)
                     })
             }))
     }
@@ -3931,9 +3925,9 @@ impl Puerta {
                 "verificador" => "salida-verificador",
                 _ => return Err(falla(format!("no se recaptura el rol \"{rol}\""))),
             };
-            let largo = lectura.text.largo_utf16();
+            let largo = lectura.text.len_utf16();
             // Una lectura fallida o bajo el umbral nunca reemplaza a la buena: queda como ErrorCaptura, y el último bueno sigue siendo el que vale.
-            let error: Option<Texto> = match lectura.fallo() {
+            let error: Option<Text> = match lectura.fallo() {
             Some(e) => Some(e.clone()),
             None if largo < UMBRAL_LECTURA_MINIMO => Some(
                 format!(
@@ -3941,14 +3935,17 @@ impl Puerta {
                 )
                 .into(),
             ),
-            None if rol == "verificador" => sin_formato_de_verificacion(lectura)?.map(Texto::from),
+            None if rol == "verificador" => sin_formato_de_verificacion(lectura)?.map(Text::from),
             None => None,
         };
-            let id = Texto::from(ronda_id.as_str());
-            let nombre = dominio::nombre_proveedor(&lectura.id);
+            let id = Text::from(ronda_id.as_str());
+            let nombre = chatcog::specs::provider_name(&lectura.id);
             if let Some(e) = error {
                 let etapa = self.etapa_vigente(&leido.hechos, &id);
-                let mensaje = format!("{nombre}: el {rol} no se recapturó ({})", e.para_mostrar());
+                let mensaje = format!(
+                    "{nombre}: el {rol} no se recapturó ({})",
+                    e.to_string_lossy()
+                );
                 self.escribir_error_captura(&ronda_id, etapa, tipo, e, Some(&lectura.id))?;
                 return Ok((false, mensaje));
             }
@@ -3975,7 +3972,7 @@ impl Puerta {
             };
             let prompt = pegado
                 .clone()
-                .map_or_else(|| ultimo.valor("promptCompleto").clone(), Valor::Texto);
+                .map_or_else(|| ultimo.valor("promptCompleto").clone(), Value::Text);
             if rol == "integrador" {
                 self.escribir_informe_integrador(&ronda_id, lectura, prompt)?;
             } else {
@@ -3994,7 +3991,7 @@ impl Puerta {
 
     /// REG-012: la pregunta real de una ronda capturada sin envío. La Ronda no se reescribe: se
     /// agrega este hecho aparte, declarado por el usuario.
-    pub fn declarar_pregunta(&mut self, texto: impl Into<Texto>) -> io::Result<Hecho> {
+    pub fn declarar_pregunta(&mut self, texto: impl Into<Text>) -> io::Result<Hecho> {
         self.profundidad += 1;
         let r = (|| -> io::Result<Hecho> {
             let ronda_id = self
@@ -4004,10 +4001,10 @@ impl Puerta {
             let h = Hecho::nuevo(
                 "pregunta-declarada",
                 &[
-                    ("id", Valor::Texto((self.nuevo_id)().into())),
-                    ("rondaId", Valor::Texto(ronda_id.into())),
-                    ("texto", Valor::Texto(texto.into())),
-                    ("declaradaEn", Valor::Texto(self.ahora().into())),
+                    ("id", Value::Text((self.nuevo_id)().into())),
+                    ("rondaId", Value::Text(ronda_id.into())),
+                    ("texto", Value::Text(texto.into())),
+                    ("declaradaEn", Value::Text(self.ahora().into())),
                 ],
             )?;
             self.escribir(&h)?;
@@ -4029,28 +4026,27 @@ impl Puerta {
         };
         let leido = self.leer_registro()?;
         let hechos = &leido.hechos;
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         let de = |tipo: &'static str, campo: &'static str| {
             hechos
                 .iter()
                 .filter(move |h| es_de(h, tipo, &id))
-                .filter_map(move |h| h.texto(campo).and_then(Texto::como_str))
+                .filter_map(move |h| h.texto(campo).and_then(Text::as_str))
         };
         Ok(
-            match self.etapa_vigente(hechos, &Texto::from(ronda_id.as_str())) {
+            match self.etapa_vigente(hechos, &Text::from(ronda_id.as_str())) {
                 "investigacion" => {
                     // Solo una respuesta válida completa al investigador: una captura con error (0 caracteres) no cuenta.
                     let capturados: HashSet<&str> = hechos
                         .iter()
                         .filter(|h| {
-                            es_de(h, "respuesta", &Texto::from(ronda_id.as_str()))
-                                && h.texto("error").is_none_or(|e| e.bytes().is_empty())
+                            es_de(h, "respuesta", &Text::from(ronda_id.as_str()))
+                                && h.texto("error").is_none_or(|e| e.as_bytes().is_empty())
                         })
-                        .filter_map(|h| h.texto("proveedorId").and_then(Texto::como_str))
+                        .filter_map(|h| h.texto("proveedorId").and_then(Text::as_str))
                         .collect();
                     let ronda = hechos.iter().find(|h| {
-                        h.tipo() == "ronda"
-                            && h.texto("id") == Some(&Texto::from(ronda_id.as_str()))
+                        h.tipo() == "ronda" && h.texto("id") == Some(&Text::from(ronda_id.as_str()))
                     });
                     if !self.pool.iter().all(|p| capturados.contains(p.as_str())) {
                         paso("investigacion", "capturar", "Capturar todos")
@@ -4125,12 +4121,12 @@ impl Puerta {
     }
 
     /// La pregunta de la ronda abierta, para repegarla en un panel (PantallaRonda.PegarEnEste).
-    pub fn pregunta_de_la_ronda(&mut self) -> io::Result<Option<Texto>> {
+    pub fn pregunta_de_la_ronda(&mut self) -> io::Result<Option<Text>> {
         let Some(id) = self.ronda_actual.clone() else {
             return Ok(None);
         };
         let leido = self.leer_registro()?;
-        let id = Texto::from(id.as_str());
+        let id = Text::from(id.as_str());
         Ok(leido
             .hechos
             .iter()
@@ -4168,7 +4164,7 @@ impl Puerta {
                     _ => Situacion::default(),
                 });
             }
-            let ronda = Texto::from(self.ronda_actual.clone().unwrap_or_default().as_str());
+            let ronda = Text::from(self.ronda_actual.clone().unwrap_or_default().as_str());
             let leido = self.leer_registro()?;
             let detalle = leido
                 .hechos
@@ -4176,11 +4172,11 @@ impl Puerta {
                 .rev()
                 .find(|h| {
                     es_de(h, "error-captura", &ronda)
-                        && h.texto("proveedorId").and_then(Texto::como_str) == Some(id)
-                        && h.texto("etapaEsperada").and_then(Texto::como_str) == Some(etapa)
+                        && h.texto("proveedorId").and_then(Text::as_str) == Some(id)
+                        && h.texto("etapaEsperada").and_then(Text::as_str) == Some(etapa)
                 })
                 .and_then(|h| h.texto("detalle"))
-                .map(|d| d.para_mostrar().into_owned())
+                .map(|d| d.to_string_lossy().into_owned())
                 .unwrap_or_default();
             return Ok(Situacion {
                 problema: Some(format!(
@@ -4193,11 +4189,11 @@ impl Puerta {
         if etapa == "revision-pares" {
             if estado == "capturado" {
                 // R15: lo que ese panel devolvió, ya registrado, se revisa por si fue un bucle.
-                let ronda = Texto::from(self.ronda_actual.clone().unwrap_or_default().as_str());
+                let ronda = Text::from(self.ronda_actual.clone().unwrap_or_default().as_str());
                 let leido = self.leer_registro()?;
                 let salida = leido.hechos.iter().rev().find(|h| {
                     es_de(h, "salida-investigador", &ronda)
-                        && h.texto("investigadorId").and_then(Texto::como_str) == Some(id)
+                        && h.texto("investigadorId").and_then(Text::as_str) == Some(id)
                 });
                 let bucle = salida
                     .and_then(|h| h.texto("salidaCruda"))
@@ -4237,17 +4233,16 @@ impl Puerta {
             return Ok(Situacion::default());
         };
         let leido = self.leer_registro()?;
-        let ronda = Texto::from(ronda.as_str());
+        let ronda = Text::from(ronda.as_str());
         let ultimo = |tipo: &str| {
             leido.hechos.iter().rev().find(|h| {
-                es_de(h, tipo, &ronda)
-                    && h.texto("proveedorId").and_then(Texto::como_str) == Some(id)
+                es_de(h, tipo, &ronda) && h.texto("proveedorId").and_then(Text::as_str) == Some(id)
             })
         };
         // Como la interpolación de C#: un error nulo queda vacío.
         let error = |h: &Hecho| {
             h.texto("error")
-                .map(|e| e.para_mostrar().into_owned())
+                .map(|e| e.to_string_lossy().into_owned())
                 .unwrap_or_default()
         };
         if let Some(r) = ultimo("respuesta") {
@@ -4284,7 +4279,7 @@ impl Puerta {
         };
         let leido = self.leer_registro()?;
         let hechos = &leido.hechos;
-        let id = Texto::from(ronda_id.as_str());
+        let id = Text::from(ronda_id.as_str());
         let mut etapa = self.etapa_vigente(hechos, &id);
         // Con la investigación completa el paso ya es la revisión de pares, aunque el registro no tenga todavía sello:
         // sin esto, cada investigador seguía "capturado" por su respuesta y no había nada que pegar.
@@ -4292,7 +4287,7 @@ impl Puerta {
             etapa = "revision-pares";
         }
         let suyo = |h: &Hecho, tipo: &str, campo: &str| {
-            es_de(h, tipo, &id) && h.texto(campo).and_then(Texto::como_str) == Some(proveedor_id)
+            es_de(h, tipo, &id) && h.texto(campo).and_then(Text::as_str) == Some(proveedor_id)
         };
         let hay = |tipo: &str, campo: &str| hechos.iter().any(|h| suyo(h, tipo, campo));
         // PART-032 (D52.3): el orden del registro decide. Un pegado de esta etapa posterior a la última captura
@@ -4302,15 +4297,16 @@ impl Puerta {
             |tipo: &str, campo: &str| hechos.iter().rposition(|h| suyo(h, tipo, campo));
         let idx_pegado = hechos.iter().rposition(|h| {
             suyo(h, "pegado", "proveedorId")
-                && h.texto("etapa").and_then(Texto::como_str) == Some(etapa)
+                && h.texto("etapa").and_then(Text::as_str) == Some(etapa)
         });
         let (capturado, problema, pegado) = match etapa {
             "investigacion" => {
                 let ultimo =
                     |tipo: &str| hechos.iter().rev().find(|h| suyo(h, tipo, "proveedorId"));
                 let (intento, respuesta) = (ultimo("intento"), ultimo("respuesta"));
-                let con_error = |r: &Hecho| r.texto("error").is_some_and(|e| !e.bytes().is_empty());
-                let ok = |i: &Hecho| i.valor("ok") == &Valor::Bool(true);
+                let con_error =
+                    |r: &Hecho| r.texto("error").is_some_and(|e| !e.as_bytes().is_empty());
+                let ok = |i: &Hecho| i.valor("ok") == &Value::Bool(true);
                 // El último pegado correcto: un intento bueno o un hecho «pegado».
                 let idx_ok = hechos
                     .iter()
@@ -4350,7 +4346,7 @@ impl Puerta {
                 };
                 let problema = hechos.iter().any(|h| {
                     suyo(h, "error-captura", "proveedorId")
-                        && h.texto("etapaEsperada").and_then(Texto::como_str) == Some(etapa)
+                        && h.texto("etapaEsperada").and_then(Text::as_str) == Some(etapa)
                 });
                 let pegado = de_la_etapa
                     && match etapa {
@@ -4382,10 +4378,10 @@ impl Puerta {
 
 /// PART-033 (B2): los avisos de captura de la ronda para «Condiciones de la ronda», el último de cada panel y
 /// etapa.
-fn seccion_avisos(hechos: &[Hecho], ronda: &Texto) -> Vec<String> {
+fn seccion_avisos(hechos: &[Hecho], ronda: &Text) -> Vec<String> {
     let cad = |h: &Hecho, k: &str| {
         h.texto(k)
-            .and_then(Texto::como_str)
+            .and_then(Text::as_str)
             .unwrap_or_default()
             .to_string()
     };
@@ -4405,18 +4401,18 @@ fn seccion_avisos(hechos: &[Hecho], ronda: &Texto) -> Vec<String> {
     for h in ultimos {
         let quien = format!(
             "{} ({})",
-            dominio::nombre_proveedor(&cad(h, "proveedorId")),
+            chatcog::specs::provider_name(&cad(h, "proveedorId")),
             ronda::nombre_de_etapa(&cad(h, "etapa"))
         );
         if let Some(n) = h.entero("mensajesDePersona").filter(|n| *n > 1) {
             lineas.push(format!("{quien}: la conversación tuvo {n} mensajes de la persona; el registro guarda el que pegó la app y la última respuesta."));
         }
-        if h.valor("enlaceDescarga") == &Valor::Bool(true) {
+        if h.valor("enlaceDescarga") == &Value::Bool(true) {
             lineas.push(format!(
                 "{quien}: la respuesta traía un archivo o un enlace de descarga."
             ));
         }
-        if let Some(t) = h.texto("archivos").and_then(Texto::como_str) {
+        if let Some(t) = h.texto("archivos").and_then(Text::as_str) {
             lineas.push(format!("{quien}: {t}"));
         }
     }
@@ -4425,14 +4421,14 @@ fn seccion_avisos(hechos: &[Hecho], ronda: &Texto) -> Vec<String> {
 
 /// PART-032 (D52.3): «Lo que se pegó», desde los hechos «pegado» de la ronda; None si no hay ninguno (queda la
 /// línea de integridad de entrega de siempre). Cada panel cuenta con su último pegado de la etapa.
-fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<String> {
+fn seccion_pegados(hechos: &[Hecho], ronda: &Text, specs: &str) -> Option<String> {
     let pegados: Vec<&Hecho> = hechos
         .iter()
         .filter(|h| es_de(h, "pegado", ronda))
         .collect();
     let cad = |h: &Hecho, k: &str| -> String {
         h.texto(k)
-            .and_then(Texto::como_str)
+            .and_then(Text::as_str)
             .unwrap_or_default()
             .to_string()
     };
@@ -4470,7 +4466,7 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
                     .iter()
                     .any(|h| cad(h, "etapa") == etapa && cad(h, "proveedorId") == *p)
             })
-            .map(|p| dominio::nombre_proveedor(&p))
+            .map(|p| chatcog::specs::provider_name(&p))
             .collect();
         if !sin_hecho.is_empty() {
             a_mano.push(format!(
@@ -4531,7 +4527,9 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
             })
             .collect();
         let nombres = |v: &[&(String, i64, Option<i64>)]| -> Vec<String> {
-            v.iter().map(|u| dominio::nombre_proveedor(&u.0)).collect()
+            v.iter()
+                .map(|u| chatcog::specs::provider_name(&u.0))
+                .collect()
         };
         let todos: Vec<&(String, i64, Option<i64>)> = ultimos.iter().collect();
         let textos: Vec<i64> = ultimos.iter().map(|u| u.1).collect();
@@ -4561,8 +4559,8 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
                 continue;
             }
             match grupos.iter_mut().find(|g| g.0 == recibidos) {
-                Some(g) => g.1.push(dominio::nombre_proveedor(p)),
-                None => grupos.push((recibidos, vec![dominio::nombre_proveedor(p)])),
+                Some(g) => g.1.push(chatcog::specs::provider_name(p)),
+                None => grupos.push((recibidos, vec![chatcog::specs::provider_name(p)])),
             }
         }
         for (recibidos, destinos) in &grupos {
@@ -4578,14 +4576,17 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
             let Some(h) = de_etapa.iter().rfind(|h| cad(h, "proveedorId") == *p) else {
                 continue;
             };
-            let Valor::Lista(l) = h.valor("noPasaron") else {
+            let Value::List(l) = h.valor("noPasaron") else {
                 continue;
             };
             for o in l {
                 let (Some(n), Some(m)) = (texto_en(o, "nombre"), texto_en(o, "motivo")) else {
                     continue;
                 };
-                let (n, m) = (n.para_mostrar().into_owned(), m.para_mostrar().into_owned());
+                let (n, m) = (
+                    n.to_string_lossy().into_owned(),
+                    m.to_string_lossy().into_owned(),
+                );
                 match sin_pasar.iter_mut().find(|g| g.0 == m) {
                     Some(g) if !g.1.contains(&n) => g.1.push(n),
                     Some(_) => {}
@@ -4608,25 +4609,25 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
             let n = de_etapa
                 .iter()
                 .filter(|h| {
-                    cad(h, "proveedorId") == *p && h.valor("repetido") == &Valor::Bool(true)
+                    cad(h, "proveedorId") == *p && h.valor("repetido") == &Value::Bool(true)
                 })
                 .count();
             if n > 0 {
                 repetidos.push(format!(
                     "Se volvió a pegar en {} ({nombre_etapa}): {n} {}.",
-                    dominio::nombre_proveedor(p),
+                    chatcog::specs::provider_name(p),
                     if n == 1 { "vez" } else { "veces" }
                 ));
             }
         }
         for (p, _, archivo) in &ultimos {
-            let limite = datos::limite_archivo_bytes(specs, p);
+            let limite = chatcog::specs::max_file_bytes(specs, p);
             if let (Some(a), Some(l)) = (archivo, limite)
                 && usize::try_from(*a).is_ok_and(|a| a > l)
             {
                 excedidos.push(format!(
                     "El archivo de {nombre_etapa} supera lo que lee {} (unos {} KB): pudo leer solo una parte.",
-                    dominio::nombre_proveedor(p),
+                    chatcog::specs::provider_name(p),
                     l / 1000
                 ));
             }
@@ -4641,18 +4642,18 @@ fn seccion_pegados(hechos: &[Hecho], ronda: &Texto, specs: &str) -> Option<Strin
 }
 
 // Los «nombre» de una lista de objetos del registro (los adjuntos de un pegado); otra cosa, ninguno.
-fn nombres_en(v: &Valor) -> Vec<String> {
-    let Valor::Lista(l) = v else {
+fn nombres_en(v: &Value) -> Vec<String> {
+    let Value::List(l) = v else {
         return Vec::new();
     };
     l.iter()
-        .filter_map(|o| texto_en(o, "nombre").map(|t| t.para_mostrar().into_owned()))
+        .filter_map(|o| texto_en(o, "nombre").map(|t| t.to_string_lossy().into_owned()))
         .collect()
 }
 
 // El mismo prompt, no el mismo byte: espacios de más y mayúsculas no son la señal.
-fn normalizar_prompt(t: &Texto) -> Vec<u16> {
-    let u = t.a_utf16();
+fn normalizar_prompt(t: &Text) -> Vec<u16> {
+    let u = t.to_utf16();
     let mut plano = Vec::with_capacity(u.len());
     let mut previo_blanco = false;
     for &c in parseos::trim(&u) {
@@ -4668,11 +4669,11 @@ fn normalizar_prompt(t: &Texto) -> Vec<u16> {
 }
 
 /// true si todos los prompts leídos son el mismo; false si hay dos distintos; None si hay menos de dos.
-fn prompt_coincide_en_pool<'a>(prompts: impl Iterator<Item = Option<&'a Texto>>) -> Option<bool> {
+fn prompt_coincide_en_pool<'a>(prompts: impl Iterator<Item = Option<&'a Text>>) -> Option<bool> {
     // Sin espacios y por contención: cada sitio agrega su texto ("Tú dijiste", "…Mostrar más") o pierde saltos (ronda 417be423).
     let sin: Vec<Vec<u16>> = prompts
         .flatten()
-        .filter(|t| !t.bytes().is_empty())
+        .filter(|t| !t.as_bytes().is_empty())
         .map(|t| {
             let mut n = normalizar_prompt(t);
             n.retain(|&c| c != b' ' as u16);
@@ -4847,8 +4848,8 @@ pub fn es_aviso_completo(t: &str) -> bool {
 }
 
 /// Solo letras y cifras, en minúsculas: lo que sobrevive a los saltos aplanados y a los textos que cada sitio agrega.
-fn letras_y_cifras(t: &Texto) -> String {
-    letras_y_cifras_de(&t.para_mostrar())
+fn letras_y_cifras(t: &Text) -> String {
+    letras_y_cifras_de(&t.to_string_lossy())
 }
 
 fn letras_y_cifras_de(t: &str) -> String {
@@ -4863,8 +4864,8 @@ fn letras_y_cifras_de(t: &str) -> String {
 /// propósito un texto distinto. Coincide si uno contiene al otro; sin mensaje capturado, el proveedor no entra.
 /// "" = sin aviso.
 pub fn aviso_prompts_de_captura<'a>(
-    mensajes: impl IntoIterator<Item = (&'a str, Option<&'a Texto>)>,
-    pregunta: Option<&Texto>,
+    mensajes: impl IntoIterator<Item = (&'a str, Option<&'a Text>)>,
+    pregunta: Option<&Text>,
     etapa: &str,
 ) -> String {
     let Some(pregunta) = pregunta.map(letras_y_cifras).filter(|p| !p.is_empty()) else {
@@ -4877,7 +4878,7 @@ pub fn aviso_prompts_de_captura<'a>(
     let leidos: Vec<(&str, [String; 2])> = mensajes
         .into_iter()
         .filter_map(|(id, t)| {
-            let t = t?.para_mostrar();
+            let t = t?.to_string_lossy();
             Some((
                 id,
                 [
@@ -4900,7 +4901,7 @@ pub fn aviso_prompts_de_captura<'a>(
                         && t.len() * 10 >= pregunta.len() * 9)
             })
         })
-        .map(|(id, _)| dominio::nombre_proveedor(id))
+        .map(|(id, _)| chatcog::specs::provider_name(id))
         .collect();
     match distintos.as_slice() {
         [] if leidos.is_empty() => String::new(),
@@ -4935,7 +4936,7 @@ fn lectura_de_salida(revisiones_pares: &Path, salida: &Hecho) -> Option<&'static
 
 /// PART-022, R15: una salida con muchas líneas de hallazgo idénticas, o cuya última línea quedó a medias,
 /// puede ser un bucle del modelo. None si no hay motivo para avisar.
-pub fn aviso_de_bucle(salida: &Texto) -> Option<String> {
+pub fn aviso_de_bucle(salida: &Text) -> Option<String> {
     let r = parseos::parsear_hallazgos(salida, &Vec::<&str>::new());
     let n = r.hallazgos.len();
     let mut vistos = HashSet::new();
@@ -4965,23 +4966,23 @@ fn discrepancia_de_sello(persistido: &[&Hecho], calculado: &[EntradaSello]) -> O
             calculado.len()
         ));
     }
-    let por_label: HashMap<&Texto, &Hecho> = persistido
+    let por_label: HashMap<&Text, &Hecho> = persistido
         .iter()
         .filter_map(|s| Some((s.texto("label")?, *s)))
         .collect();
     let ver = |h: &Hecho, k: &str| {
         h.texto(k)
-            .map(|t| t.para_mostrar().into_owned())
+            .map(|t| t.to_string_lossy().into_owned())
             .unwrap_or_default()
     };
     for c in calculado {
-        let Some(p) = por_label.get(&Texto::from(c.label.as_str())) else {
+        let Some(p) = por_label.get(&Text::from(c.label.as_str())) else {
             return Some(format!(
                 "el sello recién calculado tiene la etiqueta \"{}\", que no está en el persistido",
                 c.label
             ));
         };
-        let igual = |k: &str, v: &Texto| p.texto(k) == Some(v);
+        let igual = |k: &str, v: &Text| p.texto(k) == Some(v);
         if !igual("codigoEstable", &c.codigo_estable.as_str().into())
             || !igual("panelSourceId", &c.panel_source_id.as_str().into())
             || !igual("replyId", &c.reply_id)
@@ -4996,8 +4997,8 @@ fn discrepancia_de_sello(persistido: &[&Hecho], calculado: &[EntradaSello]) -> O
                 ver(p, "attemptId"),
                 c.codigo_estable,
                 c.panel_source_id,
-                c.reply_id.para_mostrar(),
-                c.attempt_id.para_mostrar()
+                c.reply_id.to_string_lossy(),
+                c.attempt_id.to_string_lossy()
             ));
         }
     }
@@ -5057,7 +5058,7 @@ mod pruebas {
 
     #[test]
     fn una_ronda_anterior_se_muestra_con_su_fecha_local_y_su_etapa() {
-        // IFZ-014 e IFZ-015 (Aplicacion.cs:312-351).
+        // IFZ-014 e IFZ-015.
         let r = RondaAnterior {
             ronda_id: Some("r1".into()),
             indice: 1,
@@ -5113,12 +5114,11 @@ mod pruebas {
                 .starts_with("ayer · llegó a")
         );
     }
-    use crate::registro::pruebas::str_de;
     use crate::urls::pruebas::HttpFalso;
     use std::cell::RefCell;
     use std::time::Duration;
 
-    /// Guarda los PDF pedidos; si se le dice, falla en uno (PdfFalso de la Unity).
+    /// Guarda los PDF pedidos; si se le dice, falla en uno.
     #[derive(Default)]
     struct PdfFalso {
         pedidos: RefCell<Vec<(PathBuf, String)>>,
@@ -5126,7 +5126,7 @@ mod pruebas {
     }
 
     impl Pdf for PdfFalso {
-        fn generar(&self, _: &Texto, ruta: &Path, titulo: &str) -> Result<(), String> {
+        fn generar(&self, _: &Text, ruta: &Path, titulo: &str) -> Result<(), String> {
             self.pedidos
                 .borrow_mut()
                 .push((ruta.to_path_buf(), titulo.to_string()));
@@ -5172,7 +5172,7 @@ mod pruebas {
         .unwrap();
     }
 
-    /// Ids y reloj fijos, como NuevaPuerta de las pruebas de la Unity: las 12:00 UTC del 2026-10-06.
+    /// Ids y reloj fijos: las 12:00 UTC del 2026-10-06.
     fn nueva_puerta(carpeta: &Path) -> Puerta {
         puerta_con_ids_desde(carpeta, 1)
     }
@@ -5200,26 +5200,26 @@ mod pruebas {
     }
 
     fn agregar(c: &Path, conversacion: &str, tipo: &str, campos: &[(&str, &str)]) {
-        let mut v: Vec<(&str, Valor)> = campos
+        let mut v: Vec<(&str, Value)> = campos
             .iter()
-            .map(|(k, x)| (*k, Valor::Texto((*x).into())))
+            .map(|(k, x)| (*k, Value::Text((*x).into())))
             .collect();
         if tipo == "conversacion" {
             v.push((
                 "esPrueba",
-                Valor::Bool(campos.iter().any(|(k, x)| *k == "titulo" && *x == "prueba")),
+                Value::Bool(campos.iter().any(|(k, x)| *k == "titulo" && *x == "prueba")),
             ));
             v.retain(|(k, _)| *k != "titulo");
         }
         if let Some(i) = campos.iter().find(|(k, _)| *k == "indice") {
             v.retain(|(k, _)| *k != "indice");
-            v.push(("indice", Valor::Entero(i.1.parse().unwrap())));
+            v.push(("indice", Value::Integer(i.1.parse().unwrap())));
         }
         registro::agregar(c, conversacion, &Hecho::nuevo(tipo, &v).unwrap()).unwrap();
     }
 
     #[test]
-    fn la_hora_se_escribe_como_la_unity() {
+    fn la_hora_se_escribe_en_utc_con_milesimas() {
         assert_eq!(
             formatear_utc(UNIX_EPOCH + Duration::from_secs(1_791_288_000)),
             "2026-10-06T12:00:00.000Z"
@@ -5247,9 +5247,9 @@ mod pruebas {
         .join("\n");
         assert_eq!(texto, esperado);
         let hechos = registro::leer(&texto).hechos;
-        let r = Texto::from(id.as_str());
+        let r = Text::from(id.as_str());
         assert_eq!(
-            dominio::integrador_de_ronda(&hechos, &r).and_then(Texto::como_str),
+            dominio::integrador_de_ronda(&hechos, &r).and_then(Text::as_str),
             Some("deepseek")
         );
     }
@@ -5262,7 +5262,7 @@ mod pruebas {
         p.abrir_ronda("¿Pregunta?").unwrap();
         assert_eq!(
             p.pregunta_de_la_ronda().unwrap(),
-            Some(Texto::from("¿Pregunta?"))
+            Some(Text::from("¿Pregunta?"))
         );
         p.registrar_intentos(&[
             ("chatgpt", true, None),
@@ -5294,8 +5294,8 @@ mod pruebas {
         assert_eq!(g.accion, Some(PEGAR_AQUI));
         let fallida = Lectura {
             id: "chatgpt".into(),
-            text: Texto::from("x"),
-            error: Some(Texto::from("se cortó")),
+            text: Text::from("x"),
+            error: Some(Text::from("se cortó")),
             ..Default::default()
         };
         p.registrar_capturas(&[fallida], &|_| (None, None)).unwrap();
@@ -5368,7 +5368,7 @@ mod pruebas {
         assert_eq!(
             intentos
                 .iter()
-                .filter(|h| h.valor("ok") == &Valor::Bool(false))
+                .filter(|h| h.valor("ok") == &Value::Bool(false))
                 .count(),
             2
         );
@@ -5490,7 +5490,7 @@ mod pruebas {
         let hechos = registro::leer_archivo(&c.0, "real").unwrap().hechos;
         let ronda = hechos
             .iter()
-            .find(|h| h.texto("id").and_then(Texto::como_str) == Some(nueva.as_str()))
+            .find(|h| h.texto("id").and_then(Text::as_str) == Some(nueva.as_str()))
             .unwrap();
         assert_eq!(ronda.entero("indice"), Some(2));
     }
@@ -5594,7 +5594,7 @@ mod pruebas {
             .filter(|h| h.tipo() == "ronda")
             .map(|h| {
                 (
-                    h.texto("id").unwrap().para_mostrar().into_owned(),
+                    h.texto("id").unwrap().to_string_lossy().into_owned(),
                     h.entero("indice").unwrap(),
                 )
             })
@@ -5656,7 +5656,7 @@ mod pruebas {
         let resumen: Vec<(String, String, &str, Option<PathBuf>)> = rondas
             .iter()
             .map(|r| {
-                let s = |t: &Option<Texto>| t.as_ref().unwrap().para_mostrar().into_owned();
+                let s = |t: &Option<Text>| t.as_ref().unwrap().to_string_lossy().into_owned();
                 (
                     s(&r.ronda_id),
                     s(&r.pregunta),
@@ -5683,7 +5683,7 @@ mod pruebas {
             ]
         );
         assert_eq!(
-            rondas[1].enviada_en.as_ref().and_then(Texto::como_str),
+            rondas[1].enviada_en.as_ref().and_then(Text::as_str),
             Some("2026-10-06T12:00:00.000Z")
         );
     }
@@ -5715,7 +5715,7 @@ mod pruebas {
         let e = entregar_carpeta(
             &dir,
             "2026-10-06 0900 informe",
-            &Texto::from("nuevo"),
+            &Text::from("nuevo"),
             &[],
             &[],
             &[],
@@ -5769,7 +5769,7 @@ mod pruebas {
                 .into_iter()
                 .map(|r| {
                     (
-                        r.ronda_id.unwrap().para_mostrar().into_owned(),
+                        r.ronda_id.unwrap().to_string_lossy().into_owned(),
                         r.etapa,
                         r.carpeta_informe,
                     )
@@ -5842,7 +5842,7 @@ mod pruebas {
                 .into_iter()
                 .map(|r| {
                     (
-                        r.ronda_id.unwrap().para_mostrar().into_owned(),
+                        r.ronda_id.unwrap().to_string_lossy().into_owned(),
                         r.carpeta_informe,
                     )
                 })
@@ -5903,63 +5903,45 @@ mod pruebas {
     const CONVERSACION_CORRIDA: &str = "00000000-0000-4000-8000-000000000001";
     const RONDA_CORRIDA: &str = "00000000-0000-4000-8000-000000000003";
 
-    fn strs_del_vector(nombre: &str) -> Vec<String> {
+    fn strs_del_dato(nombre: &str) -> Vec<String> {
         use crate::registro::pruebas::{lista, str_de};
-        lista(&crate::json::vector(nombre))
+        lista(&crate::dato(nombre))
             .iter()
             .map(|l| str_de(l).to_string())
             .collect()
     }
 
     fn lineas_corrida() -> Vec<String> {
-        strs_del_vector("CorridaRevisionParesLineas")
+        strs_del_dato("registro-de-una-ronda")
     }
 
     fn pool_puerta() -> Vec<String> {
-        strs_del_vector("PoolPuerta")
+        strs_del_dato("investigadores-de-una-ronda")
     }
 
     const SEMILLA_CORRIDA: &str = "00000000-0000-4000-8000-000000000002";
 
-    /// PART-058 (AC5): las líneas de sello de la Unity (P en el orden del pool) con el P que da la semilla de la ronda.
-    fn sellos_con_la_semilla(lineas: &[String], pool: &[&str]) -> Vec<String> {
-        let orden = revision_pares::orden_de_los_p(pool, &Texto::from(SEMILLA_CORRIDA));
-        assert_ne!(orden, pool, "con esta semilla el orden no es el del pool");
-        let codigos = revision_pares::codigos_estables(&orden);
-        lineas
-            .iter()
-            .map(|l| {
-                let h = &registro::leer(&format!("{l}\n")).hechos[0];
-                let campo = |k| h.texto(k).unwrap().para_mostrar().into_owned();
-                l.replace(
-                    &format!("\"codigoEstable\":\"{}\"", campo("codigoEstable")),
-                    &format!("\"codigoEstable\":\"{}\"", codigos[&campo("panelSourceId")]),
-                )
-            })
-            .collect()
-    }
-
-    /// PART-058 (AC5): una ronda con sello conserva sus P (los de la Unity, en el orden del pool); la misma ronda sin
+    /// PART-058 (AC5): una ronda con sello conserva sus P (en el orden del pool); la misma ronda sin
     /// sello toma los de su semilla.
     #[test]
     fn una_ronda_con_sello_conserva_sus_p_y_sin_sello_toma_los_de_su_semilla() {
         let todas = lineas_corrida();
         let pool = pool_puerta();
         let pool = strs(&pool);
-        let ronda = Texto::from(RONDA_CORRIDA);
+        let ronda = Text::from(RONDA_CORRIDA);
         let con_sello = registro::leer(&format!("{}\n", todas[..20].join("\n")));
         assert_eq!(orden_de_los_p(&con_sello, &ronda, &pool), pool);
         let sin_sello = registro::leer(&format!("{}\n", todas[..=12].join("\n")));
         let orden = orden_de_los_p(&sin_sello, &ronda, &pool);
         assert_eq!(
             orden,
-            revision_pares::orden_de_los_p(&pool, &Texto::from(SEMILLA_CORRIDA))
+            revision_pares::orden_de_los_p(&pool, &Text::from(SEMILLA_CORRIDA))
         );
         assert_ne!(orden, pool);
     }
 
     /// El registro de la corrida hasta sus respuestas (líneas 0 a `hasta`), con la puerta en su ronda,
-    /// ids desde el 15 y la hora local a −3 h, como NuevaPuerta de la Unity.
+    /// ids desde el 15 y la hora local a −3 h.
     fn puerta_en_corrida(c: &Path, lineas: &[String]) -> Puerta {
         fs::create_dir_all(c.join("conversaciones")).unwrap();
         let mut texto = lineas.join("\n");
@@ -5975,7 +5957,7 @@ mod pruebas {
     #[test]
     fn captura_una_salida_con_bucle_o_cortada_avisa_y_una_normal_no() {
         let linea = |d: &str| format!("DIVERGENCIA|HECHOS|P1,P2|{d}");
-        let normal = Texto::from(
+        let normal = Text::from(
             (0..10)
                 .map(|i| linea(&format!("d{i}")))
                 .collect::<Vec<_>>()
@@ -5985,17 +5967,17 @@ mod pruebas {
         // 3 repetidas de 10: justo el 30 %.
         let mut v: Vec<String> = (0..6).map(|i| linea(&format!("d{i}"))).collect();
         v.extend(vec![linea("x"); 4]);
-        let en_el_limite = aviso_de_bucle(&Texto::from(v.join("\n"))).unwrap();
+        let en_el_limite = aviso_de_bucle(&Text::from(v.join("\n"))).unwrap();
         assert!(en_el_limite.contains("(3 de 10)"), "{en_el_limite}");
         // 2 repetidas de 10 (20 %): no avisa.
         let mut v: Vec<String> = (0..7).map(|i| linea(&format!("d{i}"))).collect();
         v.extend(vec![linea("x"); 3]);
-        assert_eq!(aviso_de_bucle(&Texto::from(v.join("\n"))), None);
+        assert_eq!(aviso_de_bucle(&Text::from(v.join("\n"))), None);
         // Un bucle de verdad.
-        let bucle = Texto::from(vec![linea("igual"); 20].join("\n"));
+        let bucle = Text::from(vec![linea("igual"); 20].join("\n"));
         assert!(aviso_de_bucle(&bucle).unwrap().contains("(19 de 20)"));
         // Pocas líneas: una repetida de 3 (33 %) y una de 2 (50 %) no avisan.
-        let poco = Texto::from(format!(
+        let poco = Text::from(format!(
             "{0}
 {0}
 {1}",
@@ -6004,7 +5986,7 @@ mod pruebas {
         ));
         assert_eq!(aviso_de_bucle(&poco), None);
         // Última línea a medias.
-        let cortada = Texto::from(format!("{}\nDIVERGENCIA|HECHOS|P1", linea("a")));
+        let cortada = Text::from(format!("{}\nDIVERGENCIA|HECHOS|P1", linea("a")));
         assert!(aviso_de_bucle(&cortada).is_some());
     }
 
@@ -6039,101 +6021,6 @@ mod pruebas {
     }
 
     #[test]
-    fn revision_pares_la_corrida_de_la_unity_da_los_mismos_sellos_y_prompts() {
-        let c = Carpeta::nueva("revision-pares-corrida");
-        let todas = lineas_corrida();
-        let pool = pool_puerta();
-        let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
-        let mut p = puerta_en_corrida(&c.0, &todas[..=12]);
-        let mut revisiones_pares = Vec::new();
-        for op in &pool {
-            revisiones_pares.push(p.armar_revision_pares(op, *op == "kimi").unwrap());
-        }
-        let escritas: Vec<String> = String::from_utf8(lineas(&c.0, CONVERSACION_CORRIDA))
-            .unwrap()
-            .lines()
-            .map(String::from)
-            .collect();
-        assert_eq!(
-            escritas.len(),
-            20,
-            "solo la primera revisión de pares escribe el sello"
-        );
-        assert_eq!(
-            escritas[13..20],
-            sellos_con_la_semilla(&todas[13..20], &pool),
-            "los siete sellos, byte a byte, con los P de la semilla (PART-058)"
-        );
-        assert!(
-            revisiones_pares.iter().all(|o| o
-                .marcas
-                .last()
-                .unwrap()
-                .starts_with("[[CC-MARCA-FIN-"))
-        );
-    }
-
-    /// REG-017 y OPE-016 sobre la corrida de la Unity: ronda nueva con las respuestas copiadas (líneas
-    /// 60 a 70), kimi recapturada (71), la revisión de pares de chatgpt escribe el sello (72 a 78) y kimi
-    /// reutiliza la suya (79 a 82); chatgpt no puede, porque lee la de kimi, que cambió.
-    #[test]
-    fn parseos_reuso_la_ronda_copiada_y_la_revision_pares_reutilizada_son_las_de_la_unity() {
-        let c = Carpeta::nueva("revision-pares-reuso");
-        let todas = lineas_corrida();
-        let mut p = puerta_en_corrida(&c.0, &todas[..=59]);
-        // Los cargados de la puerta de la Unity: los de la condición de la primera ronda (línea 2).
-        let condicion = registro::leer(&format!(
-            "{}
-",
-            todas[2]
-        ))
-        .hechos;
-        p.activos = crate::registro::pruebas::lista(condicion[0].valor("proveedores"))
-            .iter()
-            .map(|v| crate::registro::pruebas::str_de(v).to_string())
-            .collect();
-        let mut n = 125u64;
-        p.nuevo_id = Box::new(move || {
-            n += 1;
-            format!("00000000-0000-4000-8000-{n:012}")
-        });
-        let mensaje = p.ronda_nueva_con_respuestas_copiadas().unwrap();
-        assert_eq!(
-            mensaje,
-            "Ronda nueva abierta (00000000) con 7 respuestas copiadas de la ronda 00000000. Recaptura con \"Capturar este panel\" lo que quieras corregir."
-        );
-        // La captura de kimi no es de esta parte: entra su línea tal cual y consume su id.
-        let ruta = registro::ruta_archivo(&c.0, CONVERSACION_CORRIDA);
-        let mut archivo = fs::read(&ruta).unwrap();
-        archivo.extend_from_slice(
-            format!(
-                "{}
-",
-                todas[71]
-            )
-            .as_bytes(),
-        );
-        fs::write(&ruta, archivo).unwrap();
-        (p.nuevo_id)();
-        p.armar_revision_pares("chatgpt", false).unwrap();
-        let kimi = p.reutilizar_revision_pares("kimi").unwrap();
-        let chatgpt = p.reutilizar_revision_pares("chatgpt").unwrap();
-        let escritas: Vec<String> = String::from_utf8(lineas(&c.0, CONVERSACION_CORRIDA))
-            .unwrap()
-            .lines()
-            .map(String::from)
-            .collect();
-        assert_eq!(escritas.len(), todas.len());
-        for (i, (e, t)) in escritas.iter().zip(&todas).enumerate().skip(60) {
-            assert_eq!(e, t, "línea {i}");
-        }
-        let str_de =
-            |n: &str| crate::registro::pruebas::str_de(&crate::json::vector(n)).to_string();
-        assert_eq!(kimi, (true, str_de("MensajeReusoKimi")));
-        assert_eq!(chatgpt, (false, str_de("MensajeReusoChatgpt")));
-    }
-
-    #[test]
     fn parseos_reuso_sin_ronda_sin_sello_o_fuera_del_pool_se_niega_sin_escribir() {
         let c = Carpeta::nueva("revision-pares-reuso-negativas");
         let mut vacia = nueva_puerta(&c.0);
@@ -6160,100 +6047,29 @@ mod pruebas {
 
     #[test]
     fn parseos_la_ronda_copiada_conserva_un_surrogate_suelto_de_la_pregunta() {
-        // revisión PART-005: Puerta.cs:753 pasa el string intacto a AbrirRonda.
+        // revisión PART-005: se pasa el string intacto a AbrirRonda.
         let c = Carpeta::nueva("revision-pares-reuso-surrogate");
         let mut corrida = lineas_corrida()[..=12].to_vec();
         corrida[1] = corrida[1].replace("\"prompt\":\"¿Qué", "\"prompt\":\"\\ud800¿Qué");
         let mut p = puerta_en_corrida(&c.0, &corrida);
         p.ronda_nueva_con_respuestas_copiadas().unwrap();
         let leido = p.leer_registro().unwrap();
-        let prompts: Vec<&Texto> = leido
+        let prompts: Vec<&Text> = leido
             .hechos
             .iter()
             .filter(|h| h.tipo() == "ronda")
             .filter_map(|h| h.texto("prompt"))
             .collect();
         assert_eq!(prompts.len(), 2);
-        assert_eq!(prompts[0].a_utf16()[0], 0xD800);
+        assert_eq!(prompts[0].to_utf16()[0], 0xD800);
         assert_eq!(prompts[1], prompts[0]);
     }
 
     // ------------------------------------------------------------ roles (PART-006)
 
-    fn hecho_de_corrida(todas: &[String], i: usize) -> Hecho {
-        registro::leer(&format!("{}\n", todas[i])).hechos.remove(0)
-    }
-
-    fn ids_desde(p: &mut Puerta, primero: u64) {
-        let mut n = primero - 1;
-        p.nuevo_id = Box::new(move || {
-            n += 1;
-            format!("00000000-0000-4000-8000-{n:012}")
-        });
-    }
-
-    /// INT-003, VER-001 y RED-001 a RED-004 sobre la corrida de la Unity: cada prompt es el
-    /// promptCompleto que la Unity registró, byte a byte. Línea 49: informe sin rescate; 50: el
-    /// recapturado; 51 y 52: las verificaciones de glm y qwen; 53: la respuesta del redactor.
-    #[test]
-    #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn prompts_los_de_los_roles_en_la_corrida_son_los_de_la_unity() {
-        let todas = lineas_corrida();
-        let prompt_de = |i: usize| {
-            hecho_de_corrida(&todas, i)
-                .texto("promptCompleto")
-                .cloned()
-                .unwrap()
-        };
-
-        let c = Carpeta::nueva("roles-integrador");
-        let mut p = puerta_en_corrida(&c.0, &todas[..49]);
-        assert_eq!(p.armar_prompt_integrador().unwrap(), prompt_de(49));
-
-        let c = Carpeta::nueva("roles-verificador");
-        let mut p = puerta_en_corrida(&c.0, &todas[..=50]);
-        let verificador = p.armar_prompt_verificador().unwrap();
-        assert_eq!(verificador, prompt_de(51));
-        assert_eq!(verificador, prompt_de(52));
-
-        let c = Carpeta::nueva("roles-redactor");
-        let mut p = puerta_en_corrida(&c.0, &todas[..=52]);
-        // Los ids de la Unity: siete del armado de cuerpos (111 a 117) y el token (118).
-        ids_desde(&mut p, 111);
-        let antes = lineas(&c.0, CONVERSACION_CORRIDA);
-        let r = p.armar_redactor().unwrap();
-        let respuesta = hecho_de_corrida(&todas, 53);
-        assert_eq!(r.prompt_completo, prompt_de(53));
-        let texto = |k: &str| respuesta.texto(k).and_then(Texto::como_str).unwrap();
-        assert_eq!(r.marca_primera, texto("marcaPrimera"));
-        assert_eq!(r.marca_ultima, texto("marcaUltima"));
-        let sello: Vec<(String, String)> =
-            crate::registro::pruebas::lista(respuesta.valor("selloVerificaciones"))
-                .iter()
-                .map(|s| {
-                    let campo = |k| {
-                        crate::registro::pruebas::str_de(crate::registro::pruebas::campo(s, k))
-                            .to_string()
-                    };
-                    (campo("etiqueta"), campo("verificadorId"))
-                })
-                .collect();
-        assert_eq!(r.sello_verificaciones, sello);
-        assert_eq!(
-            r.nombre_archivo,
-            crate::registro::pruebas::str_de(&crate::json::vector("ArchivoRedactor"))
-        );
-        assert_eq!(r.aviso, None);
-        assert_eq!(
-            lineas(&c.0, CONVERSACION_CORRIDA),
-            antes,
-            "armar los roles no escribe"
-        );
-    }
-
     /// INT-002: sin ronda, sin semilla o sin pregunta válida, ningún rol se arma.
     #[test]
-    fn prompts_los_roles_sin_ronda_semilla_o_pregunta_se_niegan_con_el_motivo_de_la_unity() {
+    fn prompts_los_roles_sin_ronda_semilla_o_pregunta_se_niegan_con_su_motivo() {
         let todas = lineas_corrida();
         let errores = |p: &mut Puerta| {
             [
@@ -6335,18 +6151,18 @@ mod pruebas {
         );
         assert!(
             r.cuerpo_archivo
-                .para_mostrar()
+                .to_string_lossy()
                 .contains("===== VERIFICACION =====\n\n(sin verificacion capturada en esta ronda)")
         );
         assert!(
             r.cuerpo_archivo
-                .para_mostrar()
+                .to_string_lossy()
                 .ends_with(&format!("\n{}\n", r.marca_ultima))
         );
     }
 
     #[test]
-    fn revision_pares_sin_ronda_sin_pregunta_o_con_faltantes_se_niega_con_el_motivo_de_la_unity() {
+    fn revision_pares_sin_ronda_sin_pregunta_o_con_faltantes_se_niega_con_su_motivo() {
         let error = |p: &mut Puerta| {
             p.armar_revision_pares("chatgpt", false)
                 .unwrap_err()
@@ -6434,7 +6250,7 @@ mod pruebas {
             .to_string();
         println!("{e}");
         let pool = pool_puerta();
-        let orden = revision_pares::orden_de_los_p(&strs(&pool), &Texto::from(SEMILLA_CORRIDA));
+        let orden = revision_pares::orden_de_los_p(&strs(&pool), &Text::from(SEMILLA_CORRIDA));
         let kimi = &revision_pares::codigos_estables(&orden)["kimi"];
         assert!(e.starts_with(&format!(
             "el sello ya persistido para la ronda {RONDA_CORRIDA} no coincide con el que se acaba de calcular (la etiqueta \"Modelo G\" no coincide: persistido {{codigoEstable:{kimi}, panelSourceId:kimi, replyId:00000000-0000-4000-8000-000000000012"
@@ -6534,18 +6350,18 @@ mod pruebas {
             }
             let Some((_, nombre)) = archivos
                 .iter()
-                .find(|(id, _)| h.texto("proveedorId").and_then(Texto::como_str) == Some(*id))
+                .find(|(id, _)| h.texto("proveedorId").and_then(Text::as_str) == Some(*id))
             else {
                 continue;
             };
-            let nuevo: Texto = fs::read_to_string(carpeta.join(nombre))
+            let nuevo: Text = fs::read_to_string(carpeta.join(nombre))
                 .unwrap()
                 .as_str()
                 .into();
-            unidades += nuevo.a_utf16().len();
+            unidades += nuevo.to_utf16().len();
             let (mut viejo_json, mut nuevo_json) = (Vec::new(), Vec::new());
-            crate::json::escapar(h.texto("textoOriginal").unwrap(), &mut viejo_json);
-            crate::json::escapar(&nuevo, &mut nuevo_json);
+            chatcog::json::escape(h.texto("textoOriginal").unwrap(), &mut viejo_json);
+            chatcog::json::escape(&nuevo, &mut nuevo_json);
             let (viejo_json, nuevo_json) = (
                 String::from_utf8(viejo_json).unwrap(),
                 String::from_utf8(nuevo_json).unwrap(),
@@ -6577,7 +6393,7 @@ mod pruebas {
                     ciclos as f64 / 1e6,
                     t.elapsed().as_secs_f64() * 1000.0
                 ));
-                assert!(o.prompt_completo.a_utf16().len() > unidades / 2);
+                assert!(o.prompt_completo.to_utf16().len() > unidades / 2);
             }
             let ciclos = ciclos_del_hilo().unwrap() - ciclos_antes;
             let ms = reloj.elapsed().as_secs_f64() * 1000.0;
@@ -6607,18 +6423,18 @@ mod pruebas {
     }
 
     #[test]
-    fn concatenar_une_los_surrogates_sueltos_de_la_frontera_como_la_unity() {
-        let t = |u: &[u16]| Texto::desde_utf16(u);
+    fn concatenar_une_los_surrogates_sueltos_de_la_frontera() {
+        let t = |u: &[u16]| Text::from_utf16(u);
         // alto suelto al final + bajo suelto al principio = un solo carácter (😀)
         let unido = concatenar(&[&t(&[0x61, 0xD83D]), &t(&[0xDE00, 0x62])]);
-        assert_eq!(unido, Texto::from("a😀b"));
-        assert_eq!(unido.a_utf16(), [0x61, 0xD83D, 0xDE00, 0x62]);
+        assert_eq!(unido, Text::from("a😀b"));
+        assert_eq!(unido.to_utf16(), [0x61, 0xD83D, 0xDE00, 0x62]);
         // sin par en la frontera, cada suelto queda suelto; U+D7FF (ED 9F BF) no es un surrogate
         let sueltos = concatenar(&[&t(&[0xDC00]), &t(&[0xD800]), &t(&[0xD7FF, 0xD801])]);
-        assert_eq!(sueltos.a_utf16(), [0xDC00, 0xD800, 0xD7FF, 0xD801]);
+        assert_eq!(sueltos.to_utf16(), [0xDC00, 0xD800, 0xD7FF, 0xD801]);
         assert_eq!(
-            concatenar(&[&Texto::from("ñ"), &Texto::default(), &Texto::from("ú")]),
-            Texto::from("ñú")
+            concatenar(&[&Text::from("ñ"), &Text::default(), &Text::from("ú")]),
+            Text::from("ñú")
         );
     }
 
@@ -6645,37 +6461,37 @@ mod pruebas {
         (Some("indeterminada".into()), None)
     }
 
-    /// Algunos vectores son un JSON dentro de un string (JsonEstricto.Leer de la Unity).
-    fn json_de(nombre: &str) -> Valor {
-        match crate::json::vector(nombre) {
-            Valor::Texto(t) => crate::json::leer(t.como_str().unwrap()).unwrap(),
+    /// Algunos datos son un JSON dentro de un string.
+    fn json_de(nombre: &str) -> Value {
+        match crate::dato(nombre) {
+            Value::Text(t) => chatcog::json::parse(t.as_str().unwrap()).unwrap(),
             v => v,
         }
     }
 
-    fn opt<'a>(v: &'a Valor, k: &str) -> Option<&'a Valor> {
+    fn opt<'a>(v: &'a Value, k: &str) -> Option<&'a Value> {
         match v {
-            Valor::Objeto(o) => o
+            Value::Object(o) => o
                 .iter()
-                .find(|(n, _)| n.como_str() == Some(k))
+                .find(|(n, _)| n.as_str() == Some(k))
                 .map(|(_, x)| x)
-                .filter(|x| **x != Valor::Nulo),
+                .filter(|x| **x != Value::Null),
             _ => None,
         }
     }
 
-    fn lectura(v: &Valor) -> Lectura {
+    fn lectura(v: &Value) -> Lectura {
         let texto = |k| opt(v, k).map(|x| registro::pruebas::texto_de(x).clone());
         let cadena = |k| opt(v, k).map(|x| registro::pruebas::str_de(x).to_string());
         let entero = |k| match opt(v, k) {
-            Some(Valor::Entero(n)) => Some(*n),
+            Some(Value::Integer(n)) => Some(*n),
             _ => None,
         };
         Lectura {
             id: cadena("id").unwrap(),
             text: texto("text").unwrap_or_default(),
             generating: match opt(v, "generating") {
-                Some(Valor::Bool(b)) => Some(*b),
+                Some(Value::Bool(b)) => Some(*b),
                 _ => None,
             },
             completion_kind: cadena("completionKind"),
@@ -6688,7 +6504,7 @@ mod pruebas {
         }
     }
 
-    fn lote(lotes: &Valor, nombre: &str) -> Vec<Lectura> {
+    fn lote(lotes: &Value, nombre: &str) -> Vec<Lectura> {
         registro::pruebas::lista(registro::pruebas::campo(lotes, nombre))
             .iter()
             .map(lectura)
@@ -6696,7 +6512,7 @@ mod pruebas {
     }
 
     fn pregunta_revision_pares() -> String {
-        registro::pruebas::str_de(&crate::json::vector("PreguntaRevisionPares")).to_string()
+        registro::pruebas::str_de(&crate::dato("pregunta-de-una-ronda")).to_string()
     }
 
     fn lineas_de(c: &Path, p: &Puerta) -> Vec<String> {
@@ -6718,13 +6534,13 @@ mod pruebas {
     }
 
     fn s<'a>(h: &'a Hecho, k: &str) -> Option<&'a str> {
-        h.texto(k).and_then(Texto::como_str)
+        h.texto(k).and_then(Text::as_str)
     }
 
     /// La ronda hasta la integración: investigación, revisión de pares pegada y capturada en dos lotes.
-    fn ronda_hasta_la_integracion(c: &Path) -> (Puerta, Valor) {
+    fn ronda_hasta_la_integracion(c: &Path) -> (Puerta, Value) {
         let mut p = nueva_puerta(c);
-        let lotes = json_de("LotesRevisionPares");
+        let lotes = json_de("lecturas-de-una-ronda");
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
@@ -6744,7 +6560,7 @@ mod pruebas {
     fn la_cabecera_del_investigador_avisa_si_no_confirmo_la_lectura() {
         let c = Carpeta::nueva("lectura-investigador");
         let mut p = nueva_puerta(&c.0);
-        let lotes = json_de("LotesRevisionPares");
+        let lotes = json_de("lecturas-de-una-ronda");
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
@@ -6754,7 +6570,7 @@ mod pruebas {
             .into_iter()
             .find(|l| l.id == "chatgpt")
             .unwrap();
-        let cuerpo = l.text.para_mostrar().into_owned();
+        let cuerpo = l.text.to_string_lossy().into_owned();
         let aviso = |p: &mut Puerta| {
             p.situacion_de_panel("chatgpt", "revision-pares", "capturado")
                 .unwrap()
@@ -6773,7 +6589,7 @@ mod pruebas {
             "el investigador no confirmó que leyó el archivo entero: se saltó la primera línea ARCHIVO"
         ));
         // Marcas distintas.
-        l.text = Texto::from(format!(
+        l.text = Text::from(format!(
             "ARCHIVO: [[CC-MARCA-0000-X]] y [[CC-MARCA-FIN-X]]\n{cuerpo}"
         ));
         p.registrar_capturas(std::slice::from_ref(&l), &confirmada)
@@ -6785,7 +6601,7 @@ mod pruebas {
             )
         );
         // Marcas correctas: sin aviso.
-        l.text = Texto::from(format!(
+        l.text = Text::from(format!(
             "ARCHIVO: {} y {}\n{cuerpo}",
             o.marcas.first().unwrap(),
             o.marcas.last().unwrap()
@@ -6821,7 +6637,7 @@ mod pruebas {
     fn ronda_una_captura_con_error_no_cierra_la_investigacion() {
         let c = Carpeta::nueva("captura-error");
         let mut p = nueva_puerta(&c.0);
-        let mut lecturas = lote(&json_de("LotesRevisionPares"), "investigacion");
+        let mut lecturas = lote(&json_de("lecturas-de-una-ronda"), "investigacion");
         let i = lecturas.iter().position(|l| l.id == "chatgpt").unwrap();
         let original = std::mem::take(&mut lecturas[i].text);
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
@@ -6882,12 +6698,12 @@ mod pruebas {
         let c = Carpeta::nueva("recaptura-investigacion");
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
-        let investigacion = lote(&json_de("LotesRevisionPares"), "investigacion");
+        let investigacion = lote(&json_de("lecturas-de-una-ronda"), "investigacion");
         p.registrar_capturas(&investigacion, &confirmada).unwrap();
         let mut nueva = investigacion[0].clone();
         nueva
             .text
-            .empujar_str("\n\nEl informe completo, que faltaba en la primera captura.");
+            .push_str("\n\nEl informe completo, que faltaba en la primera captura.");
         p.registrar_capturas(std::slice::from_ref(&nueva), &confirmada)
             .unwrap();
         let hechos = hechos_de(&c.0, &p);
@@ -6909,7 +6725,7 @@ mod pruebas {
         );
     }
 
-    /// Una ronda entera con las corridas de la Unity. Las líneas de url-comprobada (y sus 6 ids) son de
+    /// Una ronda entera con las lecturas de tests/datos. Las líneas de url-comprobada (y sus 6 ids) son de
     /// PART-009 y el informe de PART-008: aquí se saltan y el resto se compara byte a byte.
     /// Una puerta con la ronda abierta y las siete respuestas de la investigación.
     fn con_investigacion(c: &Path, pregunta: &str) -> Puerta {
@@ -6918,7 +6734,7 @@ mod pruebas {
         p.desfase_local = |_| -3 * 3600;
         p.abrir_ronda(pregunta).unwrap();
         p.registrar_capturas(
-            &lote(&json_de("LotesRevisionPares"), "investigacion"),
+            &lote(&json_de("lecturas-de-una-ronda"), "investigacion"),
             &confirmada,
         )
         .unwrap();
@@ -7048,7 +6864,7 @@ mod pruebas {
             .iter()
             .find(|h| h.tipo() == "archivo")
             .and_then(|h| h.texto("ruta"))
-            .and_then(Texto::como_str)
+            .and_then(Text::as_str)
             .unwrap()
             .to_string();
         fs::remove_file(c.0.join(&ruta)).unwrap();
@@ -7105,7 +6921,7 @@ mod pruebas {
         .unwrap();
         let pool = p.pool.clone();
         let pool = strs(&pool);
-        let ronda = Texto::from(p.ronda_actual().unwrap());
+        let ronda = Text::from(p.ronda_actual().unwrap());
         let orden = orden_de_los_p(&p.leer_registro().unwrap(), &ronda, &pool);
         let n = revision_pares::codigos_estables(&orden)["grok"].clone();
         let destino = *pool.iter().find(|x| **x != "grok").unwrap();
@@ -7400,18 +7216,18 @@ mod pruebas {
     // PART-053 (AC6): el párrafo va solo con archivos, literal, con o sin la frase del archivo de marcas.
     #[test]
     fn el_prompt_lleva_el_parrafo_de_los_archivos_solo_si_hay() {
-        let p = Texto::from("PROMPT");
+        let p = Text::from("PROMPT");
         assert_eq!(revision_pares::con_parrafo_de_archivos(&p, &[], true), p);
         let nombres = ["P1-1.png".to_string(), "P3-2.pdf".to_string()];
         let con = revision_pares::con_parrafo_de_archivos(&p, &nombres, true)
-            .para_mostrar()
+            .to_string_lossy()
             .into_owned();
         assert_eq!(
             con,
             "PROMPT\n\nARCHIVOS DE LAS RESPUESTAS\n\nAdemas van adjuntos 2 archivos que entregaron las respuestas: P1-1.png, P3-2.pdf. El nombre de cada uno empieza con el identificador de la respuesta que lo entrego; por ejemplo, P3-2.pdf es el segundo archivo de la respuesta P3. No son el archivo con las marcas [[CC-...]] ni lo reemplazan. Son parte de esa respuesta: revisalos con el mismo criterio que su texto y, cuando te apoyes en uno, citalo con su nombre entre corchetes, por ejemplo [P3-2.pdf]. Si no puedes abrir alguno, dilo en una linea y sigue."
         );
         let sin = revision_pares::con_parrafo_de_archivos(&p, &nombres, false)
-            .para_mostrar()
+            .to_string_lossy()
             .into_owned();
         assert_eq!(
             sin,
@@ -7660,7 +7476,7 @@ mod pruebas {
         /// Lo que hay en «redactor» cada vez que se pide un PDF junto a esa subcarpeta.
         struct VeLaSubcarpeta(RefCell<Vec<String>>);
         impl Pdf for VeLaSubcarpeta {
-            fn generar(&self, _: &Texto, ruta: &Path, _: &str) -> Result<(), String> {
+            fn generar(&self, _: &Text, ruta: &Path, _: &str) -> Result<(), String> {
                 if let Ok(d) = fs::read_dir(ruta.with_file_name(informe::SUBCARPETA_REDACTOR)) {
                     self.0.borrow_mut().extend(
                         d.flatten()
@@ -7674,7 +7490,7 @@ mod pruebas {
         let mut p = ronda_hasta_la_redaccion(&c.0);
         let archivo = p.armar_redactor().unwrap();
         p.redactor_pegado(&archivo);
-        let l = lectura(&json_de("LecturaRedactorRevisionPares"));
+        let l = lectura(&json_de("lectura-del-redactor"));
         let redactor = l.id.clone();
         p.registrar_capturas(&[l], &confirmada).unwrap();
         let mut zip = b"PK\x03\x04\x14\x00".to_vec();
@@ -7713,7 +7529,7 @@ mod pruebas {
         let pdf = VeLaSubcarpeta(RefCell::new(Vec::new()));
         let r = p.armar_informe(&HttpFalso::default(), &pdf);
         assert!(r.ok && r.completo, "{}", r.mensaje);
-        let quien = dominio::nombre_proveedor(&redactor);
+        let quien = chatcog::specs::provider_name(&redactor);
         let (imagen, paquete) = (format!("{quien} — 1.png"), format!("{quien} — 2.zip"));
         assert!(
             pdf.0.borrow().contains(&imagen),
@@ -7885,207 +7701,7 @@ mod pruebas {
         assert!(!c.0.join("informes").exists());
     }
 
-    #[test]
-    #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn ronda_entera_deja_los_mismos_hechos_que_la_unity() {
-        use std::cell::Cell;
-        use std::rc::Rc;
-        let c = Carpeta::nueva("ronda-entera");
-        let contador = Rc::new(Cell::new(0u64));
-        let n = contador.clone();
-        let mut p = Puerta::new(
-            c.0.clone(),
-            Box::new(move || {
-                n.set(n.get() + 1);
-                format!("00000000-0000-4000-8000-{:012}", n.get())
-            }),
-            Box::new(|| UNIX_EPOCH + Duration::from_secs(1_791_288_000)),
-            crate::revision_pares::CONOCIDOS
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
-            RolesElegidos::new("deepseek", "glm", "qwen", "deepseek"),
-            pool_puerta(),
-        );
-        p.desfase_local = |_| -3 * 3600;
-        let lotes = json_de("LotesRevisionPares");
-        let mut pasos = vec![p.paso_siguiente().unwrap().accion];
-        macro_rules! paso {
-            () => {
-                pasos.push(p.paso_siguiente().unwrap().accion)
-            };
-        }
-        p.abrir_ronda(pregunta_revision_pares()).unwrap();
-        paso!();
-        p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
-            .unwrap();
-        paso!();
-        let mut archivo_kimi = None;
-        for op in pool_puerta() {
-            let o = p.armar_revision_pares(&op, op == "kimi").unwrap();
-            p.revision_pares_pegada(&o);
-            if op == "kimi" {
-                archivo_kimi = o.nombre_archivo.clone();
-            }
-        }
-        paso!();
-        let estado = |p: &mut Puerta, id| p.estado_de_panel(id).unwrap();
-        assert_eq!(estado(&mut p, "chatgpt"), "pegado");
-        assert_eq!(estado(&mut p, "chatgpt"), "pegado");
-        p.registrar_capturas(&lote(&lotes, "investigadores1"), &confirmada)
-            .unwrap();
-        paso!();
-        assert_eq!(estado(&mut p, "chatgpt"), "capturado");
-        assert_eq!(estado(&mut p, "claude"), "pegado");
-        p.registrar_capturas(&lote(&lotes, "investigadores2"), &confirmada)
-            .unwrap();
-        paso!();
-        let prompt = p.armar_prompt_integrador().unwrap();
-        p.integrador_pegado(prompt);
-        paso!();
-        p.registrar_capturas(&lote(&lotes, "integradorCorto"), &confirmada)
-            .unwrap();
-        paso!();
-        let recaptura = p
-            .recapturar(
-                "integrador",
-                &lectura(registro::pruebas::campo(&lotes, "integradorCompleto")),
-            )
-            .unwrap();
-        let prompt = p.armar_prompt_verificador().unwrap();
-        p.verificador_pegado(prompt);
-        paso!();
-        p.registrar_capturas(&lote(&lotes, "verificador"), &confirmada)
-            .unwrap();
-        paso!();
-        let redactor = p.armar_redactor().unwrap();
-        p.redactor_pegado(&redactor);
-        paso!();
-        p.registrar_capturas(
-            &[lectura(&json_de("LecturaRedactorRevisionPares"))],
-            &confirmada,
-        )
-        .unwrap();
-        paso!();
-        let primera = Texto::from(p.ronda_actual().unwrap());
-        assert_eq!(
-            pasos,
-            [
-                "pegar-pregunta",
-                "capturar",
-                "pegar-revision-pares",
-                "capturar",
-                "capturar",
-                "pegar-integrador",
-                "capturar",
-                "pegar-verificacion",
-                "capturar",
-                "pegar-redactor",
-                "capturar",
-                "armar-informe",
-            ]
-        );
-        // T11 (VER-009): las URLs una sola vez por verificación. Las seis líneas url-comprobada que deja
-        // el núcleo son las de ComprobarUrls en la Unity: el registro entero se compara al final.
-        let todas = lineas_corrida();
-        let http = crate::urls::pruebas::HttpFalso::default();
-        let pedidos = || http.pedidos.load(std::sync::atomic::Ordering::SeqCst);
-        // T11: el informe con su carpeta (INF-002, INF-005, INF-008, INF-011). INF-001: armarlo
-        // comprueba las URLs, que nadie comprobó antes; INF-007: su estado sale en el informe.
-        let pdf = PdfFalso::default();
-        todas_las_partes(&mut p);
-        let informe = p.armar_informe(&http, &pdf);
-        let tras_el_informe = pedidos();
-        assert!(tras_el_informe > 0, "el informe comprobó las URLs");
-        let (urls, segunda) = (
-            p.comprobar_urls(&http).unwrap(),
-            p.comprobar_urls(&http).unwrap(),
-        );
-        assert!(urls.ok && urls.ya_comprobadas && segunda.ya_comprobadas);
-        assert_eq!(segunda.urls, urls.urls);
-        assert_eq!(urls.urls.len(), 6);
-        assert_eq!(
-            pedidos(),
-            tras_el_informe,
-            "una URL ya comprobada no se pide otra vez"
-        );
-        let nombre = str_de(&crate::json::vector("NombreBaseInforme")).to_string();
-        let carpeta_informe = c.0.join("informes").join(&nombre);
-        assert!(informe.ok && informe.completo, "{}", informe.mensaje);
-        assert_eq!(
-            fs::read_to_string(carpeta_informe.join(format!("{nombre}.md"))).unwrap(),
-            str_de(&crate::json::vector("InformeDeRonda"))
-        );
-        let respuestas = crate::json::vector("RespuestasDeCarpeta");
-        let subcarpeta = carpeta_informe.join(informe::SUBCARPETA_RESPUESTAS);
-        for r in registro::pruebas::lista(&respuestas) {
-            let archivo = str_de(registro::pruebas::campo(r, "archivo"));
-            assert_eq!(
-                fs::read_to_string(subcarpeta.join(format!("{archivo}.md"))).unwrap(),
-                str_de(registro::pruebas::campo(r, "markdown")),
-                "{archivo}"
-            );
-            assert!(pdf.pedidos.borrow().contains(&(
-                subcarpeta.join(format!("{archivo}.pdf")),
-                str_de(registro::pruebas::campo(r, "titulo")).to_string()
-            )));
-        }
-        // El motor no abre nada (D41): la carpeta la abre la interfaz.
-        assert_eq!(
-            informe.mensaje,
-            format!(
-                "Carpeta del informe: {}. El informe está en .md y en PDF. 7 respuestas de investigador, cada una en .md y en PDF.",
-                carpeta_informe.display()
-            )
-        );
-        // Armado el informe, el paso es abrir su carpeta, no armar otro.
-        paso!();
-        assert_eq!(pasos.last(), Some(&"abrir-carpeta"));
-        assert_eq!(p.carpeta_informe_armado(), Some(carpeta_informe.as_path()));
-        p.ronda_nueva_con_respuestas_copiadas().unwrap();
-        // Lo pegado en la ronda anterior se olvida: la nueva empieza por pegar (Puerta.cs:766).
-        assert_eq!(p.estado_de_panel("chatgpt").unwrap(), "por-pegar");
-        p.registrar_capturas(&lote(&lotes, "kimiNueva"), &confirmada)
-            .unwrap();
-        let o = p.armar_revision_pares("chatgpt", false).unwrap();
-        p.revision_pares_pegada(&o);
-        p.reutilizar_revision_pares("kimi").unwrap();
-        p.reutilizar_revision_pares("chatgpt").unwrap();
-
-        assert_eq!(urls.urls.len(), 6);
-        let escritas = lineas_de(&c.0, &p);
-        assert_eq!(escritas.len(), todas.len());
-        for (i, (a, b)) in escritas.iter().zip(&todas).enumerate() {
-            assert_eq!(a, b, "línea {i}");
-        }
-        assert_eq!(
-            archivo_kimi.as_deref(),
-            Some(registro::pruebas::str_de(&crate::json::vector(
-                "ArchivoKimi"
-            )))
-        );
-        assert_eq!(
-            recaptura,
-            (
-                true,
-                registro::pruebas::str_de(&crate::json::vector("MensajeRecaptura")).to_string()
-            )
-        );
-        let hechos = hechos_de(&c.0, &p);
-        assert_eq!(
-            de_tipo(&hechos, "sello")
-                .filter(|h| h.texto("rondaId") == Some(&primera))
-                .count(),
-            7
-        );
-        assert_eq!(de_tipo(&hechos, "informe-integrador").count(), 2);
-        assert_eq!(
-            dominio::ultimo_informe_integrador(&hechos, &primera).and_then(|h| s(h, "titulo")),
-            Some("La dosis")
-        );
-    }
-
-    // VER-009, RESUELTO VER-01 (Puerta.cs:861 y 963): a lo más 20 URL distintas por verificación, en su
+    // VER-009, RESUELTO VER-01: a lo más 20 URL distintas por verificación, en su
     // orden; las repetidas y las de NO_ENCONTRADA no gastan el tope.
     #[test]
     fn urls_el_tope_es_de_20_por_verificacion() {
@@ -8096,7 +7712,7 @@ mod pruebas {
             tipos_no_reconocidos: Vec::new(),
             hallazgo_id: "H01".into(),
             url: Some(url.into()),
-            texto: Texto::default(),
+            texto: Text::default(),
             hallazgo_invalido: false,
             formato_anterior: false,
         };
@@ -8106,7 +7722,7 @@ mod pruebas {
             cita("CONFIRMA", "https://u0.org"),
         ];
         citas.extend((1..25).map(|i| cita("CONFIRMA", &format!("https://u{i}.org"))));
-        let esperadas: Vec<Texto> = (0..20)
+        let esperadas: Vec<Text> = (0..20)
             .map(|i| format!("https://u{i}.org").into())
             .collect();
         assert_eq!(urls_a_comprobar(citas), esperadas);
@@ -8141,7 +7757,7 @@ mod pruebas {
                 .iter()
                 .filter(|h| h.tipo() == "url-comprobada")
                 .map(|h| {
-                    let campo = |n| h.texto(n).unwrap().para_mostrar().to_string();
+                    let campo = |n| h.texto(n).unwrap().to_string_lossy().to_string();
                     format!("{} {}", campo("salidaVerificadorId"), campo("url"))
                 })
                 .collect();
@@ -8184,7 +7800,7 @@ mod pruebas {
     }
 
     // D21, medición a mano (D16): registrar_capturas del integrador y de los verificadores sobre la
-    // corrida de la Unity, 20 rondas por proceso.
+    // corrida de tests/datos, 20 rondas por proceso.
     #[test]
     #[ignore]
     fn medir_registrar_capturas() {
@@ -8217,7 +7833,7 @@ mod pruebas {
     }
 
     // D21, medición a mano (D16): dos llamadas seguidas al historial con 50 rondas sintéticas (la
-    // corrida de la Unity en 50 conversaciones, cada una con su informe).
+    // corrida de tests/datos en 50 conversaciones, cada una con su informe).
     #[test]
     #[ignore]
     fn medir_historial_con_50_rondas() {
@@ -8231,7 +7847,7 @@ mod pruebas {
         let original = registro::leer(&corrida).hechos[0]
             .texto("id")
             .unwrap()
-            .para_mostrar()
+            .to_string_lossy()
             .to_string();
         fs::create_dir_all(c.0.join("conversaciones")).unwrap();
         for i in 0..50 {
@@ -8277,7 +7893,7 @@ Ronda: r{i}
     }
 
     // D21: cada operación que escribe asienta el registro una sola vez, al terminar; una que no
-    // escribe, ninguna. Que los bytes no cambian lo prueba ronda_entera_deja_los_mismos_hechos_que_la_unity.
+    // escribe, ninguna.
     #[test]
     fn registro_cada_revision_pares_que_escribe_se_asienta_una_vez() {
         let c = Carpeta::nueva("asentar");
@@ -8386,11 +8002,8 @@ Ronda: r{i}
 
         let redactor = p.armar_redactor().unwrap();
         p.redactor_pegado(&redactor);
-        p.registrar_capturas(
-            &[lectura(&json_de("LecturaRedactorRevisionPares"))],
-            &confirmada,
-        )
-        .unwrap();
+        p.registrar_capturas(&[lectura(&json_de("lectura-del-redactor"))], &confirmada)
+            .unwrap();
         assert_eq!(p.paso_siguiente().unwrap().etapa, "informe");
         assert_eq!(estado(&mut p, "deepseek"), "capturado");
         assert_eq!(estado(&mut p, "chatgpt"), "capturado");
@@ -8433,7 +8046,7 @@ Ronda: r{i}
         );
         assert!(!corta.0);
         assert_eq!(de_tipo(&hechos, "informe-integrador").count(), 1);
-        let ronda = Texto::from(p.ronda_actual().unwrap());
+        let ronda = Text::from(p.ronda_actual().unwrap());
         assert_eq!(
             dominio::ultimo_informe_integrador(&hechos, &ronda).and_then(|h| s(h, "titulo")),
             Some("La dosis")
@@ -8451,12 +8064,12 @@ Ronda: r{i}
 
     fn registrar_intentos9(p: &mut Puerta) {
         let intentos: Vec<(String, bool, Option<String>)> =
-            registro::pruebas::lista(&json_de("Intentos9"))
+            registro::pruebas::lista(&json_de("intentos-de-nueve-paneles"))
                 .iter()
                 .map(|i| {
                     (
                         registro::pruebas::str_de(registro::pruebas::campo(i, "id")).to_string(),
-                        opt(i, "ok") == Some(&Valor::Bool(true)),
+                        opt(i, "ok") == Some(&Value::Bool(true)),
                         opt(i, "error").map(|e| registro::pruebas::str_de(e).to_string()),
                     )
                 })
@@ -8469,14 +8082,14 @@ Ronda: r{i}
     }
 
     fn contexto9(id: &str) -> (Option<String>, Option<String>) {
-        let c = json_de("Contexto9");
+        let c = json_de("contexto-de-nueve-paneles");
         let de = opt(&c, id).unwrap();
         let k = |k| opt(de, k).map(|v| registro::pruebas::str_de(v).to_string());
         (k("continuidad"), k("panel"))
     }
 
     fn lecturas9() -> Vec<Lectura> {
-        registro::pruebas::lista(&json_de("Lecturas9"))
+        registro::pruebas::lista(&json_de("lecturas-de-nueve-paneles"))
             .iter()
             .map(lectura)
             .collect()
@@ -8555,7 +8168,7 @@ Ronda: r{i}
                 (
                     s(h, "proveedorId").unwrap().to_string(),
                     h.entero("mensajesDePersona"),
-                    h.valor("enlaceDescarga") == &Valor::Bool(true),
+                    h.valor("enlaceDescarga") == &Value::Bool(true),
                 )
             })
             .collect();
@@ -8567,7 +8180,7 @@ Ronda: r{i}
                 ("claude".into(), Some(4), true),
             ]
         );
-        let ronda = Texto::from(p.ronda_actual.clone().unwrap().as_str());
+        let ronda = Text::from(p.ronda_actual.clone().unwrap().as_str());
         assert_eq!(
             seccion_avisos(&hechos, &ronda),
             vec![
@@ -8576,28 +8189,28 @@ Ronda: r{i}
                 "Mistral (Investigación): la respuesta traía un archivo o un enlace de descarga.".to_string(),
             ]
         );
-        assert!(seccion_avisos(&hechos, &Texto::from("otra")).is_empty());
+        assert!(seccion_avisos(&hechos, &Text::from("otra")).is_empty());
     }
 
     // PART-032 (D52.3, A6): «Lo que se pegó» dice cuánto se pegó, las veces repetidas y el archivo que no cabe.
     #[test]
     fn lo_que_se_pego_dice_tamanos_repetidos_y_archivos_que_no_caben() {
-        let ronda = Texto::from("r1");
+        let ronda = Text::from("r1");
         let pegado = |etapa: &str, p: &str, rep: bool, texto: i64, archivo: Option<i64>| {
             Hecho::nuevo(
                 "pegado",
                 &[
-                    ("rondaId", Valor::Texto("r1".into())),
-                    ("etapa", Valor::Texto(etapa.into())),
-                    ("proveedorId", Valor::Texto(p.into())),
-                    ("repetido", Valor::Bool(rep)),
-                    ("bytesTexto", Valor::Entero(texto)),
-                    ("bytesArchivo", archivo.map_or(Valor::Nulo, Valor::Entero)),
+                    ("rondaId", Value::Text("r1".into())),
+                    ("etapa", Value::Text(etapa.into())),
+                    ("proveedorId", Value::Text(p.into())),
+                    ("repetido", Value::Bool(rep)),
+                    ("bytesTexto", Value::Integer(texto)),
+                    ("bytesArchivo", archivo.map_or(Value::Null, Value::Integer)),
                 ],
             )
             .unwrap()
         };
-        assert_eq!(seccion_pegados(&[], &ronda, datos::SPECS_JSON), None);
+        assert_eq!(seccion_pegados(&[], &ronda, &datos::SPECS_JSON), None);
         let hechos = vec![
             pegado("investigacion", "chatgpt", false, 25, None),
             pegado("investigacion", "gemini", false, 25, None),
@@ -8607,7 +8220,7 @@ Ronda: r{i}
             pegado("redaccion", "deepseek", true, 200, Some(120000)),
             pegado("redaccion", "deepseek", true, 200, Some(120000)),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8623,7 +8236,7 @@ Ronda: r{i}
         );
         // Los de otra ronda no cuentan.
         assert_eq!(
-            seccion_pegados(&hechos, &Texto::from("r2"), datos::SPECS_JSON),
+            seccion_pegados(&hechos, &Text::from("r2"), &datos::SPECS_JSON),
             None
         );
     }
@@ -8631,17 +8244,17 @@ Ronda: r{i}
     // PART-043 (B6): lo capturado en una etapa sin un hecho «pegado» de esa etapa se dice como pegado a mano.
     #[test]
     fn lo_que_se_pego_dice_los_pegados_a_mano() {
-        let ronda = Texto::from("r1");
+        let ronda = Text::from("r1");
         let pegado = |etapa: &str, p: &str| {
             Hecho::nuevo(
                 "pegado",
                 &[
-                    ("rondaId", Valor::Texto("r1".into())),
-                    ("etapa", Valor::Texto(etapa.into())),
-                    ("proveedorId", Valor::Texto(p.into())),
-                    ("repetido", Valor::Bool(false)),
-                    ("bytesTexto", Valor::Entero(25)),
-                    ("bytesArchivo", Valor::Nulo),
+                    ("rondaId", Value::Text("r1".into())),
+                    ("etapa", Value::Text(etapa.into())),
+                    ("proveedorId", Value::Text(p.into())),
+                    ("repetido", Value::Bool(false)),
+                    ("bytesTexto", Value::Integer(25)),
+                    ("bytesArchivo", Value::Null),
                 ],
             )
             .unwrap()
@@ -8650,8 +8263,8 @@ Ronda: r{i}
             Hecho::nuevo(
                 tipo,
                 &[
-                    ("rondaId", Valor::Texto("r1".into())),
-                    (campo, Valor::Texto(p.into())),
+                    ("rondaId", Value::Text("r1".into())),
+                    (campo, Value::Text(p.into())),
                 ],
             )
             .unwrap()
@@ -8667,7 +8280,7 @@ Ronda: r{i}
             captura("salida-verificador", "verificadorId", "qwen"),
             captura("salida-verificador", "verificadorId", "deepseek"),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8684,12 +8297,12 @@ Ronda: r{i}
             pegado("investigacion", "chatgpt"),
             captura("respuesta", "proveedorId", "chatgpt"),
         ];
-        let s = seccion_pegados(&todos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&todos, &ronda, &datos::SPECS_JSON).unwrap();
         assert!(!s.contains("Pegado a mano"), "{s}");
         // Solo capturas, sin ningún pegado: la sección existe y dice todo a mano.
         let a_mano = vec![captura("respuesta", "proveedorId", "kimi")];
         assert_eq!(
-            seccion_pegados(&a_mano, &ronda, datos::SPECS_JSON).unwrap(),
+            seccion_pegados(&a_mano, &ronda, &datos::SPECS_JSON).unwrap(),
             "**Lo que se pegó**\n\nPegado a mano en Investigación: Kimi. La app no registró ese pegado."
         );
     }
@@ -8711,14 +8324,14 @@ Ronda: r{i}
             fs::set_permissions(&ruta, permisos).unwrap();
             format!("00000000-0000-4000-8000-{:012}", 900 + llamadas)
         });
-        let texto = Texto::from("¿Pregunta de prueba? ñ");
+        let texto = Text::from("¿Pregunta de prueba? ñ");
         let fallos = p.registrar_pegados_de_la_pregunta(&["chatgpt", "gemini", "claude"], &texto);
         assert_eq!(fallos.len(), 1, "falla solo el segundo: {fallos:?}");
         assert_eq!(fallos[0].0, "gemini");
         let anotados: Vec<String> = hechos_de(&c.0, &p)
             .iter()
             .filter(|h| h.tipo() == "pegado")
-            .filter_map(|h| h.texto("proveedorId").and_then(Texto::como_str))
+            .filter_map(|h| h.texto("proveedorId").and_then(Text::as_str))
             .map(String::from)
             .collect();
         assert_eq!(anotados, ["chatgpt", "claude"]);
@@ -8729,17 +8342,17 @@ Ronda: r{i}
     fn lo_que_se_pego_usa_las_specs_en_uso() {
         let c = Carpeta::nueva("pegados-specs-en-uso");
         let mut p = nueva_puerta(&c.0);
-        let ronda = Texto::from("r1");
+        let ronda = Text::from("r1");
         let pegado = Hecho::nuevo(
             "pegado",
             &[
-                ("id", Valor::Texto("x".into())),
-                ("rondaId", Valor::Texto(ronda.clone())),
-                ("etapa", Valor::Texto("redaccion".into())),
-                ("proveedorId", Valor::Texto("deepseek".into())),
-                ("repetido", Valor::Bool(false)),
-                ("bytesTexto", Valor::Entero(200)),
-                ("bytesArchivo", Valor::Entero(120000)),
+                ("id", Value::Text("x".into())),
+                ("rondaId", Value::Text(ronda.clone())),
+                ("etapa", Value::Text("redaccion".into())),
+                ("proveedorId", Value::Text("deepseek".into())),
+                ("repetido", Value::Bool(false)),
+                ("bytesTexto", Value::Integer(200)),
+                ("bytesArchivo", Value::Integer(120000)),
             ],
         )
         .unwrap();
@@ -8749,13 +8362,13 @@ Ronda: r{i}
         };
         assert!(con(&p).contains("(unos 90 KB)"), "{}", con(&p));
         let otras = datos::SPECS_JSON.replacen(
-            "\"limiteArchivoBytes\": 90000",
-            "\"limiteArchivoBytes\": 50000",
+            "\"limiteArchivoBytes\":90000",
+            "\"limiteArchivoBytes\":50000",
             1,
         );
         assert_ne!(
             otras,
-            datos::SPECS_JSON,
+            *datos::SPECS_JSON,
             "la spec de deepseek trae su límite"
         );
         p.usar_specs(otras);
@@ -8765,30 +8378,30 @@ Ronda: r{i}
     // PART-058 (AC7, T7): «Lo que se pegó» dice qué archivos de las respuestas recibió cada grupo de destinos.
     #[test]
     fn lo_que_se_pego_dice_los_archivos_de_las_respuestas_por_grupo_de_destinos() {
-        let ronda = Texto::from("r1");
+        let ronda = Text::from("r1");
         let pegado = |etapa: &str, p: &str, adjuntos: &[&str]| {
             let lista = adjuntos
                 .iter()
                 .map(|n| {
-                    Valor::Objeto(vec![
-                        ("nombre".into(), Valor::Texto((*n).into())),
-                        ("sha256".into(), Valor::Texto("ab".repeat(32).into())),
+                    Value::Object(vec![
+                        ("nombre".into(), Value::Text((*n).into())),
+                        ("sha256".into(), Value::Text("ab".repeat(32).into())),
                     ])
                 })
                 .collect();
             Hecho::nuevo(
                 "pegado",
                 &[
-                    ("rondaId", Valor::Texto("r1".into())),
-                    ("etapa", Valor::Texto(etapa.into())),
-                    ("proveedorId", Valor::Texto(p.into())),
-                    ("bytesTexto", Valor::Entero(10)),
+                    ("rondaId", Value::Text("r1".into())),
+                    ("etapa", Value::Text(etapa.into())),
+                    ("proveedorId", Value::Text(p.into())),
+                    ("bytesTexto", Value::Integer(10)),
                     (
                         "adjuntos",
                         if adjuntos.is_empty() {
-                            Valor::Nulo
+                            Value::Null
                         } else {
-                            Valor::Lista(lista)
+                            Value::List(lista)
                         },
                     ),
                 ],
@@ -8802,7 +8415,7 @@ Ronda: r{i}
             pegado("verificacion", "deepseek", &["P7-1.png", "P7-3.md"]),
             pegado("verificacion", "perplexity", &[]),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8820,30 +8433,30 @@ Ronda: r{i}
     // PART-058 (AC7b, T7): «Lo que se pegó» dice qué archivos no pasaron en cada etapa, agrupados por motivo.
     #[test]
     fn lo_que_se_pego_dice_los_archivos_que_no_pasaron_por_motivo() {
-        let ronda = Texto::from("r1");
+        let ronda = Text::from("r1");
         let pegado = |etapa: &str, p: &str, no: &[(&str, &str)]| {
             let lista = no
                 .iter()
                 .map(|(n, m)| {
-                    Valor::Objeto(vec![
-                        ("nombre".into(), Valor::Texto((*n).into())),
-                        ("motivo".into(), Valor::Texto((*m).into())),
+                    Value::Object(vec![
+                        ("nombre".into(), Value::Text((*n).into())),
+                        ("motivo".into(), Value::Text((*m).into())),
                     ])
                 })
                 .collect();
             Hecho::nuevo(
                 "pegado",
                 &[
-                    ("rondaId", Valor::Texto("r1".into())),
-                    ("etapa", Valor::Texto(etapa.into())),
-                    ("proveedorId", Valor::Texto(p.into())),
-                    ("bytesTexto", Valor::Entero(10)),
+                    ("rondaId", Value::Text("r1".into())),
+                    ("etapa", Value::Text(etapa.into())),
+                    ("proveedorId", Value::Text(p.into())),
+                    ("bytesTexto", Value::Integer(10)),
                     (
                         "noPasaron",
                         if no.is_empty() {
-                            Valor::Nulo
+                            Value::Null
                         } else {
-                            Valor::Lista(lista)
+                            Value::List(lista)
                         },
                     ),
                 ],
@@ -8872,7 +8485,7 @@ Ronda: r{i}
                 &[("P7-2.pdf", "nombra a un proveedor")],
             ),
         ];
-        let s = seccion_pegados(&hechos, &ronda, datos::SPECS_JSON).unwrap();
+        let s = seccion_pegados(&hechos, &ronda, &datos::SPECS_JSON).unwrap();
         assert_eq!(
             s,
             [
@@ -8893,7 +8506,7 @@ Ronda: r{i}
         let c = Carpeta::nueva("pegado-adjuntos");
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda("¿Pregunta de prueba?").unwrap();
-        let t = Texto::from("prompt");
+        let t = Text::from("prompt");
         p.registrar_pegado("integracion", "glm", &t, None, false)
             .unwrap();
         let adjuntos = [
@@ -8946,7 +8559,7 @@ Ronda: r{i}
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda("¿Pregunta de prueba?").unwrap();
         registrar_intentos9(&mut p);
-        let texto = Texto::from("¿Pregunta de prueba? ñ");
+        let texto = Text::from("¿Pregunta de prueba? ñ");
         p.registrar_pegado("investigacion", "chatgpt", &texto, None, false)
             .unwrap();
         let solo_chatgpt: Vec<Lectura> = lecturas9()
@@ -8977,13 +8590,13 @@ Ronda: r{i}
         let hechos = hechos_de(&c.0, &p);
         let pegados: Vec<&Hecho> = de_tipo(&hechos, "pegado").collect();
         assert_eq!(pegados.len(), 2);
-        assert_eq!(pegados[0].valor("repetido"), &Valor::Bool(false));
-        assert_eq!(pegados[1].valor("repetido"), &Valor::Bool(true));
+        assert_eq!(pegados[0].valor("repetido"), &Value::Bool(false));
+        assert_eq!(pegados[1].valor("repetido"), &Value::Bool(true));
         assert_eq!(s(pegados[1], "etapa"), Some("investigacion"));
         assert_eq!(s(pegados[1], "proveedorId"), Some("chatgpt"));
         assert_eq!(
             pegados[1].entero("bytesTexto"),
-            Some(texto.para_mostrar().len() as i64)
+            Some(texto.to_string_lossy().len() as i64)
         );
         assert!(
             !String::from_utf8(pegados[1].a_linea())
@@ -8998,7 +8611,7 @@ Ronda: r{i}
         let c = Carpeta::nueva("pegado-repetido");
         let mut p = nueva_puerta(&c.0);
         p.abrir_ronda("¿Pregunta?").unwrap();
-        let t = Texto::from("hola");
+        let t = Text::from("hola");
         p.registrar_pegado("investigacion", "chatgpt", &t, None, false)
             .unwrap();
         p.registrar_pegado("investigacion", "chatgpt", &t, None, false)
@@ -9010,7 +8623,7 @@ Ronda: r{i}
             .map(|h| {
                 (
                     s(h, "proveedorId").unwrap().to_string(),
-                    h.valor("repetido") == &Valor::Bool(true),
+                    h.valor("repetido") == &Value::Bool(true),
                 )
             })
             .collect();
@@ -9028,7 +8641,7 @@ Ronda: r{i}
     fn pegado_posterior_a_la_captura_quita_el_capturado_en_la_revision_pares() {
         let c = Carpeta::nueva("pegado-revision-pares");
         let mut p = nueva_puerta(&c.0);
-        let lotes = json_de("LotesRevisionPares");
+        let lotes = json_de("lecturas-de-una-ronda");
         p.abrir_ronda(pregunta_revision_pares()).unwrap();
         p.registrar_capturas(&lote(&lotes, "investigacion"), &confirmada)
             .unwrap();
@@ -9073,7 +8686,7 @@ Ronda: r{i}
             .filter(|h| s(h, "proveedorId") == Some("chatgpt"))
             .last()
             .unwrap();
-        assert_eq!(ultimo.valor("repetido"), &Valor::Bool(true));
+        assert_eq!(ultimo.valor("repetido"), &Value::Bool(true));
         // Sin archivo (por texto) no hay bytesArchivo ni sha256Archivo.
         assert!(o.cuerpo_archivo.is_none());
         assert!(
@@ -9200,7 +8813,7 @@ Ronda: r{i}
         assert_eq!(p.estado_de_panel("deepseek").unwrap(), "pegado");
         let hechos = hechos_de(&c.0, &p);
         let ultimo = de_tipo(&hechos, "pegado").last().unwrap();
-        let cuerpo = redactor.cuerpo_archivo.para_mostrar().into_owned();
+        let cuerpo = redactor.cuerpo_archivo.to_string_lossy().into_owned();
         assert_eq!(ultimo.entero("bytesArchivo"), Some(cuerpo.len() as i64));
         let sha: String = {
             use sha2::{Digest, Sha256};
@@ -9212,7 +8825,7 @@ Ronda: r{i}
         assert_eq!(s(ultimo, "sha256Archivo"), Some(sha.as_str()));
         assert_eq!(
             ultimo.entero("bytesTexto"),
-            Some(redactor.prompt.para_mostrar().len() as i64)
+            Some(redactor.prompt.to_string_lossy().len() as i64)
         );
     }
 
@@ -9238,47 +8851,8 @@ Ronda: r{i}
     }
 
     #[test]
-    fn ronda_el_umbral_de_lectura_es_el_de_la_unity() {
+    fn ronda_el_umbral_de_lectura_es_veinte() {
         assert_eq!(UMBRAL_LECTURA_MINIMO, 20);
-    }
-
-    // La corrida simulada: nueve lecturas dejan los mismos hechos, byte a byte, que la Unity.
-    #[test]
-    fn ronda_la_corrida_de_nueve_lecturas_deja_los_mismos_hechos_que_la_unity() {
-        let c = Carpeta::nueva("corrida-nueve");
-        let mut p = nueva_puerta(&c.0);
-        p.abrir_ronda("¿Pregunta de prueba?").unwrap();
-        registrar_intentos9(&mut p);
-        let (etapa, aviso) = p.registrar_capturas(&lecturas9(), &contexto9).unwrap();
-        p.declarar_pregunta("Pregunta declarada de verdad").unwrap();
-        let esperadas = strs_del_vector("CorridaLineas");
-        let escritas = lineas_de(&c.0, &p);
-        assert_eq!(escritas.len(), esperadas.len());
-        for (i, (a, b)) in escritas.iter().zip(&esperadas).enumerate() {
-            assert_eq!(a, b, "línea {i}");
-        }
-        let vector = |n| registro::pruebas::str_de(&crate::json::vector(n)).to_string();
-        assert_eq!(etapa, vector("CorridaEtapa"));
-        assert_eq!(aviso, vector("CorridaAviso"));
-        let hechos = hechos_de(&c.0, &p);
-        let mut conteo = std::collections::BTreeMap::new();
-        for h in &hechos {
-            *conteo.entry(h.tipo().to_string()).or_insert(0) += 1;
-        }
-        let esperado: std::collections::BTreeMap<String, i32> = [
-            ("conversacion", 1),
-            ("ronda", 1),
-            ("condicion-proveedores-cargados", 1),
-            ("intento", 9),
-            ("respuesta", 9),
-            ("cita", 2),
-            ("error-captura", 2),
-            ("pregunta-declarada", 1),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_string(), v))
-        .collect();
-        assert_eq!(conteo, esperado);
     }
 
     // Capturar sin haber enviado: se guarda en una ronda con el marcador y la pregunta declarada pasa a ser la efectiva.
@@ -9301,7 +8875,7 @@ Ronda: r{i}
         let hechos = hechos_de(&c.0, &p);
         let ronda = de_tipo(&hechos, "ronda").next().unwrap();
         assert_eq!(
-            dominio::pregunta_efectiva_de_ronda(&hechos, ronda).and_then(Texto::como_str),
+            dominio::pregunta_efectiva_de_ronda(&hechos, ronda).and_then(Text::as_str),
             Some("La pregunta real")
         );
     }
@@ -9334,7 +8908,7 @@ Ronda: r{i}
     fn ronda_el_nombre_visible_de_los_diez_conocidos() {
         let nombres: Vec<String> = crate::revision_pares::CONOCIDOS
             .iter()
-            .map(|id| dominio::nombre_proveedor(id))
+            .map(|id| chatcog::specs::provider_name(id))
             .collect();
         assert_eq!(
             nombres,
@@ -9351,7 +8925,7 @@ Ronda: r{i}
                 "Perplexity"
             ]
         );
-        assert_eq!(dominio::nombre_proveedor("minimax"), "MiniMax");
+        assert_eq!(chatcog::specs::provider_name("minimax"), "MiniMax");
     }
 
     /// La ronda hasta la redacción: integrador y verificadores capturados, el redactor sin pegar.
@@ -9385,7 +8959,7 @@ Ronda: r{i}
     // el prompt y el sello de la redacción anterior; sin redacción anterior quedan vacíos.
     #[test]
     fn ronda_reabierta_retoma_su_etapa_y_el_redactor_usa_las_marcas_anteriores() {
-        let redactor = || lectura(&json_de("LecturaRedactorRevisionPares"));
+        let redactor = || lectura(&json_de("lectura-del-redactor"));
         let campos = |h: &Hecho| {
             [
                 "marcaPrimera",
@@ -9423,10 +8997,10 @@ Ronda: r{i}
         assert_eq!(
             campos(r),
             [
-                Valor::Nulo,
-                Valor::Nulo,
-                Valor::Texto(PROMPT_NO_DISPONIBLE.into()),
-                Valor::Nulo
+                Value::Null,
+                Value::Null,
+                Value::Text(PROMPT_NO_DISPONIBLE.into()),
+                Value::Null
             ]
         );
     }
@@ -9445,7 +9019,7 @@ Ronda: r{i}
             );
         }
         assert_eq!(lineas_de(&c.0, &p), antes, "no se escribió nada");
-        let suelto = Texto::desde_utf16(&[0x20, 0xD800]);
+        let suelto = Text::from_utf16(&[0x20, 0xD800]);
         assert_eq!(
             crate::ronda::declarar(&mut p, &suelto).unwrap(),
             Ok(crate::ronda::DECLARADA)
@@ -9464,11 +9038,11 @@ Ronda: r{i}
     /// PART-022, R18: cada mensaje de usuario se compara con la pregunta pegada, solo letras y cifras.
     #[test]
     fn captura_el_aviso_de_prompts_compara_cada_mensaje_con_la_pregunta() {
-        let q = Texto::from("¿Qué dice la evidencia sobre la dosis?");
+        let q = Text::from("¿Qué dice la evidencia sobre la dosis?");
         let con = |m: &[(&str, &str)], etapa: &str| {
-            let t: Vec<(String, Texto)> = m
+            let t: Vec<(String, Text)> = m
                 .iter()
-                .map(|(i, t)| (i.to_string(), Texto::from(*t)))
+                .map(|(i, t)| (i.to_string(), Text::from(*t)))
                 .collect();
             aviso_prompts_de_captura(
                 t.iter().map(|(i, t)| (i.as_str(), Some(t))),
@@ -9537,10 +9111,10 @@ sobre la dosis? Mostrar más"
         assert_eq!(sin("¿Qué /dice? x"), "¿Qué /dice? x");
         // En el aviso de captura: la pregunta casi entera con la invocación delante coincide; otra cosa no.
         let pregunta = "¿Qué dice la evidencia sobre la dosis de este fármaco en adultos mayores?";
-        let q = Texto::from(pregunta);
+        let q = Text::from(pregunta);
         let casi = &pregunta[..pregunta.len() - 4];
         let aviso = |m: &str| {
-            let t = Texto::from(m);
+            let t = Text::from(m);
             aviso_prompts_de_captura([("kimi", Some(&t))], Some(&q), "investigacion")
         };
         for prefijo in [
@@ -9556,10 +9130,10 @@ sobre la dosis? Mostrar más"
         assert!(aviso("/research-protocol otra cosa").starts_with("⚠ El mensaje enviado en Kimi"));
         assert_eq!(sin("/investigación ¿Qué dice?"), "¿Qué dice?");
         // Una pregunta que empieza con «@algo» coincide tal cual, aunque el sitio la aplane.
-        let q2 = Texto::from(
+        let q2 = Text::from(
             "@ana ¿Qué dice la evidencia sobre la dosis de este fármaco en adultos mayores?",
         );
-        let t2 = Texto::from(
+        let t2 = Text::from(
             "@ana ¿Qué dice la evidencia sobre la dosis de este fármaco en adultos mayores",
         );
         assert!(

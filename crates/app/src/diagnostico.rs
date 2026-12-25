@@ -203,7 +203,7 @@ mod pruebas {
         let lineas: Vec<_> = t.lines().collect();
         assert_eq!(lineas.len(), 2);
         for l in &lineas {
-            assert!(nucleo::json::leer(l).is_some(), "no es JSON: {l}");
+            assert!(chatcog::json::parse(l).is_some(), "no es JSON: {l}");
         }
         assert!(lineas[0].contains("\"ev\":\"inicio\"") && lineas[0].contains("\"ancho\":1280"));
         assert!(lineas[1].contains("\"ok\":false") && lineas[1].contains("\"x\":null"));

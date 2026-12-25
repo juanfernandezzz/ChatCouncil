@@ -7,9 +7,11 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::SystemTime;
 
+use chatcog::channel;
 use nucleo::puerta::Puerta;
 use nucleo::ronda::{self, RolesElegidos};
-use paneles::{Respuesta, canal};
+
+use crate::del_motor::EnTexto;
 
 type Orden = Box<dyn FnOnce(&mut Puerta) + Send>;
 
@@ -37,7 +39,7 @@ impl HiloNucleo {
         pool: Vec<String>,
     ) -> HiloNucleo {
         let (ordenes, recibir) = mpsc::channel::<Orden>();
-        let specs = nucleo::datos::specs_en_uso(&datos);
+        let specs = chatcog::specs::from_folder(&datos);
         let hilo = std::thread::Builder::new()
             .name("nucleo".into())
             .spawn(move || {
@@ -73,19 +75,26 @@ impl HiloNucleo {
     }
 
     /// Manda una orden a la Puerta. Si el hilo ya no está, la respuesta llega como error.
-    pub fn pedir<T: Send + 'static>(
+    pub fn pedir<T: Send + 'static, F: FnOnce(&mut Puerta) -> T + Send + 'static>(
         &self,
-        orden: impl FnOnce(&mut Puerta) -> T + Send + 'static,
-    ) -> Respuesta<T> {
-        let (enviar, respuesta) = canal();
-        match &self.ordenes {
+        orden: F,
+    ) -> impl Future<Output = Result<T, String>> + use<T, F> {
+        let (enviar, respuesta) = channel();
+        // La orden sale ya, aunque nadie espere la respuesta.
+        let sin_hilo = match &self.ordenes {
             // Si el hilo ya terminó, la orden se suelta sin correr y la respuesta llega como error.
             Some(ordenes) => {
-                let _ = ordenes.send(Box::new(move |p| enviar.enviar(orden(p))));
+                let _ = ordenes.send(Box::new(move |p| enviar.send(orden(p))));
+                None
             }
-            None => enviar.fallar(self.error.clone()),
+            None => Some(self.error.clone()),
+        };
+        async move {
+            match sin_hilo {
+                Some(e) => Err(e),
+                None => respuesta.await.en_texto(),
+            }
         }
-        respuesta
     }
 }
 
@@ -118,11 +127,12 @@ mod pruebas {
         }
     }
 
-    fn esperar<T>(mut r: paneles::Respuesta<T>) -> Result<T, String> {
+    fn esperar<T>(r: impl Future<Output = T>) -> T {
+        let mut r = std::pin::pin!(r);
         let waker = Waker::from(Arc::new(Despertador(std::thread::current())));
         let mut cx = Context::from_waker(&waker);
         loop {
-            match std::pin::Pin::new(&mut r).poll(&mut cx) {
+            match r.as_mut().poll(&mut cx) {
                 Poll::Ready(v) => return v,
                 Poll::Pending => std::thread::park(),
             }
@@ -145,8 +155,10 @@ mod pruebas {
             .pedir(move |_| {
                 drop(adentro.lock().unwrap().take());
             });
-        let r = esperar(orden.con_techo(std::time::Duration::from_secs(5), "se trabó".into()));
-        assert_eq!(r, Ok(()));
+        let (enviar, recibir) = std::sync::mpsc::channel();
+        std::thread::spawn(move || enviar.send(esperar(orden)));
+        let r = recibir.recv_timeout(std::time::Duration::from_secs(5));
+        assert_eq!(r.expect("se trabó"), Ok(()));
         let _ = std::fs::remove_dir_all(&datos);
     }
 

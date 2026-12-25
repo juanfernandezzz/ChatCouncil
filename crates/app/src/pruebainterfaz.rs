@@ -26,7 +26,7 @@ const INVESTIGADORES_ESPERADOS: [&str; 6] =
     ["gemini", "chatgpt", "claude", "grok", "mistral", "muse"];
 
 async fn esperar(ms: u64) {
-    let _ = paneles::dormir(Duration::from_millis(ms)).await;
+    let _ = chatcog::sleep(Duration::from_millis(ms)).await;
 }
 
 /// Espera hasta que la condición se cumpla o pase el límite.
@@ -207,7 +207,7 @@ async fn comprobar_los_elegir(a: &mut Anotador, i: &Rc<Interfaz>) {
     let de_clase = |clase: &str| -> Vec<String> {
         let mut v: Vec<String> = nucleo::datos::ids_de_clase(&i.specs, clase)
             .iter()
-            .map(|id| nucleo::dominio::nombre_proveedor(id))
+            .map(|id| chatcog::specs::provider_name(id))
             .collect();
         v.sort();
         v
@@ -861,7 +861,7 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let sin_riel = ui.get_compacta() && !ui.get_riel_visible();
     ui.set_cajon_abierto(true);
     esperar(200).await;
-    let apartada = i.panel_visible().is_some_and(|p| p.rect_real().0 < 0);
+    let apartada = i.panel_visible().is_some_and(|p| p.real_rect().0 < 0);
     ui.invoke_ir(SharedString::from("historial"));
     esperar(50).await;
     a.anotar(
@@ -1123,37 +1123,30 @@ async fn fase3(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
             .map(|f| f.estado.to_string())
             .unwrap_or_default()
     };
-    let poner_zoom = |z: i64| {
-        if let Some(r) = i.ronda.borrow().as_ref() {
-            r.pagina.borrow_mut().insert(
-                id_visible.clone(),
-                paneles::EstadoPagina {
-                    generando: None,
-                    fin: None,
-                    zoom: Some(z),
-                },
+    // La página informa outerWidth / innerWidth: se fijan los dos y el sondeo de la Ronda (cada 1,5 s) lo lee.
+    let con_ancho = async |afuera: i64, ve: &dyn Fn(&str) -> bool| {
+        if let Some(p) = i.panel_de(&id_visible) {
+            let js = format!(
+                "window.__anchos ??= ['outerWidth', 'innerWidth'].map((k) => [k, Object.getOwnPropertyDescriptor(window, k)]); Object.defineProperty(window, 'outerWidth', {{ value: {afuera}, configurable: true }}); Object.defineProperty(window, 'innerWidth', {{ value: 100, configurable: true }}); 'ok'"
             );
+            let _ = p.run_script(&js).await;
         }
-        i.refrescar();
+        let mut estado = String::new();
+        for _ in 0..50 {
+            esperar(200).await;
+            estado = estado_fila(i);
+            if ve(&estado) {
+                break;
+            }
+        }
+        estado
     };
-    // El sondeo de la Ronda reescribe el estado de la página cada 1,5 s: se reintenta hasta que una lectura lo vea.
-    let mut con_zoom = String::new();
-    for _ in 0..10 {
-        poner_zoom(110);
-        esperar(300).await;
-        con_zoom = estado_fila(i);
-        if con_zoom.ends_with(" · Zoom 110 %") {
-            break;
-        }
-    }
-    let mut sin_zoom = String::new();
-    for _ in 0..10 {
-        poner_zoom(100);
-        esperar(300).await;
-        sin_zoom = estado_fila(i);
-        if !sin_zoom.contains("Zoom") {
-            break;
-        }
+    let con_zoom = con_ancho(110, &|e| e.ends_with(" · Zoom 110 %")).await;
+    let sin_zoom = con_ancho(100, &|e| !e.contains("Zoom")).await;
+    if let Some(p) = i.panel_de(&id_visible) {
+        let _ = p
+            .run_script("window.__anchos.forEach(([k, d]) => Object.defineProperty(window, k, d)); delete window.__anchos; 'ok'")
+            .await;
     }
     a.anotar(
         con_zoom.ends_with(" · Zoom 110 %") && !sin_zoom.contains("Zoom"),

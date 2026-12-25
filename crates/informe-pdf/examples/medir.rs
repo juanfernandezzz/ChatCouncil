@@ -1,14 +1,14 @@
 //! Medición orientativa de D16: tiempo de convertir un .md a PDF Carta, tres corridas (la primera incluye el
 //! arranque en frío de fuentes y biblioteca). Uso: cargo run --release -p informe-pdf --example medir -- <ruta.md>
-use nucleo::texto::Texto;
+use chatcog::Text;
 use std::time::Instant;
 
 fn main() {
     let ruta = std::env::args().nth(1).expect("ruta del .md");
-    let md = Texto::from(std::fs::read_to_string(&ruta).expect("el .md"));
+    let md = Text::from(std::fs::read_to_string(&ruta).expect("el .md"));
     println!(
         "md: {} bytes; fuentes incrustadas: {} bytes",
-        md.para_mostrar().len(),
+        md.to_string_lossy().len(),
         informe_pdf::bytes_de_fuentes()
     );
     let mut ms = Vec::new();

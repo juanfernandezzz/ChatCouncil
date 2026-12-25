@@ -2,8 +2,8 @@
 //! Unity: el consejo, la apariencia y los textos de la sección. Todo vive en archivos de la carpeta
 //! de datos, fuera del registro (INV-AJU-001). Dibujar y navegar es de la interfaz (E7).
 
-use crate::json::{self, Valor};
 use crate::ronda::{self, RolesElegidos};
+use chatcog::json::{self, Value};
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -197,22 +197,18 @@ impl Default for Apariencia {
 
 /// AJU-007: sin archivo, ilegible o con un valor de otro tipo, las del sistema; nunca un error.
 pub fn leer_apariencia(contenido: Option<&str>) -> Apariencia {
-    let Some(Valor::Objeto(o)) = contenido.and_then(json::leer) else {
+    let Some(Value::Object(o)) = contenido.and_then(json::parse) else {
         return Apariencia::default();
     };
-    let campo = |n: &str| {
-        o.iter()
-            .find(|(k, _)| k.como_str() == Some(n))
-            .map(|x| &x.1)
-    };
+    let campo = |n: &str| o.iter().find(|(k, _)| k.as_str() == Some(n)).map(|x| &x.1);
     let tema = match campo("tema") {
         // Una lista o un objeto donde va el tema: el archivo entero no vale, como en la Unity.
-        Some(Valor::Lista(_) | Valor::Objeto(_)) => return Apariencia::default(),
-        Some(Valor::Texto(t)) => TEMAS.iter().find(|x| t.como_str() == Some(x)),
+        Some(Value::List(_) | Value::Object(_)) => return Apariencia::default(),
+        Some(Value::Text(t)) => TEMAS.iter().find(|x| t.as_str() == Some(x)),
         _ => None,
     };
     let texto = match campo("texto") {
-        Some(Valor::Entero(n)) if TAMANOS.contains(n) => *n,
+        Some(Value::Integer(n)) if TAMANOS.contains(n) => *n,
         _ => TAMANOS[0],
     };
     Apariencia {
@@ -240,7 +236,7 @@ pub fn guardar_apariencia(carpeta_datos: &Path, a: Apariencia) -> io::Result<()>
         write!(f, "{{\"tema\":\"{}\",\"texto\":{}", a.tema, a.texto)?;
         if !orden.is_empty() {
             let mut b = b",\"orden\":".to_vec();
-            json::escribir(&lista_de(&orden), &mut b);
+            json::write(&lista_de(&orden), &mut b);
             f.write_all(&b)?;
         }
         write!(f, "}}")
@@ -250,14 +246,14 @@ pub fn guardar_apariencia(carpeta_datos: &Path, a: Apariencia) -> io::Result<()>
 /// PART-059 (AC5): el orden de la lista de paneles («orden» en apariencia.json), para todas las rondas. Sin el
 /// campo, o con otra cosa en su lugar, vacío: nunca un error.
 pub fn leer_orden(contenido: Option<&str>) -> Vec<String> {
-    let Some(Valor::Objeto(o)) = contenido.and_then(json::leer) else {
+    let Some(Value::Object(o)) = contenido.and_then(json::parse) else {
         return Vec::new();
     };
-    match o.iter().find(|(k, _)| k.como_str() == Some("orden")) {
-        Some((_, Valor::Lista(l))) => l
+    match o.iter().find(|(k, _)| k.as_str() == Some("orden")) {
+        Some((_, Value::List(l))) => l
             .iter()
             .filter_map(|v| match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
+                Value::Text(t) => t.as_str().map(str::to_string),
                 _ => None,
             })
             .collect(),
@@ -283,11 +279,11 @@ pub fn con_orden(anterior: &[String], filas: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn lista_de(orden: &[String]) -> Valor {
-    Valor::Lista(
+fn lista_de(orden: &[String]) -> Value {
+    Value::List(
         orden
             .iter()
-            .map(|id| Valor::Texto(id.as_str().into()))
+            .map(|id| Value::Text(id.as_str().into()))
             .collect(),
     )
 }
@@ -295,16 +291,16 @@ fn lista_de(orden: &[String]) -> Valor {
 /// PART-059 (AC5): agrega o cambia solo «orden» en apariencia.json; los demás campos quedan como estaban.
 pub fn guardar_orden(carpeta_datos: &Path, orden: &[String]) -> io::Result<()> {
     let ruta = carpeta_datos.join(ARCHIVO_APARIENCIA);
-    let mut o = match leer_si_existe(&ruta)?.as_deref().and_then(json::leer) {
-        Some(Valor::Objeto(o)) => o,
+    let mut o = match leer_si_existe(&ruta)?.as_deref().and_then(json::parse) {
+        Some(Value::Object(o)) => o,
         _ => Vec::new(),
     };
-    match o.iter_mut().find(|(k, _)| k.como_str() == Some("orden")) {
+    match o.iter_mut().find(|(k, _)| k.as_str() == Some("orden")) {
         Some((_, v)) => *v = lista_de(orden),
         None => o.push(("orden".into(), lista_de(orden))),
     }
     let mut b = Vec::new();
-    json::escribir(&Valor::Objeto(o), &mut b);
+    json::write(&Value::Object(o), &mut b);
     reemplazar(&ruta, |f| f.write_all(&b))
 }
 
@@ -333,7 +329,7 @@ mod pruebas {
 
     #[test]
     fn el_estado_de_una_cuenta_sale_de_la_sesion_deducida() {
-        // PAN-006 y PAN-007 (Configuracion.cs:28, 163-270).
+        // PAN-006 y PAN-007.
         assert_eq!(texto_de_sesion("con-sesion"), "Sesión abierta");
         assert_eq!(
             texto_de_sesion("sin-sesion"),
@@ -379,7 +375,7 @@ mod pruebas {
         assert!(ETIQUETAS_DE_ROL[4].ends_with("puede ser el integrador"));
     }
 
-    // AJU-002, AJU-003 y AJU-005: se escribe sin BOM con el formato de la Unity; lo guardado es lo
+    // AJU-002, AJU-003 y AJU-005: se escribe sin BOM con el formato de siempre; lo guardado es lo
     // que se lee al reabrir, y las cuentas son solo los proveedores marcados.
     #[test]
     fn ajustes_la_seleccion_se_guarda_y_se_aplica_al_reabrir() {
@@ -575,7 +571,7 @@ mod pruebas {
         ] {
             assert_eq!(leer_apariencia(contenido), sistema, "{contenido:?}");
         }
-        // Cada valor se salva por separado, como en la Unity.
+        // Cada valor se salva por separado.
         assert_eq!(
             leer_apariencia(Some(r#"{"tema":"claro","texto":"grande"}"#)),
             Apariencia {

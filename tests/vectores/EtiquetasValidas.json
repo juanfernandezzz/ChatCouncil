@@ -1,9 +1,0 @@
-[
-{"investigador":"chatgpt","validas":["P2","P3","P4","P5","P6","P7"]},
-{"investigador":"gemini","validas":["P1","P3","P4","P5","P6","P7"]},
-{"investigador":"claude","validas":["P1","P2","P4","P5","P6","P7"]},
-{"investigador":"grok","validas":["P1","P2","P3","P5","P6","P7"]},
-{"investigador":"mistral","validas":["P1","P2","P3","P4","P6","P7"]},
-{"investigador":"kimi","validas":["P1","P2","P3","P4","P5","P7"]},
-{"investigador":"qwen","validas":["P1","P2","P3","P4","P5","P6"]}
-]

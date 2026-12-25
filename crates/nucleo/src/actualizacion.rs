@@ -114,7 +114,7 @@ pub fn no_abre(codigo: i64) -> String {
 mod pruebas {
     use super::*;
 
-    // ARR-008 e INV-ARR-002: el vector de la Unity (SoloEsNuevaUnaVersionPublicadaMayor).
+    // ARR-008 e INV-ARR-002: solo es nueva una versión publicada mayor.
     #[test]
     fn solo_es_nueva_una_version_publicada_mayor() {
         assert!(es_nueva("0.2.5", "0.2.6"));
@@ -189,9 +189,9 @@ mod pruebas {
         );
     }
 
-    // ARR-008 y ARR-009: los textos de la Unity, literales; el aviso al abrir cambió en PART-027 (E5).
+    // ARR-008 y ARR-009: los textos, literales; el aviso al abrir cambió en PART-027 (E5).
     #[test]
-    fn los_textos_son_los_de_la_unity() {
+    fn los_textos_de_la_actualizacion_son_los_escritos() {
         assert_eq!(
             aviso("0.2.6", "0.2.5"),
             "Hay una versión nueva (0.2.6); tienes la 0.2.5. Lo capturado queda guardado; antes de actualizar, captura lo que un panel siga generando."

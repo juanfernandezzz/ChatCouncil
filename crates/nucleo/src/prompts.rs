@@ -8,18 +8,18 @@ use std::io;
 use crate::datos;
 use crate::parseos;
 use crate::revision_pares;
-use crate::texto::Texto;
+use chatcog::Text;
 
 /// Una fila de la tabla tal como la recibe el integrador: H##, el investigador como O##.
 #[derive(Debug, Clone, PartialEq)]
 pub struct HallazgoParaIntegrador {
     pub id: String,
-    pub categoria: Texto,
-    pub eje: Option<Texto>,
-    pub etiquetas: Vec<Texto>,
+    pub categoria: Text,
+    pub eje: Option<Text>,
+    pub etiquetas: Vec<Text>,
     /// PART-038, E3: VERIFICADO, REFUTADO, NO_VERIFICABLE o NO_REVISADO.
-    pub estado: Texto,
-    pub descripcion: Texto,
+    pub estado: Text,
+    pub descripcion: Text,
     pub investigador: String,
 }
 
@@ -27,11 +27,11 @@ pub struct HallazgoParaIntegrador {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HallazgoParaTabla {
     pub hallazgo_id_original: String,
-    pub categoria: Texto,
-    pub eje: Option<Texto>,
-    pub etiquetas: Vec<Texto>,
-    pub estado: Texto,
-    pub descripcion: Texto,
+    pub categoria: Text,
+    pub eje: Option<Text>,
+    pub etiquetas: Vec<Text>,
+    pub estado: Text,
+    pub descripcion: Text,
     pub investigador_id_original: String,
 }
 
@@ -41,11 +41,11 @@ pub struct FilaTabla {
     pub hallazgo_id_original: String,
     pub codigo_investigador: String,
     pub investigador_id_original: String,
-    pub categoria: Texto,
-    pub eje: Option<Texto>,
-    pub etiquetas: Vec<Texto>,
-    pub estado: Texto,
-    pub descripcion: Texto,
+    pub categoria: Text,
+    pub eje: Option<Text>,
+    pub etiquetas: Vec<Text>,
+    pub estado: Text,
+    pub descripcion: Text,
     /// PART-022, R14: los IDs de las filas del mismo investigador que eran iguales en todo salvo el ID.
     pub repetidos: Vec<String>,
 }
@@ -59,12 +59,12 @@ pub struct TablaHallazgos {
 /// Lo que lee el redactor, en el orden que describe su prompt.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MaterialRedactor {
-    pub informe: Texto,
+    pub informe: Text,
     /// (A|B, texto) ya anonimizadas.
-    pub verificaciones: Vec<(String, Texto)>,
-    pub tabla: Texto,
+    pub verificaciones: Vec<(String, Text)>,
+    pub tabla: Text,
     /// (P#, texto) de todo el pool.
-    pub respuestas: Vec<(String, Texto)>,
+    pub respuestas: Vec<(String, Text)>,
 }
 
 /// Los controles MECÁNICOS sobre la respuesta del redactor (RED-006): ninguno juzga el contenido.
@@ -77,7 +77,7 @@ pub struct ControlesRedaccion {
     /// None sin html o sin material con que comparar.
     pub enlaces_fuera_del_material: Option<usize>,
     pub hallazgos_inexistentes: Vec<String>,
-    pub cuerpo: Texto,
+    pub cuerpo: Text,
 }
 
 type U = [u16];
@@ -91,31 +91,31 @@ fn u(s: &str) -> Vec<u16> {
 }
 
 /// string.Join sobre Texto: un surrogate suelto de la frontera se une como en UTF-16.
-fn unir<'a>(partes: impl IntoIterator<Item = &'a Texto>, separador: &str) -> Texto {
-    let mut t = Texto::default();
+fn unir<'a>(partes: impl IntoIterator<Item = &'a Text>, separador: &str) -> Text {
+    let mut t = Text::default();
     for (i, p) in partes.into_iter().enumerate() {
         if i > 0 {
-            t.empujar_str(separador);
+            t.push_str(separador);
         }
-        t.empujar_texto(p);
+        t.push_text(p);
     }
     t
 }
 
-fn armar(fuente: &'static str, pares: &[(&str, &Texto)]) -> Texto {
+fn armar(fuente: &'static str, pares: &[(&str, &Text)]) -> Text {
     let plantilla =
         u(datos::plantilla(fuente, "PLANTILLA").expect("plantilla de rol en datos/prompts"));
-    let valores: Vec<Vec<u16>> = pares.iter().map(|(_, v)| v.a_utf16()).collect();
+    let valores: Vec<Vec<u16>> = pares.iter().map(|(_, v)| v.to_utf16()).collect();
     let pares: Vec<(&str, &[u16])> = pares
         .iter()
         .zip(&valores)
         .map(|((m, _), v)| (*m, v.as_slice()))
         .collect();
-    Texto::desde_utf16(&revision_pares::sustituir(&plantilla, &pares))
+    Text::from_utf16(&revision_pares::sustituir(&plantilla, &pares))
 }
 
 /// Las respuestas que comparten el hallazgo: «P1,P3», o «—» si no hay.
-fn respuestas_de(h: &HallazgoParaIntegrador) -> Texto {
+fn respuestas_de(h: &HallazgoParaIntegrador) -> Text {
     if h.etiquetas.is_empty() {
         "—".into()
     } else {
@@ -124,15 +124,15 @@ fn respuestas_de(h: &HallazgoParaIntegrador) -> Texto {
 }
 
 /// Lo que recibe el integrador como {{HALLAZGOS}}: H##|CATEGORIA|EJE|P#,P#|ESTADO|DESCRIPCION|O##.
-pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
-    let vacio = Texto::default();
-    let filas: Vec<Texto> = hallazgos
+pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Text {
+    let vacio = Text::default();
+    let filas: Vec<Text> = hallazgos
         .iter()
         .map(|h| {
             let etiquetas = respuestas_de(h);
             let (id, investigador) = (
-                Texto::from(h.id.as_str()),
-                Texto::from(h.investigador.as_str()),
+                Text::from(h.id.as_str()),
+                Text::from(h.investigador.as_str()),
             );
             let eje = h.eje.as_ref().unwrap_or(&vacio);
             unir(
@@ -153,27 +153,27 @@ pub fn tabla_de(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
 }
 
 /// INT-003: {{PREGUNTA}} y {{HALLAZGOS}} en la plantilla del integrador.
-pub fn armar_prompt_integrador(pregunta: &Texto) -> Texto {
+pub fn armar_prompt_integrador(pregunta: &Text) -> Text {
     armar(datos::PROMPT_INTEGRADOR, &[("{{PREGUNTA}}", pregunta)])
 }
 
 /// PART-022, B4: la tabla de hallazgos, que el integrador lee en un archivo adjunto (las marcas las intercala quien llama).
-pub fn armar_archivo_integrador(hallazgos: &[HallazgoParaIntegrador]) -> Texto {
+pub fn armar_archivo_integrador(hallazgos: &[HallazgoParaIntegrador]) -> Text {
     tabla_de(hallazgos)
 }
 
 /// VER-001: el rescate tal cual y solo los hallazgos que cita, en su orden:
 /// H##|CATEGORIA|EJE|P#,P#|DESCRIPCION.
 pub fn armar_prompt_verificador(
-    pregunta: &Texto,
-    rescate: &Texto,
+    pregunta: &Text,
+    rescate: &Text,
     hallazgos: &[&HallazgoParaIntegrador],
-) -> Texto {
-    let vacio = Texto::default();
-    let filas: Vec<Texto> = hallazgos
+) -> Text {
+    let vacio = Text::default();
+    let filas: Vec<Text> = hallazgos
         .iter()
         .map(|h| {
-            let id = Texto::from(h.id.as_str());
+            let id = Text::from(h.id.as_str());
             let eje = h.eje.as_ref().unwrap_or(&vacio);
             unir(
                 [&id, &h.categoria, eje, &respuestas_de(h), &h.descripcion],
@@ -192,7 +192,7 @@ pub fn armar_prompt_verificador(
 }
 
 /// RED-004: {{PREGUNTA}} en la plantilla del redactor.
-pub fn armar_prompt_redactor(pregunta: &Texto) -> Texto {
+pub fn armar_prompt_redactor(pregunta: &Text) -> Text {
     armar(datos::PROMPT_REDACTOR, &[("{{PREGUNTA}}", pregunta)])
 }
 
@@ -214,11 +214,11 @@ pub fn armar_tabla_hallazgos(
     let mut juntos: Vec<(&HallazgoParaTabla, Vec<String>)> = Vec::new();
     type Clave<'a> = (
         &'a str,
-        &'a Texto,
-        &'a Option<Texto>,
-        &'a Vec<Texto>,
-        &'a Texto,
-        &'a Texto,
+        &'a Text,
+        &'a Option<Text>,
+        &'a Vec<Text>,
+        &'a Text,
+        &'a Text,
     );
     let mut lugar: HashMap<Clave, usize> = HashMap::new();
     for h in hallazgos {
@@ -281,8 +281,8 @@ pub fn armar_tabla_hallazgos(
 
 /// RED-001: el archivo del redactor, en el orden que describe su prompt. Las marcas las intercala
 /// quien llama.
-pub fn armar_archivo_redactor(m: &MaterialRedactor) -> Texto {
-    let mut partes: Vec<Texto> = vec!["===== INFORME =====".into(), m.informe.clone()];
+pub fn armar_archivo_redactor(m: &MaterialRedactor) -> Text {
+    let mut partes: Vec<Text> = vec!["===== INFORME =====".into(), m.informe.clone()];
     if m.verificaciones.is_empty() {
         partes.push("===== VERIFICACION =====".into());
         partes.push("(sin verificacion capturada en esta ronda)".into());
@@ -296,7 +296,7 @@ pub fn armar_archivo_redactor(m: &MaterialRedactor) -> Texto {
         "H##|CATEGORIA|EJE|RESPUESTAS|ESTADO|DESCRIPCION|INVESTIGADOR".into(),
         m.tabla.clone(),
         "===== RESPUESTAS =====".into(),
-        Texto::desde_utf16(&revision_pares::cuerpo_de(&m.respuestas)),
+        Text::from_utf16(&revision_pares::cuerpo_de(&m.respuestas)),
     ]);
     unir(&partes, "\n\n")
 }
@@ -453,14 +453,14 @@ fn codigos_entre_corchetes(s: &U) -> Vec<String> {
 /// tenía y si cita hallazgos que no existen (RED-006, INV-RED-002). El cuerpo va en Markdown y sin
 /// la línea ARCHIVO (RED-007).
 pub fn controles_redaccion(
-    texto_crudo: &Texto,
-    html: Option<&Texto>,
+    texto_crudo: &Text,
+    html: Option<&Text>,
     marca_primera: Option<&str>,
     marca_ultima: Option<&str>,
     ids_validos: &[&str],
-    urls_del_material: &[Texto],
+    urls_del_material: &[Text],
 ) -> io::Result<ControlesRedaccion> {
-    let html = html.filter(|h| !h.bytes().is_empty());
+    let html = html.filter(|h| !h.as_bytes().is_empty());
     let (texto, md) = match html {
         Some(h) => (
             parseos::texto_de_html_en_bloques(h, false)?,
@@ -468,7 +468,7 @@ pub fn controles_redaccion(
         ),
         None => (texto_crudo.clone(), texto_crudo.clone()),
     };
-    let (texto, md) = (texto.a_utf16(), md.a_utf16());
+    let (texto, md) = (texto.to_utf16(), md.to_utf16());
     let primera = texto
         .split(|&c| c == SALTO)
         .map(parseos::trim)
@@ -490,14 +490,14 @@ pub fn controles_redaccion(
     };
 
     let hrefs = html.map(|h| {
-        enlaces(&h.a_utf16())
+        enlaces(&h.to_utf16())
             .into_iter()
             .map(clave_de_url)
             .collect::<Vec<_>>()
     });
     let del_material: Vec<Vec<u16>> = urls_del_material
         .iter()
-        .map(|m| clave_de_url(&m.a_utf16()))
+        .map(|m| clave_de_url(&m.to_utf16()))
         .collect();
     // Un dominio sin ruta ("Z.ai" que DeepSeek enlaza solo) está en el material si el material trae
     // páginas de ese sitio.
@@ -515,14 +515,14 @@ pub fn controles_redaccion(
         }
     }
     let cuerpo = if lectura == "sin-linea" {
-        Texto::desde_utf16(&md)
+        Text::from_utf16(&md)
     } else {
         let lineas: Vec<&U> = md.split(|&c| c == SALTO).collect();
         let desde = lineas
             .iter()
             .position(|l| !parseos::trim(l).is_empty())
             .map_or(0, |i| i + 1);
-        Texto::desde_utf16(parseos::trim(&lineas[desde..].join(&SALTO)))
+        Text::from_utf16(parseos::trim(&lineas[desde..].join(&SALTO)))
     };
     Ok(ControlesRedaccion {
         lectura_archivo: lectura,
@@ -623,47 +623,36 @@ pub fn lineas_de_control(c: &ControlesRedaccion) -> Vec<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::json::{self, Valor, vector};
+    use crate::dato;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+    use chatcog::json::{self, Value};
 
-    fn t(s: &str) -> Texto {
-        Texto::from(s)
+    fn t(s: &str) -> Text {
+        Text::from(s)
     }
 
-    fn obj(campos: Vec<(&str, Valor)>) -> Valor {
-        Valor::Objeto(campos.into_iter().map(|(k, v)| (t(k), v)).collect())
-    }
-
-    fn vt(x: &Texto) -> Valor {
-        Valor::Texto(x.clone())
-    }
-
-    fn vs(x: &str) -> Valor {
-        Valor::Texto(t(x))
-    }
-
-    fn opcional(v: &Valor) -> Option<Texto> {
+    fn opcional(v: &Value) -> Option<Text> {
         match v {
-            Valor::Nulo => None,
+            Value::Null => None,
             v => Some(texto_de(v).clone()),
         }
     }
 
-    fn textos(v: &Valor) -> Vec<Texto> {
+    fn textos(v: &Value) -> Vec<Text> {
         lista(v).iter().map(|e| texto_de(e).clone()).collect()
     }
 
-    fn leer(nombre: &str) -> Valor {
-        json::leer(str_de(&vector(nombre))).unwrap()
+    fn leer(nombre: &str) -> Value {
+        json::parse(str_de(&dato(nombre))).unwrap()
     }
 
-    fn contiene(a: &Texto, b: &Texto) -> bool {
-        let (a, b) = (a.a_utf16(), b.a_utf16());
+    fn contiene(a: &Text, b: &Text) -> bool {
+        let (a, b) = (a.to_utf16(), b.to_utf16());
         a.windows(b.len()).any(|w| w == b)
     }
 
     fn hallazgos_integrador() -> Vec<HallazgoParaIntegrador> {
-        lista(&leer("HallazgosIntegrador"))
+        lista(&leer("hallazgos-para-el-integrador"))
             .iter()
             .map(|h| HallazgoParaIntegrador {
                 id: str_de(campo(h, "id")).into(),
@@ -673,18 +662,6 @@ mod pruebas {
                 estado: texto_de(campo(h, "estado")).clone(),
                 descripcion: texto_de(campo(h, "descripcion")).clone(),
                 investigador: str_de(campo(h, "investigador")).into(),
-            })
-            .collect()
-    }
-
-    fn etiquetadas(v: &Valor) -> Vec<(String, Texto)> {
-        lista(v)
-            .iter()
-            .map(|r| {
-                (
-                    str_de(campo(r, "etiqueta")).into(),
-                    texto_de(campo(r, "texto")).clone(),
-                )
             })
             .collect()
     }
@@ -726,38 +703,6 @@ mod pruebas {
         assert_eq!(t.para_prompt.len(), 3);
     }
 
-    /// INT-003, VER-001, RED-004 e INV-VER-001: los tres prompts de rol, carácter por carácter.
-    #[test]
-    fn prompts_los_de_los_roles_son_los_mismos_que_en_la_unity() {
-        for caso in lista(&vector("Prompts")) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            // PART-022 (B4, B1 a B3): el integrador y el redactor se apartan de la Unity a propósito:
-            // llevan la pregunta.
-            for (rol, p) in [
-                ("integrador", armar_prompt_integrador(pregunta)),
-                ("redactor", armar_prompt_redactor(pregunta)),
-            ] {
-                assert!(contiene(&p, pregunta), "{rol}: {pregunta:?}");
-            }
-        }
-    }
-
-    #[test]
-    #[ignore = "R62, PART-045"]
-    fn prompts_el_del_verificador_es_el_mismo_que_en_la_unity() {
-        let hallazgos = hallazgos_integrador();
-        let para_verificador: Vec<&HallazgoParaIntegrador> = hallazgos.iter().collect();
-        let rescate = texto_de(&vector("Rescate")).clone();
-        for caso in lista(&vector("Prompts")) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            assert_eq!(
-                armar_prompt_verificador(pregunta, &rescate, &para_verificador),
-                *texto_de(campo(caso, "verificador")),
-                "verificador: {pregunta:?}"
-            );
-        }
-    }
-
     /// PART-045 (D1): cada línea del verificador lleva las respuestas que comparten el hallazgo.
     #[test]
     fn prompts_el_verificador_recibe_las_respuestas_de_cada_hallazgo() {
@@ -765,7 +710,7 @@ mod pruebas {
             id: id.into(),
             categoria: "DIVERGENCIA".into(),
             eje: Some("HECHOS".into()),
-            etiquetas: etiquetas.iter().map(|e| Texto::from(*e)).collect(),
+            etiquetas: etiquetas.iter().map(|e| Text::from(*e)).collect(),
             estado: "NO_REVISADO".into(),
             descripcion: "texto".into(),
             investigador: "I1".into(),
@@ -782,8 +727,12 @@ mod pruebas {
     /// {{RESCATE}}; lo insertado no se vuelve a recorrer y queda literal.
     #[test]
     fn prompts_un_marcador_dentro_del_texto_sustituido_no_se_vuelve_a_sustituir() {
-        let pregunta = texto_de(campo(&lista(&vector("Prompts"))[1], "pregunta")).clone();
-        let rescate = texto_de(&vector("Rescate")).clone();
+        let pregunta = texto_de(campo(
+            &lista(&dato("preguntas-y-sus-prompts"))[1],
+            "pregunta",
+        ))
+        .clone();
+        let rescate = texto_de(&dato("rescate-con-marcadores")).clone();
         let hallazgos = hallazgos_integrador();
         let _ = hallazgos;
         assert!(contiene(&armar_prompt_integrador(&pregunta), &pregunta));
@@ -795,155 +744,6 @@ mod pruebas {
             &armar_prompt_verificador(&t("p"), &rescate, &[]),
             &rescate
         ));
-    }
-
-    fn para_tabla() -> Vec<HallazgoParaTabla> {
-        lista(&leer("ParaTabla"))
-            .iter()
-            .map(|h| HallazgoParaTabla {
-                hallazgo_id_original: str_de(campo(h, "hallazgoIdOriginal")).into(),
-                categoria: texto_de(campo(h, "categoria")).clone(),
-                eje: opcional(campo(h, "eje")),
-                etiquetas: textos(campo(h, "etiquetas")),
-                estado: texto_de(campo(h, "estado")).clone(),
-                descripcion: texto_de(campo(h, "descripcion")).clone(),
-                investigador_id_original: str_de(campo(h, "investigadorIdOriginal")).into(),
-            })
-            .collect()
-    }
-
-    fn eje(e: &Option<Texto>) -> Valor {
-        e.as_ref().map_or(Valor::Nulo, vt)
-    }
-
-    fn etiquetas(e: &[Texto]) -> Valor {
-        Valor::Lista(e.iter().map(vt).collect())
-    }
-
-    /// INT-001 e INV-INT-001: H## en orden de persistencia, O## barajado con la semilla; el id real
-    /// del investigador nunca llega a la fila del prompt.
-    #[test]
-    fn prompts_la_tabla_de_hallazgos_es_la_misma_que_en_la_unity() {
-        let pool: Vec<String> = lista(&vector("PoolCuerpos"))
-            .iter()
-            .take(7)
-            .map(|p| str_de(p).to_string())
-            .collect();
-        let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
-        let mut para = para_tabla();
-        let tabla = armar_tabla_hallazgos(
-            &para,
-            &pool,
-            revision_pares::hash_semilla(&t("semilla-fija")),
-        )
-        .unwrap();
-        let obtenido = obj(vec![
-            (
-                "filas",
-                Valor::Lista(
-                    tabla
-                        .filas
-                        .iter()
-                        .map(|f| {
-                            obj(vec![
-                                ("codigoHallazgo", vs(&f.codigo_hallazgo)),
-                                ("hallazgoIdOriginal", vs(&f.hallazgo_id_original)),
-                                ("codigoInvestigador", vs(&f.codigo_investigador)),
-                                ("investigadorIdOriginal", vs(&f.investigador_id_original)),
-                                ("categoria", vt(&f.categoria)),
-                                ("eje", eje(&f.eje)),
-                                ("etiquetas", etiquetas(&f.etiquetas)),
-                                ("estado", vt(&f.estado)),
-                                ("descripcion", vt(&f.descripcion)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-            (
-                "paraPrompt",
-                Valor::Lista(
-                    tabla
-                        .para_prompt
-                        .iter()
-                        .map(|h| {
-                            obj(vec![
-                                ("id", vs(&h.id)),
-                                ("categoria", vt(&h.categoria)),
-                                ("eje", eje(&h.eje)),
-                                ("etiquetas", etiquetas(&h.etiquetas)),
-                                ("estado", vt(&h.estado)),
-                                ("descripcion", vt(&h.descripcion)),
-                                ("investigador", vs(&h.investigador)),
-                            ])
-                        })
-                        .collect(),
-                ),
-            ),
-        ]);
-        assert_eq!(obtenido, leer("Tabla"));
-
-        para[0].investigador_id_original = "deepseek".into();
-        assert_eq!(
-            armar_tabla_hallazgos(&para[..1], &pool, 1),
-            Err(str_de(&vector("ErrorTabla")).to_string())
-        );
-    }
-
-    /// RED-001: el archivo del redactor, con y sin verificaciones.
-    #[test]
-    fn prompts_el_archivo_del_redactor_es_el_mismo_que_en_la_unity() {
-        for caso in lista(&vector("ArchivosRedactor")) {
-            let m = json::leer(str_de(campo(caso, "material"))).unwrap();
-            let material = MaterialRedactor {
-                informe: texto_de(campo(&m, "informe")).clone(),
-                verificaciones: etiquetadas(campo(&m, "verificaciones")),
-                tabla: texto_de(campo(&m, "tabla")).clone(),
-                respuestas: etiquetadas(campo(&m, "respuestas")),
-            };
-            assert_eq!(
-                armar_archivo_redactor(&material),
-                *texto_de(campo(caso, "archivo"))
-            );
-        }
-    }
-
-    fn controles_como_json(c: &ControlesRedaccion) -> Valor {
-        let n = |x: Option<usize>| x.map_or(Valor::Nulo, |n| Valor::Entero(n as i64));
-        obj(vec![
-            ("lecturaArchivo", vs(c.lectura_archivo)),
-            ("enlacesExternos", n(c.enlaces_externos)),
-            ("enlacesFueraDelMaterial", n(c.enlaces_fuera_del_material)),
-            (
-                "hallazgosInexistentes",
-                Valor::Lista(c.hallazgos_inexistentes.iter().map(|h| vs(h)).collect()),
-            ),
-            ("cuerpo", vt(&c.cuerpo)),
-        ])
-    }
-
-    /// RED-006 e INV-RED-002: lectura, enlaces y H## inexistentes, y sus tres líneas.
-    #[test]
-    fn prompts_los_controles_del_redactor_son_los_mismos_que_en_la_unity() {
-        for caso in lista(&vector("Controles")) {
-            let r = json::leer(str_de(campo(caso, "respuesta"))).unwrap();
-            let html = opcional(campo(&r, "html"));
-            let marca = |k| opcional(campo(&r, k)).map(|m| m.para_mostrar().into_owned());
-            let (primera, ultima) = (marca("marcaPrimera"), marca("marcaUltima"));
-            let c = controles_redaccion(
-                texto_de(campo(&r, "textoCrudo")),
-                html.as_ref(),
-                primera.as_deref(),
-                ultima.as_deref(),
-                &["H1", "H2"],
-                &textos(campo(caso, "material")),
-            )
-            .unwrap();
-            let esperado = json::leer(str_de(campo(caso, "controles"))).unwrap();
-            assert_eq!(controles_como_json(&c), esperado, "{r:?}");
-            let lineas: Vec<&str> = lista(campo(caso, "lineas")).iter().map(str_de).collect();
-            assert_eq!(lineas_de_control(&c), lineas, "{r:?}");
-        }
     }
 
     /// RED-007: DeepSeek enlaza solo "Z.ai"; el material trae páginas de ese sitio.

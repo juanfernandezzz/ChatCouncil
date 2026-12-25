@@ -1,17 +1,28 @@
-HANDOFF PARA EL PRÓXIMO LOTE · Paso 1 · PART-062 y PART-063 cerrados (D97: Verus en el CI, antes de compilar)
+HANDOFF PARA EL PRÓXIMO LOTE · División · etapas 0 a 3 cerradas (PART-065 a PART-073)
 
 Estado
-- Rama part-062 desde 37eed12, PR 37. PART-062 y PART-063 completos en plannable.
-- crates/verificado, verificado con Verus solo en el CI (release 0.2026.12.20.7c69201, toolchain 1.100.1, vstd =0.0.0-2026-12-20-0236). Funciones: mulberry32, barajar_indices, libres, van_al_destino (PART-062); es_blanco, saltar_blancos, trim, buscar, partir, lineas, parrafos, campos (PART-063). Sin assume, admit ni external_body; el gate lo comprueba.
-- main exige el check «verus» (ruleset 30193815, sin bypass). ChatCouncil es público; los demás repos quedaron como estaban (E2 = A).
-- Hooks: tras-push.ps1 espera la corrida de cada push y devuelve solo el resumen si falla; al-cerrar.ps1 no deja cerrar con la rama en rojo.
-- Mediciones: ci-62 (total 15,49 → 17,98 min, casi todo por verus; ChatCouncil.exe +162.816 bytes), parseo-63 (parsear_hallazgos -3,6 % y parsear_verificacion -3,8 %, dentro del ruido).
+- ResearchCouncil ya vive en https://github.com/juanfernandezzz/ResearchCouncil, público, sobre ChatCOG v0.1.0 por su tag: main en 4233465. Sus descargas están en https://github.com/juanfernandezzz/ResearchCouncil-releases, con v0.3.1 y v0.3.2.
+- Copia local: C:\cc-rc, compilación en C:\cc-target\rc. Siempre git -C /c/cc-rc y gh -R juanfernandezzz/ResearchCouncil. Quedó en la rama pendientes, y su main local va detrás de origin/main: antes de trabajar, git fetch y rama nueva desde origin/main.
+- A main solo se entra por PR, con verus, rapido, interfaz, release y names en verde (ruleset 30406605, sin excepciones). Para fusionar: gh pr merge con --author-email 229016333+juanfernandezzz@users.noreply.github.com. Después de cada push se esperan las corridas a mano. El nombre viejo no entra en ningún archivo, commit, rama ni PR: antes, perl scripts/check_names.pl.
+- Versión nueva: con publicar en verde en main, C:\cc-rc\scripts\publicar.ps1. La versión es 0.3.<número de corrida de publicar>.
+- En el PC de Juan está instalada ResearchCouncil 0.3.2, actualizada desde su Ayuda, con el consejo por defecto y sin ninguna cuenta abierta. La app anterior (0.2.53) y sus datos siguen igual.
+- ChatCOG: https://github.com/juanfernandezzz/chatcog, main en 00cddba, copia local C:\cc-cog.
+- Rama part-065, PR 38 en borrador y sin fusionar. main de este repo (2a476ee) y su Release (0.2.54) no cambiaron. PART-064 sigue reservado.
+- Rendimiento (bench/resultados/division-73.json): la pausa nueva se queda. Pegado de 30.000 caracteres, C contra B: -18 ms (p 0,134) y -31 ms (p 0,003). Contra antes de la división: -25 ms y +1 ms, orientativo, porque ese lado pasó del 10 % de dispersión en las dos series.
+- Los 17 procesos de PART-068 no volvieron: 14 en las 18 corridas completas.
 
 Lo que queda abierto
-1. AC6 de PART-063: verificar parsear_hallazgos y parsear_verificacion enteros costaría de 4 a 6 lotes (unas 7.000 líneas de spec y prueba). Un paso intermedio, «sin pánicos y los rangos dentro de la entrada», costaría 1 o 2. La spec funcional del formato es decisión de Juan.
-2. registro::es_blanco(char) y verificado::es_blanco(u16) coexisten; unificarlas requiere un lote que incluya registro.rs.
-3. Revisión de PART-062: 8 hallazgos rechazados con su motivo (en el informe del lote). Revisión de PART-063: sin aplicar, el Vec de un elemento del separador de lineas (vstd no especifica los literales de arreglo).
-4. handoff.md va en el PR por D60, aunque no estaba en las listas C.
-5. El hook «[node]» de los plugins sigue sin terminar a tiempo de vez en cuando y niega la llamada; reintentarla sola funciona.
-6. Siguen del handoff anterior: vivo-60 PARCIAL (P5-2.pdf, bdf286c4 sin reabrir); P7-2.pdf de MiniMax con «Google» en el perfil ICC (decisión de Juan); la revisión de PART-058 a 061 sin aplicar; el aviso de ChatGPT que abrió 4 ventanas en el arrastre; las filas que vuelven a «Por pegar» al reiniciar; créditos bajos de MiniMax en la cuenta de prueba; Ajustes que no aplica una opción elegida por accesibilidad; los techos de prueba de las descargas de PART-061.
-7. C:\cc-target\b63 guarda las copias y los binarios de la medición de parseo-63; se puede borrar.
+1. Los cuatro pendientes de ResearchCouncil están en su docs/SEGUNDA-PASADA.md, cada uno con lo que lo cierra: licencias completas, specs contra el código, reabrir a mitad de ronda (PART-064) y las listas de Ajustes por accesibilidad.
+2. En ResearchCouncil, sin corregir: Cargo.toml línea 11 nombra scripts/motor-local.ps1, que no existe; openspec/specs/datos/spec.md línea 24 (DAT-003) nombra la prueba specs_json_coincide_con_dat_001, que salió.
+3. datos/prompts/prompt-redactor.ts línea 11 y las notas de proveedores.json mencionan una conversación real de Juan por un identificador corto. No hay credenciales y ya era público en el repo anterior. Juan decide si sale.
+4. Actualización: cerca de un minuto después de publicar, la app todavía dijo que la 0.3.1 era la última; dos minutos después ofreció la 0.3.2. Causa sin probar.
+5. La carpeta de datos de ResearchCouncil y su Ayuda aparecen recién al terminar la bienvenida.
+6. Motor, sin cambio: llamar a sleep después de shutdown vuelve a crear el hilo; shutdown desde una alarma se esperaría a sí mismo; una tarea que entra en pánico en Tasks::tick pierde las demás.
+7. Al reabrir la app, un pegado al que la página le agregó espacios sigue dando «compositor-distinto»: solo se recuerda el texto original.
+8. Un specs.json en la carpeta de datos reemplaza entero al del motor, sin mezclarse.
+9. nucleo::dominio::estado_de_sesion y ajustes::REINTENTO_COMPOSITOR_MS no los usa la app; quedan.
+10. Medir el pegado pide un specs.json propio, y informe.html no tiene compositor: se miden 6 de 7 paneles. El arranque dispersa del 6 al 55 % con tres corridas por lado, y así no distingue entre lados.
+11. Arnés de tres lados: C:\cc-target\b73 (medir-corte.ps1 y serie2.ps1, que espera a que el PC quede libre). C:\cc-target\b65 y b68 guardan los lados A y B: no se borran mientras haya que comparar.
+12. ChatCOG, para decidir: falta brand/icon-512.png; la prueba de la pausa cubre la función, no que el loop la use; tras-push.ps1 vigila solo ci y no reconoce git -C; check_names.pl da 0 si se corre fuera de un repo.
+13. Siguen abiertos los puntos 1 a 3, 6 y 7 del handoff del commit d7e362e.
+14. Hooks: block-dangerous-git.sh frena un push o un texto que lleve ciertas opciones después de la palabra push; el hook «[node]» de los plugins no termina a tiempo con la CPU cargada, y repetir la llamada funciona.

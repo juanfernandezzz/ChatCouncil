@@ -4,8 +4,8 @@
 //! marcado ni como código (INV-INF-002). El HTML crudo se ve escrito y las imágenes se escriben como texto: ninguna
 //! dirección se pide. La excepción son las imágenes del redactor que el informe copió a su subcarpeta (INF-016).
 
+use chatcog::Text;
 use nucleo::puerta::Pdf;
-use nucleo::texto::Texto;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -286,12 +286,12 @@ fn mensajes<'a>(e: impl IntoIterator<Item = &'a SourceDiagnostic>) -> String {
 }
 
 fn compilar(
-    markdown: &Texto,
+    markdown: &Text,
     titulo: &str,
     carpeta: Option<&Path>,
 ) -> Result<typst_layout::PagedDocument, String> {
     // typst trabaja con String: un sustituto suelto se ve como U+FFFD en el PDF (el .md conserva los bytes).
-    let md = markdown.para_mostrar();
+    let md = markdown.to_string_lossy();
     let mut imagenes = HashMap::new();
     let mut fuente = a_typst_con(&md, &mut |dir| match carpeta
         .and_then(|c| imagen_del_redactor(c, dir))
@@ -374,12 +374,12 @@ fn escribir_sin_parcial(
 }
 
 /// El PDF del informe en memoria.
-pub fn pdf_bytes(markdown: &Texto, titulo: &str) -> Result<Vec<u8>, String> {
+pub fn pdf_bytes(markdown: &Text, titulo: &str) -> Result<Vec<u8>, String> {
     pdf_bytes_en(markdown, titulo, None)
 }
 
 /// Con `carpeta`, la del PDF: sus imágenes del redactor entran al documento.
-fn pdf_bytes_en(markdown: &Texto, titulo: &str, carpeta: Option<&Path>) -> Result<Vec<u8>, String> {
+fn pdf_bytes_en(markdown: &Text, titulo: &str, carpeta: Option<&Path>) -> Result<Vec<u8>, String> {
     protegido(|| {
         let documento = compilar(markdown, titulo, carpeta)?;
         typst_pdf::pdf(&documento, &typst_pdf::PdfOptions::default()).map_err(|e| mensajes(&e))
@@ -390,7 +390,7 @@ fn pdf_bytes_en(markdown: &Texto, titulo: &str, carpeta: Option<&Path>) -> Resul
 pub struct PdfTypst;
 
 impl Pdf for PdfTypst {
-    fn generar(&self, markdown: &Texto, ruta_pdf: &Path, titulo: &str) -> Result<(), String> {
+    fn generar(&self, markdown: &Text, ruta_pdf: &Path, titulo: &str) -> Result<(), String> {
         // PART-060 (INF-016): con las imágenes del redactor; si una no se deja leer como imagen, el PDF sale sin ellas.
         let bytes = pdf_bytes_en(markdown, titulo, ruta_pdf.parent())
             .or_else(|_| pdf_bytes(markdown, titulo))?;
@@ -403,7 +403,7 @@ mod pruebas {
     use super::*;
     use std::path::PathBuf;
 
-    fn informe_real() -> Texto {
+    fn informe_real() -> Text {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../docs/investigacion/2026-11-10-alternativas-ui");
         let md = std::fs::read_dir(&dir)
@@ -411,7 +411,7 @@ mod pruebas {
             .map(|e| e.unwrap().path())
             .find(|p| p.extension().is_some_and(|x| x == "md"))
             .expect("el informe de docs/investigacion");
-        Texto::from(std::fs::read_to_string(md).unwrap())
+        Text::from(std::fs::read_to_string(md).unwrap())
     }
 
     fn carpeta(nombre: &str) -> PathBuf {
@@ -460,7 +460,7 @@ mod pruebas {
             !tipo.contains("#image(\"/etc"),
             "la dirección del modelo no es una llamada"
         );
-        pdf_bytes(&Texto::from(md.to_string()), "t").expect("compila: nada se interpretó");
+        pdf_bytes(&Text::from(md.to_string()), "t").expect("compila: nada se interpretó");
     }
 
     fn imagenes_en(doc: &typst_layout::PagedDocument) -> usize {
@@ -488,7 +488,7 @@ mod pruebas {
             0xba, 0x92, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
         ];
         let d = carpeta("redactor");
-        let md = Texto::from(
+        let md = Text::from(
             "#### Archivos del redactor\n\n- GLM — 1.png: imagen PNG, 0,1 KB\n![GLM — 1.png](<redactor/GLM — 1.png>)\n- GLM — 2.zip: ZIP, 1,0 KB\n",
         );
         // Las imágenes del PDF: los XObject de imagen que escribe krilla.
@@ -498,7 +498,7 @@ mod pruebas {
         std::fs::write(d.join("redactor").join("GLM — 1.png"), PNG).unwrap();
         assert_eq!(imagenes_en(&compilar(&md, "t", Some(&d)).unwrap()), 1);
         assert_eq!(imagenes_en(&compilar(&md, "t", None).unwrap()), 0);
-        let otra = Texto::from(
+        let otra = Text::from(
             "![x](<redactor/../redactor/GLM — 1.png>) ![y](</redactor/GLM — 1.png>) ![z](<redactor/GLM — 2.zip>)",
         );
         assert_eq!(imagenes_en(&compilar(&otra, "t", Some(&d)).unwrap()), 0);
@@ -520,8 +520,8 @@ mod pruebas {
         let mut u: Vec<u16> = "antes ".encode_utf16().collect();
         u.push(0xD800);
         u.extend(" después".encode_utf16());
-        let t = Texto::desde_utf16(&u);
-        assert!(t.como_str().is_none());
+        let t = Text::from_utf16(&u);
+        assert!(t.as_str().is_none());
         assert!(pdf_bytes(&t, "t").is_ok());
     }
 
@@ -531,12 +531,12 @@ mod pruebas {
         let d = carpeta("existente");
         let ruta = d.join("a.pdf");
         std::fs::write(&ruta, b"dato de investigacion").unwrap();
-        let r = PdfTypst.generar(&Texto::from("# hola".to_string()), &ruta, "t");
+        let r = PdfTypst.generar(&Text::from("# hola".to_string()), &ruta, "t");
         assert!(r.is_err());
         assert_eq!(std::fs::read(&ruta).unwrap(), b"dato de investigacion");
         let nuevo = d.join("b.pdf");
         PdfTypst
-            .generar(&Texto::from("# hola".to_string()), &nuevo, "t")
+            .generar(&Text::from("# hola".to_string()), &nuevo, "t")
             .unwrap();
         assert!(std::fs::read(&nuevo).unwrap().starts_with(b"%PDF-"));
         assert_eq!(
@@ -646,21 +646,25 @@ mod pruebas {
     // D20: las fuentes incrustadas cubren todo carácter del informe, en particular ✓ y ✗.
     #[test]
     fn informe_las_fuentes_cubren_todos_los_caracteres() {
-        let ruta =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/vectores/InformeDeRonda.json");
-        let Some(nucleo::json::Valor::Texto(vector)) =
-            nucleo::json::leer(&std::fs::read_to_string(ruta).unwrap())
+        let ruta = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/datos/informe-de-una-ronda.json");
+        let Some(chatcog::json::Value::Text(informe)) =
+            chatcog::json::parse(&std::fs::read_to_string(ruta).unwrap())
         else {
-            panic!("el vector InformeDeRonda es una cadena");
+            panic!("informe-de-una-ronda es una cadena");
         };
         assert!(
             PREAMBULO.contains(FAMILIAS_DEL_TEXTO),
             "el texto declara sus familias"
         );
         assert_eq!(sin_glifo("✓ ✗ `✓ ✗`"), vec![], "los marcadores");
-        assert_eq!(sin_glifo(&vector.para_mostrar()), vec![], "el vector");
         assert_eq!(
-            sin_glifo(&informe_real().para_mostrar()),
+            sin_glifo(&informe.to_string_lossy()),
+            vec![],
+            "el informe de una ronda"
+        );
+        assert_eq!(
+            sin_glifo(&informe_real().to_string_lossy()),
             vec![],
             "docs/investigacion"
         );
@@ -725,6 +729,6 @@ mod pruebas {
     fn informe_enlaces_raros_de_un_modelo_no_tumban_el_pdf() {
         let md = "[a](javascript:alert(1)) [b](file:///c:/x) [c](#ancla) [d](no es url) [e](<>) [f](/ruta) [g](mailto:x@y.z) [h](http://)
 ";
-        pdf_bytes(&Texto::from(md.to_string()), "t").expect("los enlaces raros compilan");
+        pdf_bytes(&Text::from(md.to_string()), "t").expect("los enlaces raros compilan");
     }
 }

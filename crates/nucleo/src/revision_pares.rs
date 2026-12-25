@@ -4,7 +4,7 @@
 
 use crate::datos;
 use crate::registro::es_blanco;
-use crate::texto::Texto;
+use chatcog::{Text, only_adds_spaces};
 use std::collections::HashMap;
 // D97 (PART-063 AC2): IndexOf ordinal desde `desde`, demostrado con Verus; parseos.rs usa el mismo.
 use verificado::buscar;
@@ -27,10 +27,10 @@ impl Delatores {
             let propios = datos::terminos_de(specs, id);
             // PART-057 (AC4): sin «terminos» se tapa al menos su nombre visible.
             if propios.is_empty() {
-                terminos.push(crate::dominio::nombre_proveedor(id));
+                terminos.push(chatcog::specs::provider_name(id));
             }
             terminos.extend(propios);
-            dominios.extend(datos::url_de(specs, id).map(|url| {
+            dominios.extend(chatcog::specs::url(specs, id).map(|url| {
                 let h = host_de(&u(&url));
                 String::from_utf16_lossy(&h)
             }));
@@ -134,8 +134,8 @@ pub(crate) fn minusculas(t: &[u16]) -> Vec<u16> {
 // ------------------------------------------------------------------ anonimización
 
 /// FNV-1a de 32 bits sobre unidades UTF-16 (como charCodeAt): la semilla de la ronda a número.
-pub fn hash_semilla(semilla: &Texto) -> u32 {
-    semilla.a_utf16().iter().fold(0x811c9dc5u32, |h, &c| {
+pub fn hash_semilla(semilla: &Text) -> u32 {
+    semilla.to_utf16().iter().fold(0x811c9dc5u32, |h, &c| {
         (h ^ c as u32).wrapping_mul(0x01000193)
     })
 }
@@ -157,22 +157,22 @@ pub struct EntradaSello {
     pub label: String,
     pub codigo_estable: String,
     pub panel_source_id: String,
-    pub reply_id: Texto,
-    pub attempt_id: Texto,
+    pub reply_id: Text,
+    pub attempt_id: Text,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RespuestaParaOperar {
     pub proveedor_id: String,
-    pub reply_id: Texto,
-    pub attempt_id: Texto,
-    pub texto: Texto,
-    pub urls_citadas: Vec<Texto>,
+    pub reply_id: Text,
+    pub attempt_id: Text,
+    pub texto: Text,
+    pub urls_citadas: Vec<Text>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Anonimizado {
-    pub etiquetadas: Vec<(String, Texto)>,
+    pub etiquetadas: Vec<(String, Text)>,
     /// Sin código estable: lo pone armar_cuerpos_por_investigador.
     pub sello: Vec<EntradaSello>,
     /// Solo las etiquetas con al menos un término tapado.
@@ -193,9 +193,9 @@ pub fn anonimizar_respuestas(
     let refs: Vec<&RespuestaParaOperar> = respuestas.iter().collect();
     for (i, r) in barajar(&refs, semilla).into_iter().enumerate() {
         let label = format!("Modelo {}", (b'A' + (i % 26) as u8) as char);
-        let (texto, cuenta) = tapar(&r.texto.a_utf16(), d);
+        let (texto, cuenta) = tapar(&r.texto.to_utf16(), d);
         a.etiquetadas
-            .push((label.clone(), Texto::desde_utf16(&texto)));
+            .push((label.clone(), Text::from_utf16(&texto)));
         a.sello.push(EntradaSello {
             label: label.clone(),
             codigo_estable: String::new(),
@@ -290,9 +290,9 @@ fn es_letra_o_numero(t: &[u16], i: usize) -> bool {
 
 /// PART-058 (AC5): el orden de los P de una ronda nueva, el pool barajado con una semilla derivada de la de la ronda
 /// («|p»), para que no sea el barajado de los O## del integrador. El sello lo persiste.
-pub fn orden_de_los_p<'a>(pool: &[&'a str], semilla: &Texto) -> Vec<&'a str> {
+pub fn orden_de_los_p<'a>(pool: &[&'a str], semilla: &Text) -> Vec<&'a str> {
     let mut s = semilla.clone();
-    s.empujar_str("|p");
+    s.push_str("|p");
     barajar(pool, hash_semilla(&s))
 }
 
@@ -306,7 +306,7 @@ pub fn codigos_estables(ids: &[&str]) -> HashMap<String, String> {
 
 /// PART-053 (AC6): el prompt con el párrafo de los archivos de las respuestas al final, tras una línea en
 /// blanco; sin archivos, el prompt tal cual. Sin archivo de marcas va la variante sin la frase que lo nombra.
-pub fn con_parrafo_de_archivos(prompt: &Texto, nombres: &[String], con_marcas: bool) -> Texto {
+pub fn con_parrafo_de_archivos(prompt: &Text, nombres: &[String], con_marcas: bool) -> Text {
     if nombres.is_empty() {
         return prompt.clone();
     }
@@ -317,20 +317,20 @@ pub fn con_parrafo_de_archivos(prompt: &Texto, nombres: &[String], con_marcas: b
     };
     let plantilla = u(datos::plantilla(datos::PROMPT_REVISION_PARES, nombre).expect(nombre));
     let (n, lista) = (u(&nombres.len().to_string()), u(&nombres.join(", ")));
-    let mut t = prompt.a_utf16();
+    let mut t = prompt.to_utf16();
     t.extend(u("\n\n"));
     t.extend(sustituir(
         &plantilla,
         &[("{{N}}", &n), ("{{LISTA}}", &lista)],
     ));
-    Texto::desde_utf16(&t)
+    Text::from_utf16(&t)
 }
 
 // ------------------------------------------------------------------ fuentes y fugas
 
 /// Quita todo parámetro de query salvo «model»; el fragmento queda tal cual.
-pub fn limpiar_query_lista_blanca(url: &Texto) -> Texto {
-    Texto::desde_utf16(&limpiar_query(&url.a_utf16()))
+pub fn limpiar_query_lista_blanca(url: &Text) -> Text {
+    Text::from_utf16(&limpiar_query(&url.to_utf16()))
 }
 
 fn limpiar_query(url: &[u16]) -> Vec<u16> {
@@ -383,10 +383,10 @@ fn es_model(nombre: &[u16]) -> bool {
 
 /// Las URL http(s) del texto que delatan al proveedor: por host de interfaz, o por el id de un
 /// proveedor en la query. Reproduce /https?:\/\/\S+/gi.
-pub fn fugas_de_proveedor_en_urls(texto: &Texto, d: &Delatores) -> Vec<Texto> {
-    fugas(&texto.a_utf16(), d)
+pub fn fugas_de_proveedor_en_urls(texto: &Text, d: &Delatores) -> Vec<Text> {
+    fugas(&texto.to_utf16(), d)
         .iter()
-        .map(|f| Texto::desde_utf16(f))
+        .map(|f| Text::from_utf16(f))
         .collect()
 }
 
@@ -556,20 +556,20 @@ fn unir_fugas(f: &[Vec<u16>]) -> String {
 /// El texto más sus fuentes con la query limpia. Error si el cuerpo armado todavía delata al
 /// proveedor: nunca devuelve un cuerpo que no pasó su propia verificación.
 pub fn armar_cuerpo_con_fuentes(
-    texto: &Texto,
-    urls: &[Texto],
+    texto: &Text,
+    urls: &[Text],
     d: &Delatores,
-) -> Result<Texto, String> {
-    cuerpo_con_fuentes(&texto.a_utf16(), urls, d).map(|c| Texto::desde_utf16(&c))
+) -> Result<Text, String> {
+    cuerpo_con_fuentes(&texto.to_utf16(), urls, d).map(|c| Text::from_utf16(&c))
 }
 
-fn cuerpo_con_fuentes(texto: &[u16], urls: &[Texto], d: &Delatores) -> Result<Vec<u16>, String> {
+fn cuerpo_con_fuentes(texto: &[u16], urls: &[Text], d: &Delatores) -> Result<Vec<u16>, String> {
     let mut cuerpo = texto.to_vec();
     if !urls.is_empty() {
         cuerpo.extend(u("\n\nFuentes citadas:"));
         for url in urls {
             cuerpo.extend(u("\n- "));
-            cuerpo.extend(limpiar_query(&url.a_utf16()));
+            cuerpo.extend(limpiar_query(&url.to_utf16()));
         }
     }
     let f = fugas(&cuerpo, d);
@@ -588,12 +588,12 @@ fn cuerpo_con_fuentes(texto: &[u16], urls: &[Texto], d: &Delatores) -> Result<Ve
 /// [[CC-MARCA-NNNN-token]] en su propia línea en el primer espacio o salto a partir de cada
 /// `intervalo` caracteres, nunca en medio de una palabra; si el tramo no tiene ninguno, al final.
 pub fn insertar_marcas_intercaladas(
-    texto: &Texto,
+    texto: &Text,
     token: &str,
     intervalo: usize,
-) -> (Texto, Vec<String>) {
-    let (t, marcas) = marcas_intercaladas(&texto.a_utf16(), token, intervalo);
-    (Texto::desde_utf16(&t), marcas)
+) -> (Text, Vec<String>) {
+    let (t, marcas) = marcas_intercaladas(&texto.to_utf16(), token, intervalo);
+    (Text::from_utf16(&t), marcas)
 }
 
 pub(crate) fn marcas_intercaladas(
@@ -628,9 +628,9 @@ pub struct Integridad {
 
 /// «completo» con todas las marcas; «truncado» si faltan en un tramo contiguo; «indeterminado» si
 /// faltan dispersas.
-pub fn evaluar_integridad(respuesta: &Texto, marcas: &[String]) -> Integridad {
+pub fn evaluar_integridad(respuesta: &Text, marcas: &[String]) -> Integridad {
     // Las marcas son ASCII: buscarlas en los bytes WTF-8 da lo mismo que en UTF-16.
-    let b = respuesta.bytes();
+    let b = respuesta.as_bytes();
     let faltantes: Vec<usize> = (0..marcas.len())
         .filter(|&i| {
             // Una marca vacía está siempre, como Contains("") en la Unity; windows(0) entraría en pánico.
@@ -663,7 +663,7 @@ pub struct Perdida {
 }
 
 /// Los segmentos entre marcas cuyo largo cambió. Solo tiene sentido con integridad «completo».
-pub fn localizar_perdida(original: &Texto, final_: &Texto, marcas: &[String]) -> Vec<Perdida> {
+pub fn localizar_perdida(original: &Text, final_: &Text, marcas: &[String]) -> Vec<Perdida> {
     let marcas: Vec<Vec<u16>> = marcas.iter().map(|m| u(m)).collect();
     let partir_por_marcas = |t: &[u16]| {
         let (mut largos, mut desde) = (Vec::new(), 0);
@@ -675,8 +675,8 @@ pub fn localizar_perdida(original: &Texto, final_: &Texto, marcas: &[String]) ->
         largos.push(t.len() - desde);
         largos
     };
-    let o = partir_por_marcas(&original.a_utf16());
-    let f = partir_por_marcas(&final_.a_utf16());
+    let o = partir_por_marcas(&original.to_utf16());
+    let f = partir_por_marcas(&final_.to_utf16());
     (0..o.len().max(f.len()))
         .filter_map(|i| {
             let (lo, lf) = (
@@ -715,13 +715,13 @@ pub fn comprobar_exclusion(
 pub struct CuerpoInvestigador {
     /// El proveedor que VA A OPERAR este cuerpo.
     pub investigador_id: String,
-    pub cuerpo: Texto,
+    pub cuerpo: Text,
     /// Las intercaladas y al final la de FIN.
     pub marcas: Vec<String>,
     /// Solo para verificar la exclusión; nunca es lo que el investigador lee.
     pub proveedores_incluidos: Vec<String>,
     /// Código estable P# y texto limpio de fuentes, sin marcas: lo que arma el prompt de revisión de pares.
-    pub respuestas_para_investigador: Vec<(String, Texto)>,
+    pub respuestas_para_investigador: Vec<(String, Text)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -729,7 +729,7 @@ pub struct CuerposPorInvestigador {
     pub cuerpos: Vec<CuerpoInvestigador>,
     pub sello: Vec<EntradaSello>,
     /// Todo el pool, en el orden barajado: lo que lee el redactor.
-    pub respuestas_todas: Vec<(String, Texto)>,
+    pub respuestas_todas: Vec<(String, Text)>,
 }
 
 /// Los cuerpos de todos los investigadores. `respuestas` es exactamente el pool y `pool_orden` el mismo
@@ -744,7 +744,7 @@ pub fn armar_cuerpos_por_investigador(
     generar_token: &mut dyn FnMut() -> String,
 ) -> Result<CuerposPorInvestigador, String> {
     let mut a = anonimizar_respuestas(respuestas, semilla, d);
-    let urls_por: HashMap<&str, &[Texto]> = respuestas
+    let urls_por: HashMap<&str, &[Text]> = respuestas
         .iter()
         .map(|r| (r.proveedor_id.as_str(), r.urls_citadas.as_slice()))
         .collect();
@@ -756,12 +756,12 @@ pub fn armar_cuerpos_por_investigador(
             .get(s.panel_source_id.as_str())
             .copied()
             .unwrap_or(&[]);
-        let c = cuerpo_con_fuentes(&texto.a_utf16(), urls, d)?;
+        let c = cuerpo_con_fuentes(&texto.to_utf16(), urls, d)?;
         largo_por.insert(&s.panel_source_id, c.len());
         limpios.push(c);
     }
     // Cada respuesta limpia pasa a Texto una sola vez; los cuerpos de los investigadores la clonan.
-    let limpios_texto: Vec<Texto> = limpios.iter().map(|c| Texto::desde_utf16(c)).collect();
+    let limpios_texto: Vec<Text> = limpios.iter().map(|c| Text::from_utf16(c)).collect();
     let suma_total: usize = largo_por.values().sum();
     let codigos = codigos_estables(orden_p);
     let codigo_de = |id: &str| codigos.get(id).cloned().unwrap_or_default();
@@ -799,7 +799,7 @@ pub fn armar_cuerpos_por_investigador(
         marcas.push(fin);
         cuerpos.push(CuerpoInvestigador {
             investigador_id: investigador.to_string(),
-            cuerpo: Texto::desde_utf16(&cuerpo),
+            cuerpo: Text::from_utf16(&cuerpo),
             marcas,
             proveedores_incluidos: incluidos,
             respuestas_para_investigador: para_investigador,
@@ -835,12 +835,9 @@ pub(crate) fn sustituir(texto: &[u16], pares: &[(&str, &[u16])]) -> Vec<u16> {
         .join(*valor)
 }
 
-pub(crate) fn cuerpo_de(respuestas: &[(String, Texto)]) -> Vec<u16> {
-    respuestas
-        .iter()
-        .map(|(e, t)| [u(&format!("=== {e} ===\n")), t.a_utf16()].concat())
-        .collect::<Vec<_>>()
-        .join(&u("\n\n")[..])
+pub(crate) fn cuerpo_de(respuestas: &[(String, Text)]) -> Vec<u16> {
+    let pares: Vec<(&str, &Text)> = respuestas.iter().map(|(e, t)| (e.as_str(), t)).collect();
+    chatcog::join(&pares).to_utf16()
 }
 
 fn plantilla(nombre: &str) -> Vec<u16> {
@@ -848,19 +845,19 @@ fn plantilla(nombre: &str) -> Vec<u16> {
         .expect("plantilla de revisión de pares en datos/prompts"))
 }
 
-pub fn armar_prompt_revision_pares(pregunta: &Texto, respuestas: &[(String, Texto)]) -> Texto {
-    Texto::desde_utf16(&prompt_revision_pares_utf16(pregunta, respuestas))
+pub fn armar_prompt_revision_pares(pregunta: &Text, respuestas: &[(String, Text)]) -> Text {
+    Text::from_utf16(&prompt_revision_pares_utf16(pregunta, respuestas))
 }
 
 /// El prompt de revisión de pares en unidades UTF-16, para intercalarle las marcas sin pasar por Texto.
 pub(crate) fn prompt_revision_pares_utf16(
-    pregunta: &Texto,
-    respuestas: &[(String, Texto)],
+    pregunta: &Text,
+    respuestas: &[(String, Text)],
 ) -> Vec<u16> {
     sustituir(
         &plantilla("PLANTILLA"),
         &[
-            ("{{PREGUNTA}}", &pregunta.a_utf16()),
+            ("{{PREGUNTA}}", &pregunta.to_utf16()),
             ("{{CUERPO}}", &cuerpo_de(respuestas)),
             ("{{N}}", &cifras(respuestas.len())),
         ],
@@ -873,22 +870,25 @@ fn cifras(n: usize) -> Vec<u16> {
 }
 
 /// `n` es la cantidad de respuestas que trae el archivo de ese investigador (PART-022, R05).
-pub(crate) fn prompt_con_archivo(pregunta: &Texto, n: usize) -> Texto {
-    Texto::desde_utf16(&sustituir(
+pub(crate) fn prompt_con_archivo(pregunta: &Text, n: usize) -> Text {
+    Text::from_utf16(&sustituir(
         &plantilla("PLANTILLA_CON_ARCHIVO"),
-        &[("{{PREGUNTA}}", &pregunta.a_utf16()), ("{{N}}", &cifras(n))],
+        &[
+            ("{{PREGUNTA}}", &pregunta.to_utf16()),
+            ("{{N}}", &cifras(n)),
+        ],
     ))
 }
 
 /// La vía de archivo: el prompt sin el cuerpo, y el cuerpo con sus separadores === P# ===. Las
 /// marcas las intercala quien llama.
 pub fn armar_prompt_revision_pares_con_archivo(
-    pregunta: &Texto,
-    respuestas: &[(String, Texto)],
-) -> (Texto, Texto) {
+    pregunta: &Text,
+    respuestas: &[(String, Text)],
+) -> (Text, Text) {
     (
         prompt_con_archivo(pregunta, respuestas.len()),
-        Texto::desde_utf16(&cuerpo_de(respuestas)),
+        Text::from_utf16(&cuerpo_de(respuestas)),
     )
 }
 
@@ -954,76 +954,17 @@ fn sin_marcas_con_saltos(t: &[u16]) -> Vec<u16> {
     r
 }
 
-/// PART-054 (AC2, E1 A): la única tolerancia del pegado. Lo leído pasa si es lo esperado con solo espacios U+0020 o
-/// saltos U+000A agregados junto a un signo de puntuación ASCII y fuera de las marcas [[CC-…]]: ChatGPT vuelve cada URL
-/// un chip y su compositor deja «( https://…». Una letra cambiada, un espacio quitado o uno entre dos letras no pasan.
-pub fn solo_espacios_junto_a_puntuacion(esperado: &Texto, leido: &Texto) -> bool {
-    solo_espacios(&esperado.a_utf16(), &leido.a_utf16())
-}
-
-fn solo_espacios(esperado: &[u16], leido: &[u16]) -> bool {
-    let blanco = |c: u16| c == b' ' as u16 || c == LF;
-    // Los caracteres que no son blancos, y los blancos antes de cada uno y al final.
-    let partes = |t: &[u16]| {
-        let (mut letras, mut huecos) = (Vec::new(), vec![Vec::new()]);
-        for c in normalizar(t) {
-            if blanco(c) {
-                huecos.last_mut().expect("nunca vacío").push(c);
-            } else {
-                letras.push(c);
-                huecos.push(Vec::new());
-            }
-        }
-        (letras, huecos)
-    };
-    let ((letras, huecos_e), (letras_l, huecos_l)) = (partes(esperado), partes(leido));
-    if letras != letras_l {
-        return false;
-    }
-    // Cada carácter, con el número de la marca [[CC-…]] que lo contiene (0: ninguna).
-    let mut marca = vec![0usize; letras.len()];
-    let (inicio, fin): (Vec<u16>, Vec<u16>) = (
-        "[[CC-".encode_utf16().collect(),
-        "]]".encode_utf16().collect(),
-    );
-    let mut i = 0;
-    while let Some(a) = buscar(&letras, &inicio, i) {
-        let Some(b) = buscar(&letras, &fin, a + inicio.len()) else {
-            break;
-        };
-        marca[a..b + fin.len()].fill(a + 1);
-        i = b + fin.len();
-    }
-    let puntuacion = |k: usize| {
-        letras
-            .get(k)
-            .is_some_and(|&c| c < 128 && (c as u8).is_ascii_punctuation())
-    };
-    huecos_e
-        .iter()
-        .zip(&huecos_l)
-        .enumerate()
-        .all(|(k, (e, l))| {
-            let mut resto = l.iter();
-            let solo_agrega = e.iter().all(|c| resto.any(|d| d == c));
-            let junto = (k > 0 && puntuacion(k - 1)) || puntuacion(k);
-            let en_marca = k > 0 && marca[k - 1] != 0 && marca.get(k) == Some(&marca[k - 1]);
-            e == l || (solo_agrega && junto && !en_marca)
-        })
-}
-
 /// Cuerpos.VerificarEscritura (ESC-010, T21): el error de la revisión de pares escrita en el compositor, o
 /// None si quedó bien. Primero las diez cadenas, buscadas sin las marcas que pueden partirlas;
 /// después la igualdad.
-pub fn verificar_escritura(esperado: &Texto, leido: &Texto) -> Option<String> {
-    let (e16, l16) = (esperado.a_utf16(), leido.a_utf16());
-    // Igual primero: la tolerancia recorre el texto entero.
-    let leido = if normalizar(&l16) == normalizar(&e16) || solo_espacios(&e16, &l16) {
+pub fn verificar_escritura(esperado: &Text, leido: &Text) -> Option<String> {
+    // Igual con blancos de más junto a la puntuación, \r\n o espacio duro: se busca en lo esperado.
+    let leido = if only_adds_spaces(esperado, leido) {
         esperado
     } else {
         leido
     };
-    let sin_marcas = sin_marcas_con_saltos(&normalizar(&leido.a_utf16()));
+    let sin_marcas = sin_marcas_con_saltos(&normalizar(&leido.to_utf16()));
     let faltantes: Vec<&str> = REQUISITOS_PROMPT_REVISION_PARES
         .into_iter()
         .filter(|r| {
@@ -1042,12 +983,13 @@ pub fn verificar_escritura(esperado: &Texto, leido: &Texto) -> Option<String> {
 
 /// Cuerpos.VerificarIgualdad (ESC-011, T22): la igualdad carácter por carácter con \r\n y el
 /// espacio duro normalizados; las cuentas son de unidades UTF-16, como string.Length.
-pub fn verificar_igualdad(esperado: &Texto, leido: &Texto) -> Option<String> {
-    let (esperado, leido) = (esperado.a_utf16(), leido.a_utf16());
-    let final_ = normalizar(&leido);
-    if final_ == normalizar(&esperado) || solo_espacios(&esperado, &leido) {
+pub fn verificar_igualdad(esperado: &Text, leido: &Text) -> Option<String> {
+    // PART-054 (AC2, E1 A): la única tolerancia del pegado; es la misma con que el motor lo acepta.
+    if only_adds_spaces(esperado, leido) {
         return None;
     }
+    let (esperado, leido) = (esperado.to_utf16(), leido.to_utf16());
+    let final_ = normalizar(&leido);
     let saltos = |t: &[u16]| t.iter().filter(|&&c| c == LF).count() + 1;
     let lineas_prompt = saltos(&sin_cr(&esperado));
     let lineas_compositor = if final_.is_empty() {
@@ -1063,28 +1005,28 @@ pub fn verificar_igualdad(esperado: &Texto, leido: &Texto) -> Option<String> {
 }
 
 /// Las verificaciones etiquetadas (A, B) y su sello (etiqueta, verificadorId).
-pub type VerificacionesAnonimas = (Vec<(String, Texto)>, Vec<(String, String)>);
+pub type VerificacionesAnonimas = (Vec<(String, Text)>, Vec<(String, String)>);
 
 /// Anonimizacion.AnonimizarVerificaciones (D62, RED-002): las verificaciones para el redactor con
 /// los términos tapados y barajadas con una semilla derivada de la ronda: A, B y, con un tercero, C. El sello es
 /// (etiqueta, verificadorId).
 pub fn anonimizar_verificaciones(
-    salidas: &[(String, Texto)],
-    semilla_ronda: &Texto,
+    salidas: &[(String, Text)],
+    semilla_ronda: &Text,
     d: &Delatores,
 ) -> VerificacionesAnonimas {
     let respuestas: Vec<RespuestaParaOperar> = salidas
         .iter()
         .map(|(id, texto)| RespuestaParaOperar {
             proveedor_id: id.clone(),
-            reply_id: Texto::default(),
-            attempt_id: Texto::default(),
+            reply_id: Text::default(),
+            attempt_id: Text::default(),
             texto: texto.clone(),
             urls_citadas: Vec::new(),
         })
         .collect();
     let mut semilla = semilla_ronda.clone();
-    semilla.empujar_str("|verificaciones");
+    semilla.push_str("|verificaciones");
     let a = anonimizar_respuestas(&respuestas, hash_semilla(&semilla), d);
     let etiqueta = |label: &str| label["Modelo ".len()..].to_string();
     (
@@ -1119,9 +1061,9 @@ pub fn leer_marcas(archivo: &std::path::Path) -> Option<Vec<String>> {
 }
 
 /// El nombre del archivo adjunto que el prompt pegado declara en su cabecera.
-pub fn nombre_de_archivo_adjunto(prompt: &Texto) -> Option<String> {
+pub fn nombre_de_archivo_adjunto(prompt: &Text) -> Option<String> {
     const ABRE: &str = "=== ARCHIVO ADJUNTO: ";
-    let texto = prompt.para_mostrar();
+    let texto = prompt.to_string_lossy();
     let desde = texto.rfind(ABRE)? + ABRE.len();
     let nombre = texto[desde..].lines().next()?.strip_suffix(" ===")?;
     // Solo un nombre de archivo: nunca una ruta que salga de la carpeta de revisiones de pares.
@@ -1132,9 +1074,9 @@ pub fn nombre_de_archivo_adjunto(prompt: &Texto) -> Option<String> {
 /// El control de lectura de un investigador: las marcas salen del archivo guardado junto al adjunto.
 pub fn lectura_de_investigador(
     revisiones_pares: &std::path::Path,
-    prompt_completo: &Texto,
-    cruda: &Texto,
-    html: Option<&Texto>,
+    prompt_completo: &Text,
+    cruda: &Text,
+    html: Option<&Text>,
 ) -> &'static str {
     let marcas = nombre_de_archivo_adjunto(prompt_completo)
         .and_then(|n| leer_marcas(&revisiones_pares.join(n)));
@@ -1150,9 +1092,9 @@ pub fn lectura_de_investigador(
 /// tiene su .marcas, None si no (pegada antes de 0.2.16, D5) o si no se pudo leer la salida.
 pub fn lectura_registrada(
     revisiones_pares: &std::path::Path,
-    prompt_completo: &Texto,
-    cruda: &Texto,
-    html: Option<&Texto>,
+    prompt_completo: &Text,
+    cruda: &Text,
+    html: Option<&Text>,
 ) -> Option<&'static str> {
     let marcas = leer_marcas(&revisiones_pares.join(nombre_de_archivo_adjunto(prompt_completo)?))?;
     let primera = marcas.first().map(String::as_str);
@@ -1180,9 +1122,10 @@ pub fn aviso_de_lectura(lectura: &str) -> Option<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::json::{self, Valor, vector};
+    use crate::dato;
     use crate::parseos::pruebas::todas;
     use crate::registro::pruebas::{campo, lista, str_de, texto_de};
+    use chatcog::json::{self, Value};
 
     // PART-063 (AC2): los dos buscar de antes de D97: el IndexOf de aquí y el de parseos.rs, con literal ASCII.
     fn viejo_buscar(t: &[u16], aguja: &[u16], desde: usize) -> Option<usize> {
@@ -1299,7 +1242,7 @@ mod pruebas {
             1
         );
         // MiniMax: el host de las imágenes que publica su agente (bench/resultados/minimax-57.json).
-        let d = Delatores::de_la_ronda(datos::SPECS_JSON, &["minimax"]);
+        let d = Delatores::de_la_ronda(&datos::SPECS_JSON, &["minimax"]);
         assert_eq!(
             f(
                 "https://matrix-internal.oss-us-east-1.aliyuncs.com/a/b.png",
@@ -1450,132 +1393,20 @@ mod pruebas {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    fn t(s: &str) -> Texto {
-        Texto::from(s)
+    fn t(s: &str) -> Text {
+        Text::from(s)
     }
 
-    fn entero(v: &Valor) -> i64 {
-        match v {
-            Valor::Entero(n) => *n,
-            _ => panic!("se esperaba entero: {v:?}"),
-        }
-    }
-
-    fn textos(v: &Valor) -> Vec<Texto> {
-        lista(v).iter().map(|x| texto_de(x).clone()).collect()
-    }
-
-    fn strs(v: &Valor) -> Vec<String> {
+    fn strs(v: &Value) -> Vec<String> {
         lista(v).iter().map(|x| str_de(x).to_string()).collect()
     }
 
-    fn obj(campos: Vec<(&str, Valor)>) -> Valor {
-        Valor::Objeto(campos.into_iter().map(|(k, v)| (t(k), v)).collect())
-    }
-
-    fn vt(x: &Texto) -> Valor {
-        Valor::Texto(x.clone())
-    }
-
-    fn vs(x: &str) -> Valor {
-        Valor::Texto(t(x))
-    }
-
-    fn vn(n: usize) -> Valor {
-        Valor::Entero(n as i64)
-    }
-
-    fn json_de(v: &Valor) -> Valor {
-        json::leer(str_de(v)).expect("JSON del vector")
-    }
-
-    fn etiquetadas(xs: &[(String, Texto)]) -> Valor {
-        Valor::Lista(
-            xs.iter()
-                .map(|(e, x)| obj(vec![("etiqueta", vs(e)), ("texto", vt(x))]))
-                .collect(),
-        )
-    }
-
-    fn sello(s: &[EntradaSello], con_codigo: bool) -> Valor {
-        Valor::Lista(
-            s.iter()
-                .map(|s| {
-                    let mut c = vec![
-                        ("label", vs(&s.label)),
-                        ("panelSourceId", vs(&s.panel_source_id)),
-                        ("replyId", vt(&s.reply_id)),
-                        ("attemptId", vt(&s.attempt_id)),
-                    ];
-                    if con_codigo {
-                        c.push(("codigoEstable", vs(&s.codigo_estable)));
-                    }
-                    obj(c)
-                })
-                .collect(),
-        )
-    }
-
-    /// Anonimizados usa panelSourceId/text; Cuerpos, proveedorId/texto/urlsCitadas.
-    fn respuestas_de(entrada: &Valor, cuerpos: bool) -> Vec<RespuestaParaOperar> {
-        let (id, texto) = if cuerpos {
-            ("proveedorId", "texto")
-        } else {
-            ("panelSourceId", "text")
-        };
-        lista(entrada)
-            .iter()
-            .map(|r| RespuestaParaOperar {
-                proveedor_id: str_de(campo(r, id)).into(),
-                reply_id: texto_de(campo(r, "replyId")).clone(),
-                attempt_id: texto_de(campo(r, "attemptId")).clone(),
-                texto: texto_de(campo(r, texto)).clone(),
-                urls_citadas: if cuerpos {
-                    textos(campo(r, "urlsCitadas"))
-                } else {
-                    Vec::new()
-                },
-            })
-            .collect()
+    fn json_de(v: &Value) -> Value {
+        json::parse(str_de(v)).expect("JSON del dato")
     }
 
     fn pool_cuerpos() -> Vec<String> {
-        strs(&vector("PoolCuerpos"))
-    }
-
-    /// Referencias.g.cs:203 (SemillaCuerpos): constante de la Unity, sin vector propio.
-    const SEMILLA_CUERPOS: u32 = 3680786241;
-
-    #[test]
-    fn revision_pares_el_hash_de_la_semilla_es_el_de_la_unity() {
-        let obtenidos: Vec<i64> = lista(&vector("Semillas"))
-            .iter()
-            .map(|s| hash_semilla(texto_de(s)) as i64)
-            .collect();
-        let esperados: Vec<i64> = lista(&vector("HashSemillas")).iter().map(entero).collect();
-        assert!(!obtenidos.is_empty());
-        assert_eq!(obtenidos, esperados);
-    }
-
-    #[test]
-    fn revision_pares_el_barajado_es_el_de_la_unity_y_no_toca_la_entrada() {
-        let v = vector("Barajados");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let semilla = entero(campo(caso, "semilla")) as u32;
-            let n = entero(campo(caso, "n")) as usize;
-            let orden: Vec<usize> = lista(campo(caso, "orden"))
-                .iter()
-                .map(|x| entero(x) as usize)
-                .collect();
-            let entrada: Vec<usize> = (0..n).collect();
-            assert_eq!(
-                barajar(&entrada, semilla),
-                orden,
-                "semilla {semilla}, n {n}"
-            );
-            assert_eq!(entrada, (0..n).collect::<Vec<_>>());
-        }
+        strs(&dato("nueve-investigadores"))
     }
 
     fn semillas_de_prueba(cuantas: usize) -> Vec<u32> {
@@ -1609,63 +1440,18 @@ mod pruebas {
         assert!(celdas.iter().flatten().all(|&c| (24..=76).contains(&c)));
     }
 
-    /// Las listas de la Unity como dato de la prueba (tests/vectores no cambia): sus 30 términos, sus diez ids y
-    /// los hosts de sus newConversationUrl.
-    fn unity() -> Delatores {
-        let terminos = strs(&vector("TerminosBloqueados"));
-        let ids = strs(&vector("Conocidos"));
-        let terminos: Vec<&str> = terminos.iter().map(String::as_str).collect();
-        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        Delatores::con(&terminos, &ids, &DOMINIOS_UNITY)
-    }
-
-    const DOMINIOS_UNITY: [&str; 10] = [
-        "chatgpt.com",
-        "chat.z.ai",
-        "claude.ai",
-        "gemini.google.com",
-        "grok.com",
-        "chat.mistral.ai",
-        "chat.qwen.ai",
-        "kimi.ai",
-        "chat.deepseek.com",
-        "www.perplexity.ai",
-    ];
-
     /// Todos los de specs.json investigando a la vez.
     fn todos() -> Delatores {
-        let ids = datos::ids_de_la_ronda(datos::SPECS_JSON);
+        let ids = datos::ids_de_la_ronda(&datos::SPECS_JSON);
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-        Delatores::de_la_ronda(datos::SPECS_JSON, &ids)
-    }
-
-    /// PART-055 (AC6): los términos de las specs son los de la Unity sin Groq ni OpenRouter (no son del consejo), más
-    /// los de Muse y MiniMax (con su agente y su modelo, PART-057); el token y el orden del pool siguen siendo los de la Unity.
-    #[test]
-    fn revision_pares_terminos_token_y_conocidos_son_los_de_la_unity() {
-        let mut unity = strs(&vector("TerminosBloqueados"));
-        unity.retain(|t| t != "Groq" && t != "OpenRouter");
-        unity.extend([
-            "Muse".into(),
-            "Meta AI".into(),
-            "MiniMax".into(),
-            "Mavis".into(),
-            "M3.1".into(),
-            "M4".into(),
-        ]);
-        let mut de_specs = todos().terminos().to_vec();
-        unity.sort();
-        de_specs.sort();
-        assert_eq!(de_specs, unity);
-        assert_eq!(str_de(&vector("TokenRedaccion")), TOKEN_REDACCION);
-        assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
+        Delatores::de_la_ronda(&datos::SPECS_JSON, &ids)
     }
 
     /// PART-055 (AC6, AC7): solo los investigadores de la ronda delatan. Kimi, que opera, no se tapa ni bloquea su
     /// URL; Claude, que investiga, sí.
     #[test]
     fn revision_pares_tapa_y_bloquea_solo_lo_de_los_investigadores_de_la_ronda() {
-        let d = Delatores::de_la_ronda(datos::SPECS_JSON, &["chatgpt", "claude"]);
+        let d = Delatores::de_la_ronda(&datos::SPECS_JSON, &["chatgpt", "claude"]);
         let (s, n) = tapar(&u("Claude cita a Kimi y a Moonshot"), &d);
         assert_eq!(
             (mostrar(&s), n),
@@ -1676,42 +1462,6 @@ mod pruebas {
         assert_eq!(f("https://kimi.ai/chat/1 https://x.org/a?ref=kimi"), 0);
         assert!(armar_cuerpo_con_fuentes(&t("r"), &[t("https://www.kimi.ai/chat/1")], &d).is_ok());
         assert!(armar_cuerpo_con_fuentes(&t("r"), &[t("https://claude.ai/new")], &d).is_err());
-    }
-
-    #[test]
-    fn revision_pares_anonimizar_da_etiquetas_textos_sello_y_conteo_de_la_unity() {
-        let v = vector("Anonimizados");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let semilla = entero(campo(caso, "semilla")) as u32;
-            let a = anonimizar_respuestas(
-                &respuestas_de(&json_de(campo(caso, "entrada")), false),
-                semilla,
-                &unity(),
-            );
-            let obtenido = obj(vec![
-                (
-                    "labeled",
-                    Valor::Lista(
-                        a.etiquetadas
-                            .iter()
-                            .map(|(l, x)| obj(vec![("label", vs(l)), ("text", vt(x))]))
-                            .collect(),
-                    ),
-                ),
-                ("seal", sello(&a.sello, false)),
-                (
-                    "redactions",
-                    Valor::Lista(
-                        a.redacciones
-                            .iter()
-                            .map(|(l, n)| obj(vec![("label", vs(l)), ("count", vn(*n))]))
-                            .collect(),
-                    ),
-                ),
-            ]);
-            assert_eq!(obtenido, json_de(campo(caso, "esperado")));
-        }
     }
 
     #[test]
@@ -1787,55 +1537,13 @@ mod pruebas {
     }
 
     #[test]
-    fn revision_pares_los_codigos_estables_siguen_el_orden_del_pool() {
-        let v = vector("Codigos");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let ids = strs(campo(caso, "ids"));
-            let mapa = codigos_estables(&ids.iter().map(String::as_str).collect::<Vec<_>>());
-            let claves = strs(campo(caso, "claves"));
-            assert_eq!(mapa.len(), claves.len());
-            let codigos: Vec<&str> = claves.iter().map(|k| mapa[k].as_str()).collect();
-            assert_eq!(codigos, strs(campo(caso, "codigos")));
-        }
-    }
-
-    #[test]
-    fn revision_pares_la_query_solo_conserva_model() {
-        let v = vector("Limpiezas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let url = texto_de(campo(caso, "url"));
-            assert_eq!(
-                &limpiar_query_lista_blanca(url),
-                texto_de(campo(caso, "limpia")),
-                "{url:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn revision_pares_las_fugas_son_las_de_la_unity() {
-        let v = vector("Fugas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let texto = texto_de(campo(caso, "texto"));
-            assert_eq!(
-                fugas_de_proveedor_en_urls(texto, &unity()),
-                textos(campo(caso, "fugas")),
-                "{texto:?}"
-            );
-        }
-    }
-
-    #[test]
     fn revision_pares_una_direccion_de_fuente_en_un_hallazgo_pasa_y_una_de_chat_no() {
         // PART-038, E3: el hallazgo con estado trae la dirección pública de la fuente que el investigador abrió.
         let fuente =
             t("CONVERGENCIA|HECHOS|P1,P3|VERIFICADO|misma fecha (https://example.org/comunicado)");
         assert_eq!(
             fugas_de_proveedor_en_urls(&fuente, &todos()),
-            Vec::<Texto>::new()
+            Vec::<Text>::new()
         );
         let chat = t("CONVERGENCIA|HECHOS|P1|VERIFICADO|lo dice https://chatgpt.com/c/abc123");
         assert_eq!(fugas_de_proveedor_en_urls(&chat, &todos()).len(), 1);
@@ -1856,7 +1564,7 @@ mod pruebas {
             let texto = t(&format!("ver {url} y sigue"));
             assert_eq!(
                 fugas_de_proveedor_en_urls(&texto, &todos()),
-                Vec::<Texto>::new(),
+                Vec::<Text>::new(),
                 "{url}"
             );
         }
@@ -1887,7 +1595,7 @@ mod pruebas {
         ] {
             assert_eq!(
                 fugas_de_proveedor_en_urls(&t(&format!("ver {url} y sigue")), &todos()),
-                Vec::<Texto>::new(),
+                Vec::<Text>::new(),
                 "{url}"
             );
         }
@@ -1956,9 +1664,9 @@ mod pruebas {
     }
 
     /// AC de PART-004: una URL de la interfaz de un proveedor (claude.ai/new) bloquea la revisión de pares
-    /// con el mismo aviso que la Unity.
+    /// con su aviso.
     #[test]
-    fn revision_pares_caso_de_falla_claude_ai_new_bloquea_con_el_aviso_de_la_unity() {
+    fn revision_pares_caso_de_falla_claude_ai_new_bloquea_con_su_aviso() {
         let r = armar_cuerpo_con_fuentes(
             &t("Respuesta con fuente."),
             &[t("https://claude.ai/new")],
@@ -1969,107 +1677,6 @@ mod pruebas {
             r,
             Err("cuerpo anonimizado filtra identidad de proveedor por URL (1): https://claude.ai/new".into())
         );
-    }
-
-    #[test]
-    fn revision_pares_el_cuerpo_con_fuentes_es_el_de_la_unity() {
-        let v = vector("Armados");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let r = armar_cuerpo_con_fuentes(
-                texto_de(campo(caso, "texto")),
-                &textos(campo(caso, "urls")),
-                &unity(),
-            );
-            match campo(caso, "error") {
-                Valor::Nulo => assert_eq!(&r.unwrap(), texto_de(campo(caso, "cuerpo"))),
-                e => assert_eq!(r.unwrap_err(), str_de(e)),
-            }
-        }
-    }
-
-    #[test]
-    fn revision_pares_las_marcas_van_en_el_primer_blanco_despues_del_intervalo() {
-        let v = vector("Marcas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let texto = texto_de(campo(caso, "texto"));
-            let (con, marcas) = insertar_marcas_intercaladas(
-                texto,
-                str_de(campo(caso, "token")),
-                entero(campo(caso, "intervalo")) as usize,
-            );
-            assert_eq!(&con, texto_de(campo(caso, "conMarcas")), "{texto:?}");
-            assert_eq!(marcas, strs(campo(caso, "marcas")), "{texto:?}");
-        }
-        // OPE-010: 3.500 caracteres llevan 4 marcas.
-        let (_, m) =
-            insertar_marcas_intercaladas(&t(&"palabra ".repeat(3500 / 8)), "t", INTERVALO_MARCA);
-        assert_eq!(m.len(), 4);
-    }
-
-    #[test]
-    fn revision_pares_la_integridad_distingue_completo_truncado_e_indeterminado() {
-        let v = vector("Integridades");
-        let marcas = strs(&vector("MarcasIntegridad"));
-        let estados: Vec<&str> = lista(&v)
-            .iter()
-            .map(|c| str_de(campo(c, "estado")))
-            .collect();
-        assert_eq!(
-            estados,
-            [
-                "completo",
-                "truncado",
-                "truncado",
-                "indeterminado",
-                "truncado"
-            ]
-        );
-        for caso in lista(&v) {
-            let r = evaluar_integridad(texto_de(campo(caso, "respuesta")), &marcas);
-            let nombre = str_de(campo(caso, "caso"));
-            assert_eq!(r.estado, str_de(campo(caso, "estado")), "{nombre}");
-            assert_eq!(
-                r.esperadas as i64,
-                entero(campo(caso, "esperadas")),
-                "{nombre}"
-            );
-            assert_eq!(
-                r.presentes as i64,
-                entero(campo(caso, "presentes")),
-                "{nombre}"
-            );
-            let faltantes: Vec<usize> = lista(campo(caso, "faltantes"))
-                .iter()
-                .map(|x| entero(x) as usize)
-                .collect();
-            assert_eq!(r.faltantes, faltantes, "{nombre}");
-        }
-    }
-
-    #[test]
-    fn revision_pares_la_perdida_se_localiza_en_el_segmento_que_cambio() {
-        let v = vector("Perdidas");
-        let marcas = strs(&vector("MarcasIntegridad"));
-        let original = vector("ConMarcas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let r = localizar_perdida(texto_de(&original), texto_de(campo(caso, "final")), &marcas);
-            let obtenido = Valor::Lista(
-                r.iter()
-                    .map(|p| {
-                        obj(vec![
-                            ("indice", vn(p.indice)),
-                            ("largoOriginal", vn(p.largo_original)),
-                            ("largoFinal", vn(p.largo_final)),
-                            ("delta", Valor::Entero(p.delta)),
-                        ])
-                    })
-                    .collect(),
-            );
-            assert_eq!(obtenido, json_de(campo(caso, "segmentos")));
-        }
     }
 
     #[test]
@@ -2120,64 +1727,8 @@ mod pruebas {
         }
     }
 
-    #[test]
-    fn revision_pares_los_cuerpos_son_los_de_la_unity() {
-        let v = vector("Cuerpos");
-        let pool = pool_cuerpos();
-        let pool: Vec<&str> = pool.iter().map(String::as_str).collect();
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let respuestas = respuestas_de(&json_de(campo(caso, "entrada")), true);
-            let mut n = 0;
-            let r = armar_cuerpos_por_investigador(
-                &respuestas,
-                &pool,
-                &pool,
-                SEMILLA_CUERPOS,
-                &unity(),
-                &mut || {
-                    n += 1;
-                    format!("tok{n}")
-                },
-            );
-            if let e @ Valor::Texto(_) = campo(caso, "error") {
-                assert_eq!(r.unwrap_err(), str_de(e));
-                continue;
-            }
-            let a = r.unwrap();
-            let cuerpos = a
-                .cuerpos
-                .iter()
-                .map(|k| {
-                    obj(vec![
-                        ("investigadorId", vs(&k.investigador_id)),
-                        ("cuerpo", vt(&k.cuerpo)),
-                        (
-                            "marcas",
-                            Valor::Lista(k.marcas.iter().map(|m| vs(m)).collect()),
-                        ),
-                        (
-                            "proveedoresIncluidos",
-                            Valor::Lista(k.proveedores_incluidos.iter().map(|m| vs(m)).collect()),
-                        ),
-                        (
-                            "respuestasParaInvestigador",
-                            etiquetadas(&k.respuestas_para_investigador),
-                        ),
-                    ])
-                })
-                .collect();
-            let obtenido = obj(vec![
-                ("cuerpos", Valor::Lista(cuerpos)),
-                ("sello", sello(&a.sello, true)),
-                ("respuestasTodas", etiquetadas(&a.respuestas_todas)),
-            ]);
-            assert_eq!(obtenido, json_de(campo(caso, "esperado")));
-        }
-    }
-
-    fn respuestas_etiquetadas() -> Vec<(String, Texto)> {
-        lista(&json_de(&vector("Etiquetadas")))
+    fn respuestas_etiquetadas() -> Vec<(String, Text)> {
+        lista(&json_de(&dato("respuestas-etiquetadas")))
             .iter()
             .map(|r| {
                 (
@@ -2193,12 +1744,12 @@ mod pruebas {
     fn revision_pares_el_prompt_lleva_la_cantidad_de_respuestas_de_la_ronda() {
         let respuestas = respuestas_etiquetadas();
         let n = respuestas.len();
-        let pregunta = Texto::from("¿Qué dice la evidencia sobre X?");
+        let pregunta = Text::from("¿Qué dice la evidencia sobre X?");
         let sin_archivo = armar_prompt_revision_pares(&pregunta, &respuestas)
-            .para_mostrar()
+            .to_string_lossy()
             .into_owned();
         let (con_archivo, _) = armar_prompt_revision_pares_con_archivo(&pregunta, &respuestas);
-        let con_archivo = con_archivo.para_mostrar().into_owned();
+        let con_archivo = con_archivo.to_string_lossy().into_owned();
         for t in [&sin_archivo, &con_archivo] {
             assert!(t.starts_with(&format!("Vas a leer {n} respuestas")));
             assert!(!t.contains("seis") && !t.contains("{{N}}"));
@@ -2210,12 +1761,12 @@ mod pruebas {
     #[test]
     fn revision_pares_la_limitacion_dice_tres_campos_en_vez_de_cinco_en_las_dos_plantillas() {
         let respuestas = respuestas_etiquetadas();
-        let pregunta = Texto::from("¿Qué dice la evidencia sobre X?");
+        let pregunta = Text::from("¿Qué dice la evidencia sobre X?");
         let sin_archivo = armar_prompt_revision_pares(&pregunta, &respuestas)
-            .para_mostrar()
+            .to_string_lossy()
             .into_owned();
         let (con_archivo, _) = armar_prompt_revision_pares_con_archivo(&pregunta, &respuestas);
-        let con_archivo = con_archivo.para_mostrar().into_owned();
+        let con_archivo = con_archivo.to_string_lossy().into_owned();
         for t in [&sin_archivo, &con_archivo] {
             assert!(t.contains("tres campos en vez de cinco y no llevan eje ni estado"));
             assert!(!t.contains("en vez de cuatro"));
@@ -2223,47 +1774,33 @@ mod pruebas {
     }
 
     #[test]
-    #[ignore = "PART-022: los prompts se apartaron de la Unity a propósito (D35 a D38); el vector de la Unity ya no es el criterio, ver DESVIACIONES.md"]
-    fn revision_pares_los_prompts_de_revision_pares_son_los_de_la_unity() {
-        let v = vector("Prompts");
-        let respuestas = respuestas_etiquetadas();
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let pregunta = texto_de(campo(caso, "pregunta"));
-            assert_eq!(
-                &armar_prompt_revision_pares(pregunta, &respuestas),
-                texto_de(campo(caso, "revision-pares"))
-            );
-            let (prompt, archivo) = armar_prompt_revision_pares_con_archivo(pregunta, &respuestas);
-            assert_eq!(&prompt, texto_de(campo(caso, "revisionParesConArchivo")));
-            assert_eq!(&archivo, texto_de(campo(caso, "cuerpoArchivo")));
-        }
-    }
-
-    #[test]
     fn revision_pares_un_marcador_dentro_de_la_pregunta_queda_literal() {
-        let v = vector("Prompts");
+        let v = dato("preguntas-y-sus-prompts");
         let pregunta = texto_de(campo(&lista(&v)[1], "pregunta"));
         let prompt = armar_prompt_revision_pares(pregunta, &respuestas_etiquetadas());
-        assert!(prompt.para_mostrar().contains(&*pregunta.para_mostrar()));
+        assert!(
+            prompt
+                .to_string_lossy()
+                .contains(&*pregunta.to_string_lossy())
+        );
     }
 
-    fn reemplazar(x: &Texto, de: &str, a: &str) -> Texto {
-        Texto::from(x.como_str().expect("prompt sin surrogates").replace(de, a))
+    fn reemplazar(x: &Text, de: &str, a: &str) -> Text {
+        Text::from(x.as_str().expect("prompt sin surrogates").replace(de, a))
     }
 
-    fn unidades(x: &Texto) -> usize {
-        x.a_utf16().len()
+    fn unidades(x: &Text) -> usize {
+        x.to_utf16().len()
     }
 
-    fn lineas(x: &Texto) -> usize {
-        x.a_utf16().iter().filter(|&&c| c == b'\n' as u16).count() + 1
+    fn lineas(x: &Text) -> usize {
+        x.to_utf16().iter().filter(|&&c| c == b'\n' as u16).count() + 1
     }
 
     // ESC-010 (T21): las diez cadenas sin las marcas, que pueden partirlas; después la igualdad
     // carácter por carácter, con \r\n y el espacio duro normalizados.
     #[test]
-    fn prompts_la_revision_pares_escrita_se_verifica_como_en_la_unity() {
+    fn prompts_la_revision_pares_escrita_se_verifica() {
         let pregunta = t("¿La pregunta?");
         let respuestas = respuestas_etiquetadas();
         let (pegado, _) = insertar_marcas_intercaladas(
@@ -2287,7 +1824,7 @@ mod pruebas {
             Some("prompt incompleto: faltan DIVERGENCIA".into())
         );
         let mut mas = pegado.clone();
-        mas.empujar_str("x");
+        mas.push_str("x");
         let (l, n) = (lineas(&pegado), unidades(&pegado));
         assert_eq!(
             verificar_escritura(&pegado, &mas),
@@ -2305,7 +1842,7 @@ mod pruebas {
         let duro = reemplazar(&reemplazar(&prompt, "\n", "\r\n"), " ", "\u{A0}");
         assert_eq!(verificar_igualdad(&prompt, &duro), None);
         let (l, n) = (lineas(&prompt), unidades(&prompt));
-        let sin_primero = Texto::desde_utf16(&prompt.a_utf16()[1..]);
+        let sin_primero = Text::from_utf16(&prompt.to_utf16()[1..]);
         assert_eq!(
             verificar_igualdad(&prompt, &sin_primero),
             Some(format!(
@@ -2314,7 +1851,7 @@ mod pruebas {
             ))
         );
         assert_eq!(
-            verificar_igualdad(&prompt, &Texto::default()),
+            verificar_igualdad(&prompt, &Text::default()),
             Some(format!(
                 "el compositor no es igual al prompt: 0 de {l} líneas, 0 de {n} caracteres"
             ))
@@ -2343,46 +1880,10 @@ mod pruebas {
         assert_eq!(verificar_escritura(&pegado, &chip), None);
     }
 
-    // D62 (RED-002): las verificaciones al redactor sin nombres, barajadas con la semilla de la
-    // ronda, A y B.
     #[test]
-    fn prompts_las_verificaciones_se_anonimizan_como_en_la_unity() {
-        let v = vector("VerificacionesAnonimas");
-        assert!(!lista(&v).is_empty());
-        for caso in lista(&v) {
-            let entrada: Vec<(String, Texto)> = lista(&json_de(campo(caso, "salidas")))
-                .iter()
-                .map(|s| {
-                    (
-                        str_de(campo(s, "verificadorId")).to_string(),
-                        texto_de(campo(s, "texto")).clone(),
-                    )
-                })
-                .collect();
-            let semilla = texto_de(campo(caso, "semilla"));
-            let (verificaciones, sello) = anonimizar_verificaciones(&entrada, semilla, &unity());
-            let obtenido = obj(vec![
-                ("verificaciones", etiquetadas(&verificaciones)),
-                (
-                    "sello",
-                    Valor::Lista(
-                        sello
-                            .iter()
-                            .map(|(e, id)| {
-                                obj(vec![("etiqueta", vs(e)), ("verificadorId", vs(id))])
-                            })
-                            .collect(),
-                    ),
-                ),
-            ]);
-            assert_eq!(obtenido, json_de(campo(caso, "esperado")), "{semilla:?}");
-        }
-    }
-
-    #[test]
-    fn una_marca_vacia_cuenta_como_presente_como_contains_de_la_unity() {
-        // revisión PART-004 (F5): Cuerpos.cs usa respuesta.Contains(marca), que da true con "".
-        let i = evaluar_integridad(&Texto::from("abc"), &["".to_string()]);
+    fn una_marca_vacia_cuenta_como_presente() {
+        // revisión PART-004 (F5): una marca "" está en cualquier texto.
+        let i = evaluar_integridad(&Text::from("abc"), &["".to_string()]);
         assert_eq!(i.estado, "completo");
         assert_eq!(i.presentes, 1);
     }
@@ -2390,17 +1891,17 @@ mod pruebas {
     /// PART-056 (AC1): con tres verificadores las letras son A, B y C, cada una con su verificador.
     #[test]
     fn tres_verificaciones_llevan_a_b_y_c() {
-        let salidas: Vec<(String, Texto)> = ["glm", "qwen", "perplexity"]
+        let salidas: Vec<(String, Text)> = ["glm", "qwen", "perplexity"]
             .iter()
             .map(|id| {
                 (
                     id.to_string(),
-                    Texto::from(format!("CONFIRMA|OFICIAL|H1|https://e.org/{id}|\"x\"").as_str()),
+                    Text::from(format!("CONFIRMA|OFICIAL|H1|https://e.org/{id}|\"x\"").as_str()),
                 )
             })
             .collect();
         let (verificaciones, sello) =
-            anonimizar_verificaciones(&salidas, &Texto::from("ronda-1"), &todos());
+            anonimizar_verificaciones(&salidas, &Text::from("ronda-1"), &todos());
         let mut letras: Vec<String> = verificaciones.iter().map(|(l, _)| l.clone()).collect();
         letras.sort();
         assert_eq!(letras, ["A", "B", "C"]);

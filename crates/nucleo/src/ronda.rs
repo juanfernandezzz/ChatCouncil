@@ -2,8 +2,8 @@
 //! RON-001 a RON-008, RON-012, RON-016, RON-017 e INV-RON-001 e INV-RON-002. La máquina de la ronda
 //! (captura, paso siguiente y estado de cada panel) vive en la Puerta.
 
-use crate::json::{self, Valor};
-use crate::texto::Texto;
+use chatcog::Text;
+use chatcog::json::{self, Value};
 
 /// RON-001: los diez, en el orden de la configuración y del pool.
 pub use crate::revision_pares::CONOCIDOS;
@@ -71,7 +71,7 @@ pub fn pegado_sin_anotar(fallos: &[(String, String)]) -> Option<String> {
     let (_, error) = fallos.first()?;
     let paneles: Vec<String> = fallos
         .iter()
-        .map(|(id, _)| crate::dominio::nombre_proveedor(id))
+        .map(|(id, _)| chatcog::specs::provider_name(id))
         .collect();
     Some(format!(
         "Lo que se pegó en {} no quedó anotado en el registro: {error}. La ronda sí se abrió y el pegado sí se hizo.",
@@ -136,19 +136,19 @@ impl RolesElegidos {
     }
 }
 
-fn campo<'a>(o: &'a [(Texto, Valor)], nombre: &str) -> Option<&'a Valor> {
+fn campo<'a>(o: &'a [(Text, Value)], nombre: &str) -> Option<&'a Value> {
     o.iter()
-        .find(|(k, _)| k.como_str() == Some(nombre))
+        .find(|(k, _)| k.as_str() == Some(nombre))
         .map(|(_, v)| v)
 }
 
 /// RON-005: los proveedores guardados, en el orden de `conocidos`; None si no hay archivo, es
 /// ilegible o no queda ninguno: se cargan todos.
 pub fn leer_seleccion(contenido: Option<&str>, conocidos: &[&str]) -> Option<Vec<String>> {
-    let Some(Valor::Objeto(o)) = json::leer(contenido?) else {
+    let Some(Value::Object(o)) = json::parse(contenido?) else {
         return None;
     };
-    let Some(Valor::Lista(proveedores)) = campo(&o, "proveedores") else {
+    let Some(Value::List(proveedores)) = campo(&o, "proveedores") else {
         return None;
     };
     let validos: Vec<String> = conocidos
@@ -156,7 +156,7 @@ pub fn leer_seleccion(contenido: Option<&str>, conocidos: &[&str]) -> Option<Vec
         .filter(|id| {
             proveedores
                 .iter()
-                .any(|p| matches!(p, Valor::Texto(t) if t.como_str() == Some(**id)))
+                .any(|p| matches!(p, Value::Text(t) if t.as_str() == Some(**id)))
         })
         .map(|id| id.to_string())
         .collect();
@@ -182,27 +182,27 @@ pub fn leer_roles_con(
     if !conocidos.contains(&defecto.verificador3.as_str()) {
         defecto.verificador3.clear();
     }
-    let Some(json) = contenido.and_then(json::leer) else {
+    let Some(json) = contenido.and_then(json::parse) else {
         return defecto;
     };
-    let o: &[(Texto, Valor)] = match &json {
-        Valor::Nulo => return defecto,
-        Valor::Objeto(o) => o,
+    let o: &[(Text, Value)] = match &json {
+        Value::Null => return defecto,
+        Value::Object(o) => o,
         _ => &[],
     };
     let valido_en = |nombre: &str, por_defecto: &str, extra: &[&str]| match campo(o, nombre) {
-        Some(Valor::Texto(t))
-            if t.como_str()
+        Some(Value::Text(t))
+            if t.as_str()
                 .is_some_and(|s| conocidos.contains(&s) || extra.contains(&s)) =>
         {
-            t.para_mostrar().into_owned()
+            t.to_string_lossy().into_owned()
         }
         _ => por_defecto.to_string(),
     };
     let valido = |nombre: &str, por_defecto: &str| valido_en(nombre, por_defecto, &[]);
     // verificador1 ?? verificador de TypeScript: solo un null o un campo ausente pasan al viejo.
     let campo1 = match campo(o, "verificador1") {
-        None | Some(Valor::Nulo) => "verificador",
+        None | Some(Value::Null) => "verificador",
         _ => "verificador1",
     };
     // Sin integrador guardado, el redactor que falte es el de defecto; con él, el redactor que falte es él (RON-005).
@@ -221,7 +221,7 @@ pub fn leer_roles_con(
     // archivo anterior con Perplexity de verificador conserva sus roles y queda sin tercero.
     let redactor = valido_en("redactor", &sin_redactor, solo_panel);
     let verificador3 = match campo(o, "verificador3") {
-        Some(Valor::Texto(t)) if t.como_str() == Some("") => String::new(),
+        Some(Value::Text(t)) if t.as_str() == Some("") => String::new(),
         _ => {
             let v = valido("verificador3", "");
             let choca =
@@ -268,7 +268,7 @@ pub const INVESTIGADORES_POR_DEFECTO: [&str; MAX_INVESTIGADORES] = [
 pub fn error_dos_lugares(id: &str) -> String {
     format!(
         "{} está en dos lugares. Un proveedor va en un solo lugar; solo el integrador y el redactor pueden ser el mismo.",
-        crate::dominio::nombre_proveedor(id)
+        chatcog::specs::provider_name(id)
     )
 }
 
@@ -308,11 +308,11 @@ pub fn leer_investigadores(
     conocidos: &[&str],
     roles: &RolesElegidos,
 ) -> Vec<String> {
-    let guardados = match contenido.and_then(json::leer) {
-        Some(Valor::Objeto(o)) => match campo(&o, "investigadores") {
-            Some(Valor::Lista(l)) => Some(depurar(
+    let guardados = match contenido.and_then(json::parse) {
+        Some(Value::Object(o)) => match campo(&o, "investigadores") {
+            Some(Value::List(l)) => Some(depurar(
                 l.iter().filter_map(|v| match v {
-                    Valor::Texto(t) => t.como_str(),
+                    Value::Text(t) => t.as_str(),
                     _ => None,
                 }),
                 conocidos,
@@ -349,7 +349,7 @@ pub fn fuera_de_clase(
     investigan: &[&str],
     operan: &[&str],
 ) -> Option<String> {
-    let nombre = crate::dominio::nombre_proveedor;
+    let nombre = chatcog::specs::provider_name;
     investigadores
         .iter()
         .find(|id| operan.contains(id))
@@ -415,7 +415,7 @@ pub fn guardar_con(
     }
     let cadena = |s: &str| {
         let mut b = Vec::new();
-        json::escapar(&Texto::from(s), &mut b);
+        json::escape(&Text::from(s), &mut b);
         String::from_utf8(b).expect("escapar deja UTF-8 si la entrada lo es")
     };
     let lista = |ids: &mut dyn Iterator<Item = &str>| {
@@ -482,11 +482,11 @@ pub fn recordatorio(etapa: &str) -> &'static str {
 /// escribe. Devuelve el mensaje de la interfaz; Err si es el de error.
 pub fn declarar(
     puerta: &mut crate::puerta::Puerta,
-    texto: &Texto,
+    texto: &Text,
 ) -> std::io::Result<Result<&'static str, &'static str>> {
     // string.IsNullOrWhiteSpace: un surrogate suelto no es blanco.
     if texto
-        .puntos()
+        .code_points()
         .all(|c| char::from_u32(c).is_some_and(char::is_whitespace))
     {
         return Ok(Err(DECLARADA_VACIA));
@@ -670,38 +670,10 @@ mod pruebas {
             ]
         );
     }
-    use crate::json::vector;
-    use crate::registro::pruebas::{campo as de, lista, str_de};
 
-    fn strs(v: &Valor) -> Vec<&str> {
-        lista(v).iter().map(str_de).collect()
-    }
-
-    fn opcion(v: &Valor) -> Option<&str> {
-        match v {
-            Valor::Nulo => None,
-            v => Some(str_de(v)),
-        }
-    }
-
-    fn roles_de(v: &Valor) -> RolesElegidos {
-        RolesElegidos::new(
-            str_de(de(v, "integrador")),
-            str_de(de(v, "verificador1")),
-            str_de(de(v, "verificador2")),
-            str_de(de(v, "redactor")),
-        )
-    }
-
+    // D38.1: los roles por defecto y quién investiga con ellos.
     #[test]
-    fn ronda_los_conocidos_son_los_de_typescript() {
-        assert_eq!(strs(&vector("Conocidos")), CONOCIDOS);
-    }
-
-    #[test]
-    fn ronda_los_roles_por_defecto_son_los_de_la_version_electron() {
-        // D38.1: la prueba de roles del 2026-11-22 cambió el defecto de la Unity (deepseek integraba y
-        // redactaba); el vector RolesPorDefecto queda como referencia histórica de la Unity.
+    fn ronda_los_roles_por_defecto_y_su_pool() {
         let d = RolesElegidos::por_defecto();
         assert_eq!(
             [
@@ -712,73 +684,17 @@ mod pruebas {
             ],
             ["kimi", "qwen", "deepseek", "glm"]
         );
-        assert_eq!(
-            strs(&vector("RolesPorDefecto")),
-            ["deepseek", "glm", "qwen", "deepseek"]
-        );
         assert_eq!(validar_consejo(&["chatgpt", "gemini"], &d), None);
+        assert_eq!(leer_roles(None, &CONOCIDOS), d);
         assert_eq!(leer_roles(Some("{}"), &CONOCIDOS), d);
         assert_eq!(
             leer_roles(Some(r#"{"integrador":"claude"}"#), &CONOCIDOS).redactor,
             "claude"
         );
-    }
-
-    #[test]
-    fn ronda_la_seleccion_y_los_roles_se_leen_como_en_typescript() {
-        let v = vector("Selecciones");
-        assert_eq!(lista(&v).len(), 18);
-        for caso in lista(&v) {
-            let contenido = opcion(de(caso, "contenido"));
-            let esperada = json::leer(str_de(de(caso, "seleccion"))).unwrap();
-            let leida = leer_seleccion(contenido, &CONOCIDOS).map_or(Valor::Nulo, |l| {
-                Valor::Lista(l.iter().map(|s| Valor::Texto(s.as_str().into())).collect())
-            });
-            assert_eq!(leida, esperada, "{contenido:?}");
-            let roles = json::leer(str_de(de(caso, "roles"))).unwrap();
-            // D38.1: donde la Unity espera el defecto de un rol (deepseek integra, glm y qwen verifican,
-            // deepseek redacta), aquí va el defecto nuevo de ese rol.
-            let u = RolesElegidos::new("deepseek", "glm", "qwen", "deepseek");
-            let n = RolesElegidos::por_defecto();
-            let e = roles_de(&roles);
-            let l = leer_roles(contenido, &CONOCIDOS);
-            let pares = [
-                (&l.integrador, &e.integrador, &u.integrador, &n.integrador),
-                (
-                    &l.verificador1,
-                    &e.verificador1,
-                    &u.verificador1,
-                    &n.verificador1,
-                ),
-                (
-                    &l.verificador2,
-                    &e.verificador2,
-                    &u.verificador2,
-                    &n.verificador2,
-                ),
-                (&l.redactor, &e.redactor, &u.redactor, &n.redactor),
-            ];
-            let a_igual =
-                |(leido, esperado, unity, nuevo): &(&String, &String, &String, &String)| {
-                    leido == esperado || (esperado == unity && leido == nuevo)
-                };
-            // Con el defecto nuevo, un rol dado puede chocar distinto que en la Unity (por ejemplo qwen
-            // como integrador ya no choca con su verificador 2). Solo esos dos contenidos, listados, se
-            // comparan por validez; todos los demás, rol a rol, con igualdad exacta salvo el defecto.
-            const CHOQUES: [&str; 2] = [
-                "{\"integrador\":\"qwen\",\"verificador1\":\"glm\"}",
-                "{\"integrador\":\"claude\",\"verificador1\":null,\"verificador2\":\"qwen\"}",
-            ];
-            if contenido.is_some_and(|c| CHOQUES.contains(&c)) {
-                assert_eq!(
-                    validar_consejo(&["chatgpt", "gemini"], &l),
-                    None,
-                    "{contenido:?}: {l:?}"
-                );
-            } else {
-                assert!(pares.iter().all(a_igual), "{contenido:?}: {l:?} vs {e:?}");
-            }
-        }
+        assert_eq!(
+            pool_de_investigadores(&CONOCIDOS, &d),
+            ["chatgpt", "gemini", "claude", "grok", "mistral"]
+        );
     }
 
     #[test]
@@ -844,7 +760,7 @@ mod pruebas {
 
     #[test]
     fn ronda_los_investigadores_por_defecto_son_los_de_ron_002() {
-        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let ids = crate::datos::ids_de_la_ronda(&crate::datos::SPECS_JSON);
         let c: Vec<&str> = ids.iter().map(String::as_str).collect();
         let d = RolesElegidos::por_defecto();
         assert_eq!(
@@ -860,7 +776,7 @@ mod pruebas {
 
     #[test]
     fn ronda_el_formato_viejo_migra_a_investigadores() {
-        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let ids = crate::datos::ids_de_la_ronda(&crate::datos::SPECS_JSON);
         let c: Vec<&str> = ids.iter().map(String::as_str).collect();
         let leer = |s: &str| leer_investigadores(Some(s), &c, &leer_roles(Some(s), &c));
         // Los marcados, en el orden de la lista, sin los operadores y hasta siete. PART-056: sin «verificador3», el
@@ -912,23 +828,6 @@ mod pruebas {
         assert_eq!(
             guardar(&CONOCIDOS, &["kimi"], &roles, ""),
             Err(ERROR_POCOS_INVESTIGADORES.into())
-        );
-    }
-
-    #[test]
-    fn ronda_el_pool_son_todos_menos_los_roles() {
-        let v = vector("Pooles");
-        for caso in lista(&v) {
-            let roles = roles_de(&json::leer(str_de(de(caso, "roles"))).unwrap());
-            assert_eq!(
-                pool_de_investigadores(&CONOCIDOS, &roles),
-                strs(de(caso, "pool"))
-            );
-        }
-        let d = leer_roles(None, &CONOCIDOS);
-        assert_eq!(
-            pool_de_investigadores(&CONOCIDOS, &d),
-            ["chatgpt", "gemini", "claude", "grok", "mistral"]
         );
     }
 

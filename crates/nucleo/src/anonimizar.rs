@@ -646,19 +646,19 @@ mod pruebas {
 
     /// Con todos los de specs.json investigando; PART-055 prueba aparte la ronda que no los tiene a todos.
     fn copia_anonima(tipo: &str, b: &[u8]) -> Result<Vec<u8>, &'static str> {
-        let ids = crate::datos::ids_de_la_ronda(crate::datos::SPECS_JSON);
+        let ids = crate::datos::ids_de_la_ronda(&crate::datos::SPECS_JSON);
         let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
         super::copia_anonima(
             tipo,
             b,
-            &Delatores::de_la_ronda(crate::datos::SPECS_JSON, &ids),
+            &Delatores::de_la_ronda(&crate::datos::SPECS_JSON, &ids),
         )
     }
 
     /// PART-055 (AC6): en un archivo solo delatan los investigadores de la ronda.
     #[test]
     fn un_archivo_que_nombra_a_un_operador_pasa_y_uno_que_nombra_a_un_investigador_se_tapa() {
-        let d = Delatores::de_la_ronda(crate::datos::SPECS_JSON, &["chatgpt", "claude"]);
+        let d = Delatores::de_la_ronda(&crate::datos::SPECS_JSON, &["chatgpt", "claude"]);
         assert_eq!(
             super::copia_anonima("txt", b"Kimi y Claude", &d).unwrap(),
             "Kimi y ▮▮▮".as_bytes()

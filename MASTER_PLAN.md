@@ -318,3 +318,48 @@
   - Scenario: SCN-063
   - Outcome: Las primitivas de parseo sobre &[u16] están en crates/verificado, sin pánicos demostrados y con su forma especificada; los vectores de paridad siguen en verde; el costo del parseo está medido.
   - Evidence: recorded
+
+- [x] Part 65: Read `plans/PART65_PLAN.ai.md`
+  - Scenario: SCN-065
+  - Outcome: El repo completo está respaldado fuera de GitHub y el respaldo se restauró y se contó; las comprobaciones de hoy están anotadas por nombre; el binario con el código de la 0.2.54 está guardado para medir.
+  - Evidence: recorded
+
+- [x] Part 66: Read `plans/PART66_PLAN.ai.md`
+  - Scenario: SCN-066
+  - Outcome: crates/chatcog tiene lo que maneja las páginas, con nombres públicos en inglés, errores con código y sin nada de la app; compila sin Slint, sin Verus y para Android lo que no toca una página; la app hace lo mismo sobre él.
+  - Evidence: recorded
+
+- [x] Part 67: Read `plans/PART67_PLAN.ai.md`
+  - Scenario: SCN-067
+  - Outcome: El motor abre, pega, envía, vigila y captura en varias IA a la vez, sin interfaz; no puede enviar sin un «Sí»; admite turnos en el mismo chat; y la app hace todo eso solo a través de él.
+  - Evidence: recorded
+
+- [x] Part 68: Read `plans/PART68_PLAN.ai.md`
+  - Scenario: SCN-068
+  - Outcome: El motor pasa sus pruebas en una ventana sin Slint; una DLL de ejemplo lo usa con una llamada por cuadro y se descarga sin dejar nada vivo; salen las pruebas de la Unity; el corte está medido contra la 0.2.54.
+  - Evidence: recorded
+
+- [x] Part 69: Read `plans/PART69_PLAN.ai.md`
+  - Scenario: SCN-069
+  - Outcome: El motor vive en github.com/juanfernandezzz/chatcog, público, con un primer commit limpio, sus cuatro checks en verde y main y los tags de versión protegidos; nada en él nombra a la app.
+  - Evidence: recorded
+
+- [x] Part 70: Read `plans/PART70_PLAN.ai.md`
+  - Scenario: SCN-070
+  - Outcome: El motor pregunta antes por el resultado de una operación corta; el PR pasó por los cuatro checks; v0.1.0 está publicado y otra app puede usarlo por su tag.
+  - Evidence: recorded
+
+- [x] Part 71: Read `plans/PART71_PLAN.ai.md`
+  - Scenario: SCN-071
+  - Outcome: La app vive en github.com/juanfernandezzz/ResearchCouncil, público, con un primer commit limpio, sus checks en verde y main protegido; usa ChatCOG por su tag y nada en ella lleva el nombre viejo.
+  - Evidence: recorded
+
+- [x] Part 72: Read `plans/PART72_PLAN.ai.md`
+  - Scenario: SCN-072
+  - Outcome: ResearchCouncil está instalada en el PC de Juan desde su repo de descargas y se actualizó sola a una segunda versión, sin tocar la app anterior.
+  - Evidence: recorded
+
+- [x] Part 73: Read `plans/PART73_PLAN.ai.md`
+  - Scenario: SCN-073
+  - Outcome: Se sabe, con números de la misma sesión, si la app sobre ChatCOG publicado es igual o más rápida que antes de la división, y si la pausa nueva baja el tiempo de pegado.
+  - Evidence: recorded

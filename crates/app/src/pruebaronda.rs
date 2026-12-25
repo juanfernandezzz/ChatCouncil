@@ -11,12 +11,14 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use nucleo::json::{self, Valor};
+use chatcog::json::{self, Value};
+use chatcog::{NotSent, SendOutcome};
 use nucleo::puerta;
 use nucleo::registro::{self, Hecho};
 use slint::{ComponentHandle, Model};
 
 use crate::autoprueba::Anotador;
+use crate::del_motor::EnTexto;
 use crate::interfaz::Interfaz;
 use crate::lector;
 
@@ -73,7 +75,7 @@ async fn espera_las_partes(ui: &crate::ventana::Ventana, segundos: u64) -> bool 
 }
 
 async fn esperar(ms: u64) {
-    let _ = paneles::dormir(Duration::from_millis(ms)).await;
+    let _ = chatcog::sleep(Duration::from_millis(ms)).await;
 }
 
 /// Espera hasta que la condición se cumpla o pase el límite; dice si se cumplió.
@@ -98,7 +100,7 @@ fn respuesta_de(id: &str) -> String {
 /// Una cadena JS con comillas, como JsonConvert.ToString.
 fn cadena_js(s: &str) -> String {
     let mut b = Vec::new();
-    json::escribir(&Valor::Texto(s.into()), &mut b);
+    json::write(&Value::Text(s.into()), &mut b);
     String::from_utf8(b).unwrap_or_default()
 }
 
@@ -106,16 +108,16 @@ async fn en(i: &Interfaz, id: &str, js: &str) -> Result<String, String> {
     let p = i
         .panel_de(id)
         .ok_or_else(|| format!("no está el panel de {id}"))?;
-    p.ejecutar(js).await
+    p.run_script(js).await.en_texto()
 }
 
 async fn compositor(i: &Interfaz, id: &str) -> String {
     match en(i, id, "document.getElementById('compositor').value")
         .await
         .ok()
-        .and_then(|r| json::leer(&r))
+        .and_then(|r| json::parse(&r))
     {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     }
 }
@@ -134,9 +136,9 @@ async fn envios(i: &Interfaz, id: &str) -> (u32, String) {
     )
     .await
     .ok()
-    .and_then(|r| json::leer(&r));
+    .and_then(|r| json::parse(&r));
     let t = match r {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     };
     let (n, via) = t.split_once('|').unwrap_or(("0", ""));
@@ -257,7 +259,7 @@ async fn adjuntos_en(i: &Interfaz, id: &str) -> Vec<String> {
 async fn con_archivos(i: &Interfaz, id: &str, prompt: &str, con_marcas: bool) -> String {
     let nombres = adjuntos_en(i, id).await;
     nucleo::revision_pares::con_parrafo_de_archivos(&prompt.into(), &nombres, con_marcas)
-        .para_mostrar()
+        .to_string_lossy()
         .into_owned()
 }
 
@@ -277,15 +279,15 @@ async fn archivos_en_la_etapa(
         .rev()
         .find(|x| texto_de(x, "proveedorId").as_deref() == Some(id))
         .map(|x| match x.valor("adjuntos") {
-            Valor::Lista(l) => l
+            Value::List(l) => l
                 .iter()
                 .map(|o| {
                     let campo = |k: &str| match o {
-                        Valor::Objeto(c) => c
+                        Value::Object(c) => c
                             .iter()
-                            .find(|(n, _)| n.como_str() == Some(k))
+                            .find(|(n, _)| n.as_str() == Some(k))
                             .and_then(|(_, v)| match v {
-                                Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+                                Value::Text(t) => Some(t.to_string_lossy().into_owned()),
                                 _ => None,
                             })
                             .unwrap_or_default(),
@@ -388,14 +390,14 @@ fn de_tipo<'a>(h: &'a [Hecho], tipo: &str) -> Vec<&'a Hecho> {
 }
 
 fn texto_de(h: &Hecho, campo: &str) -> Option<String> {
-    h.texto(campo).map(|t| t.para_mostrar().into_owned())
+    h.texto(campo).map(|t| t.to_string_lossy().into_owned())
 }
 
 fn continuidad(h: &Hecho) -> Option<String> {
     match h.valor("procedencia") {
-        Valor::Objeto(v) => v.iter().find_map(|(k, x)| match x {
-            Valor::Texto(t) if k.como_str() == Some("continuidad") => {
-                Some(t.para_mostrar().into_owned())
+        Value::Object(v) => v.iter().find_map(|(k, x)| match x {
+            Value::Text(t) if k.as_str() == Some("continuidad") => {
+                Some(t.to_string_lossy().into_owned())
             }
             _ => None,
         }),
@@ -559,7 +561,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     ui.invoke_paso();
     hasta(5, || ui.get_capa_abierta()).await;
     let capa = ui.get_capa_abierta() && ui.get_dialogo_titulo() == "Antes de pegar la pregunta";
-    let apartada = i.panel_visible().is_some_and(|p| p.rect_real().0 < 0);
+    let apartada = i.panel_visible().is_some_and(|p| p.real_rect().0 < 0);
     a.anotar(
         capa && apartada,
         "aviso de capacidades",
@@ -577,7 +579,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let cargados = condicion
         .first()
         .map_or(0, |c| match c.valor("proveedores") {
-            Valor::Lista(v) => v.len(),
+            Value::List(v) => v.len(),
             _ => 0,
         });
     let integrador = condicion.first().and_then(|c| texto_de(c, "integrador"));
@@ -594,7 +596,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             integrador.unwrap_or_default()
         ),
     );
-    let ok = |x: &Hecho| x.valor("ok") == &Valor::Bool(true);
+    let ok = |x: &Hecho| x.valor("ok") == &Value::Bool(true);
     let grok = intentos
         .iter()
         .find(|x| texto_de(x, "proveedorId").as_deref() == Some("grok"));
@@ -664,19 +666,19 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let inyectada = en(i, "claude", previa).await;
     esperar(2000).await;
     let con_previa = estado_en_la_lista(i, "claude");
-    // El sondeo del panel visible, con la respuesta de antes y el compositor lleno: mediana de 10.
+    // Un sondeo de todos los paneles, con la respuesta de antes y el compositor lleno: mediana de 10.
     let mut ms = Vec::new();
-    if let Some(p) = i.panel_de("claude") {
-        let spec = i.spec_de("claude");
+    let web = i.ronda.borrow().as_ref().map(|r| r.web.clone());
+    if let Some(web) = web {
         for _ in 0..10 {
             let t = Instant::now();
-            let _ = p.estado(&spec).await;
+            web.poll().await;
             ms.push(t.elapsed().as_secs_f64() * 1000.0);
         }
     }
     ms.sort_by(f64::total_cmp);
     a.medido(&format!(
-        "sondeo del panel visible (mediana de 10): {:.2} ms {ms:.2?}",
+        "sondeo de todos los paneles (mediana de 10): {:.2} ms {ms:.2?}",
         ms.get(5).copied().unwrap_or(f64::NAN)
     ));
     let _ = en(i, "claude", "document.getElementById('previa')?.remove()").await;
@@ -714,7 +716,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let de_chatgpt: Vec<bool> = de_tipo(&h, "pegado")
         .into_iter()
         .filter(|x| texto_de(x, "proveedorId").as_deref() == Some("chatgpt"))
-        .map(|x| x.valor("repetido") == &Valor::Bool(true))
+        .map(|x| x.valor("repetido") == &Value::Bool(true))
         .collect();
     a.anotar(
         en_panel == Some(true)
@@ -931,17 +933,17 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         &format!("chatgpt {chatgpt:?}"),
     );
     let mut cabeceras = Vec::new();
-    for (id, estado) in [
-        ("gemini", "compositor-distinto"),
-        ("claude", "ya-enviado"),
-        ("mistral", "sin-boton"),
-        ("minimax", "sin-comprobar"),
+    for (id, salio) in [
+        ("gemini", SendOutcome::NotSent(NotSent::TextChanged)),
+        ("claude", SendOutcome::NotSent(NotSent::AlreadySent)),
+        ("mistral", SendOutcome::NotSent(NotSent::NoButton)),
+        ("minimax", SendOutcome::Sent { seen: false }),
     ] {
         i.seleccionar(id);
         esperar(400).await;
         let c = ui.get_cabecera_problema().to_string();
         cabeceras.push((
-            c == crate::interfaz::texto_de_envio(estado).unwrap_or_default(),
+            crate::interfaz::falla_de_envio(&salio) == Some(Ok(c.as_str())),
             format!("{id}: «{c}»"),
         ));
     }
@@ -1002,7 +1004,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         enviar(i, id).await?;
     }
     // PART-059 (AC1): enviado o no, el estado es el mismo: la app no lee si la página responde.
-    esperar(2 * paneles::SONDEO.as_millis() as u64).await;
+    esperar(2 * chatcog::POLL_EVERY.as_millis() as u64).await;
     let siguen = POOL
         .iter()
         .filter(|id| **id != "grok")
@@ -1061,7 +1063,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
 
     // INV-CAP-002: el estado solo avisa. Con seis «Pegado» y varios sondeos sin tocar nada,
     // el registro no tiene ninguna Respuesta.
-    esperar(4 * paneles::SONDEO.as_millis() as u64).await;
+    esperar(4 * chatcog::POLL_EVERY.as_millis() as u64).await;
     let solas = de_tipo(&hechos(i).await, "respuesta").len();
     a.anotar(
         solas == 0,
@@ -1095,7 +1097,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
                 } else {
                     pregunta_pegada()
                 };
-                r.valor("error") == &Valor::Nulo
+                r.valor("error") == &Value::Null
                     && texto_de(r, "promptUsuarioLeido").as_deref() == Some(esperado.as_str())
             }),
         "capturar todos",
@@ -1249,10 +1251,10 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     let guardadas: Vec<Vec<String>> = de_tipo(&hechos(i).await, "partes-informe")
         .iter()
         .map(|h| match h.valor("partes") {
-            Valor::Lista(l) => l
+            Value::List(l) => l
                 .iter()
                 .filter_map(|v| match v {
-                    Valor::Texto(t) => Some(t.para_mostrar().into_owned()),
+                    Value::Text(t) => Some(t.to_string_lossy().into_owned()),
                     _ => None,
                 })
                 .collect(),
@@ -1422,7 +1424,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
     en(
         i,
         "gemini",
-        "(() => { const r = [...document.querySelectorAll('.respuesta')].pop(); const a = document.createElement('a'); a.href = 'blob:https://cc-prueba.test/informe'; a.setAttribute('download', 'informe.pdf'); a.textContent = 'informe.pdf'; r.append(a); return 'ok'; })()",
+        "(() => { const r = [...document.querySelectorAll('.respuesta')].pop(); const a = document.createElement('a'); a.href = 'blob:https://chatcog.test/informe'; a.setAttribute('download', 'informe.pdf'); a.textContent = 'informe.pdf'; r.append(a); return 'ok'; })()",
     )
     .await?;
     i.capturar(vec!["chatgpt".into(), "gemini".into(), "claude".into()])
@@ -1443,7 +1445,7 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
             (
                 texto_de(x, "proveedorId").unwrap_or_default(),
                 x.entero("mensajesDePersona"),
-                x.valor("enlaceDescarga") == &Valor::Bool(true),
+                x.valor("enlaceDescarga") == &Value::Bool(true),
             )
         })
         .collect();
@@ -1517,19 +1519,36 @@ async fn recorrido(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Result<
         (unir, chatgpt.repeat(2), "2,0", "dos mensajes (ChatGPT)"),
         (anidar, mistral.repeat(2), "2,0", "dos mensajes (Mistral)"),
     ];
+    let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
     for (spec, dom, esperado, caso) in cuentas {
-        let js = format!(
-            "(() => {{ const c = document.createElement('div'); c.innerHTML = {}; document.body.append(c); const r = {}; c.remove(); return r; }})()",
-            cadena_js(&dom),
-            crate::interfaz::script_de_la_sonda(spec)
-        );
-        let visto = en(i, "claude", &js).await.unwrap_or_default();
+        en(
+            i,
+            "claude",
+            &format!(
+                "(() => {{ const c = document.createElement('div'); c.id = 'sonda'; c.innerHTML = {}; document.body.append(c); return 'ok'; }})()",
+                cadena_js(&dom)
+            ),
+        )
+        .await?;
+        // Lo demás que pide leer: ninguna respuesta y un fin que no se mira.
+        let resto = r##"{"assistantMessage":{"selector":"#ninguna","pick":"last"},"completion":{"kind":"quiescence","quiescenceMs":1500},"##;
+        r.web.set_spec("claude", &spec.replacen('{', resto, 1));
+        let leidas = r.web.read(&["claude".to_string()]).await;
+        let visto = leidas.first().map_or(String::new(), |(_, l)| {
+            format!(
+                "{},{}",
+                l.user_messages.unwrap_or(-1),
+                i32::from(l.download_link)
+            )
+        });
+        en(i, "claude", "document.getElementById('sonda').remove()").await?;
         a.anotar(
-            visto.trim_matches('"') == esperado,
+            visto == esperado,
             &format!("la sonda cuenta mensajes: {caso}"),
             &format!("{visto}; esperado {esperado}"),
         );
     }
+    i.dar_direccion_de_ronda(&r, "claude");
     Ok(())
 }
 
@@ -1557,8 +1576,8 @@ fn revision_pares_de(i: &Interfaz, id: &str) -> Option<nucleo::puerta::RevisionP
 }
 
 async fn texto_en(i: &Interfaz, id: &str, js: &str) -> String {
-    match en(i, id, js).await.ok().and_then(|r| json::leer(&r)) {
-        Some(Valor::Texto(t)) => t.para_mostrar().into_owned(),
+    match en(i, id, js).await.ok().and_then(|r| json::parse(&r)) {
+        Some(Value::Text(t)) => t.to_string_lossy().into_owned(),
         _ => String::new(),
     }
 }
@@ -1579,8 +1598,9 @@ async fn abrir_conversacion_nueva(a: &mut Anotador, i: &Interfaz, id: &str) -> R
     let p = i
         .panel_de(id)
         .ok_or_else(|| format!("no está el panel de {id}"))?;
-    p.navegar(&format!("https://cc-prueba.test/ronda.html?p={id}"))
-        .await?;
+    p.navigate(&format!("https://chatcog.test/ronda.html?p={id}"))
+        .await
+        .en_texto()?;
     let limite = Instant::now() + Duration::from_secs(20);
     while !(chat_vacio(i, id).await && compositor(i, id).await.is_empty()) {
         if Instant::now() > limite {
@@ -1606,7 +1626,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     i.sucios.borrow_mut().insert("mistral".into());
     let nav_antes: Vec<u64> = POOL
         .iter()
-        .map(|id| i.panel_de(id).map_or(0, |p| p.navegaciones()))
+        .map(|id| i.panel_de(id).map_or(0, |p| p.navigations()))
         .collect();
 
     // Volver atrás: con la investigación cerrada se ofrece corregirla; la revisión de pares todavía no.
@@ -1725,7 +1745,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         let Some(op) = revision_pares_de(i, id) else {
             continue;
         };
-        let navs = i.panel_de(id).map_or(0, |p| p.navegaciones()) - nav_antes[n];
+        let navs = i.panel_de(id).map_or(0, |p| p.navigations()) - nav_antes[n];
         let vacio = chat_vacio(i, id).await;
         let adjunto = texto_en(i, id, "document.getElementById('archivo').textContent").await;
         let nombre = op.nombre_archivo.clone().unwrap_or_default();
@@ -1733,7 +1753,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         let cuerpo = op
             .cuerpo_archivo
             .as_ref()
-            .map(|c| c.para_mostrar().into_owned());
+            .map(|c| c.to_string_lossy().into_owned());
         let igual = match (&en_disco, &cuerpo) {
             (Some(b), Some(c)) => b.as_slice() == c.as_bytes(),
             _ => false,
@@ -1745,7 +1765,8 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
         if navs == 1
             && vacio
             && con_marcas
-            && compositor(i, id).await == con_archivos(i, id, &op.texto.para_mostrar(), true).await
+            && compositor(i, id).await
+                == con_archivos(i, id, &op.texto.to_string_lossy(), true).await
             && igual
             && en_disco.is_some_and(|b| adjunto == format!("{nombre}|{}", b.len()))
         {
@@ -1788,7 +1809,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let cuerpo_esperado = op_antes
         .as_ref()
         .and_then(|o| o.cuerpo_archivo.as_ref())
-        .map(|c| c.para_mostrar().into_owned().into_bytes());
+        .map(|c| c.to_string_lossy().into_owned().into_bytes());
     let nombre_esperado = op_antes.as_ref().and_then(|o| o.nombre_archivo.clone());
     let nombre_escrito = ruta_adjunto
         .as_ref()
@@ -1815,7 +1836,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     i.seleccionar("mistral");
     esperar(300).await;
     let problema = ui.get_cabecera_problema().to_string();
-    let navs = i.panel_de("mistral").map_or(0, |p| p.navegaciones()) - nav_antes[i_mistral];
+    let navs = i.panel_de("mistral").map_or(0, |p| p.navigations()) - nav_antes[i_mistral];
     a.anotar(
         estado_en_la_lista(i, "mistral") == "Con problema"
             && problema.starts_with(
@@ -1843,7 +1864,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let cuerpo_f = op_f
         .as_ref()
         .and_then(|o| o.cuerpo_archivo.as_ref())
-        .map(|c| c.para_mostrar().into_owned().into_bytes());
+        .map(|c| c.to_string_lossy().into_owned().into_bytes());
     let pegados_despues = de_tipo(&hechos(i).await, "pegado").len();
     a.anotar(
         cuerpo_f.is_some()
@@ -1874,7 +1895,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let op = revision_pares_de(i, "mistral");
     let texto_op = op
         .as_ref()
-        .map(|o| o.texto.para_mostrar().into_owned())
+        .map(|o| o.texto.to_string_lossy().into_owned())
         .unwrap_or_default();
     a.anotar(
         sin_aviso
@@ -2000,7 +2021,7 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let prompts_iguales = salidas.iter().all(|s| {
         let op = texto_de(s, "investigadorId").and_then(|o| revision_pares_de(i, &o));
         op.is_some_and(|o| {
-            texto_de(s, "promptCompleto") == Some(o.prompt_completo.para_mostrar().into_owned())
+            texto_de(s, "promptCompleto") == Some(o.prompt_completo.to_string_lossy().into_owned())
         })
     });
     let mut ops: Vec<String> = salidas
@@ -2063,8 +2084,8 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
     let h = hechos(i).await;
     let copias = de_la_ronda(&h, "respuesta", &copiada);
     let de_la_anterior = copias.iter().all(|r| match r.valor("copiadaDe") {
-        Valor::Objeto(v) => v.iter().any(|(k, x)| {
-            k.como_str() == Some("rondaId") && *x == Valor::Texto(ronda.as_str().into())
+        Value::Object(v) => v.iter().any(|(k, x)| {
+            k.as_str() == Some("rondaId") && *x == Value::Text(ronda.as_str().into())
         }),
         _ => false,
     });
@@ -2161,9 +2182,9 @@ async fn revision_pares(a: &mut Anotador, i: &Rc<Interfaz>, salida: &Path) -> Re
 
 /// Lo que hace el rol: responder en párrafos, como los proveedores que dejan cada línea en un <p>.
 async fn responder_en_parrafos(i: &Interfaz, id: &str, lineas: &[&str]) -> Result<String, String> {
-    let lista = Valor::Lista(lineas.iter().map(|l| Valor::Texto((*l).into())).collect());
+    let lista = Value::List(lineas.iter().map(|l| Value::Text((*l).into())).collect());
     let mut b = Vec::new();
-    json::escribir(&lista, &mut b);
+    json::write(&lista, &mut b);
     let js = format!(
         "(() => {{ const r = document.createElement('div'); r.className = 'respuesta'; for (const l of {}) {{ const p = document.createElement('p'); p.textContent = l; r.append(p); }} document.getElementById('chat').append(r); document.getElementById('detener')?.remove(); return 'ok'; }})()",
         String::from_utf8_lossy(&b)
@@ -2184,7 +2205,7 @@ async fn armado(i: &Interfaz, etapa: &'static str) -> String {
         .await
         .ok()
         .and_then(Result::ok)
-        .map(|t| t.para_mostrar().into_owned())
+        .map(|t| t.to_string_lossy().into_owned())
         .unwrap_or_default()
 }
 
@@ -3370,27 +3391,27 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let p = i
         .panel_de(&id)
         .ok_or("sin el panel a la vista".to_string())?;
-    let antes = p.caidas();
+    let antes = p.crashes();
     let tumbado = Instant::now();
     drop(p.devtools("Page.crash", "{}"));
     let esperado = format!(
         "La página de {} se cerró sola y se volvió a abrir.",
-        nucleo::dominio::nombre_proveedor(&id)
+        chatcog::specs::provider_name(&id)
     );
     // PART-047 (E-1): ProcessFailed llega después de que WebView2 escribe el volcado, que tarda lo que tarde
     // en cada máquina; se espera el aviso con el techo de las operaciones y desde ahí corren los 20 s.
-    hasta(paneles::TECHO_EJECUTAR.as_secs(), || p.caidas() > antes).await;
+    hasta(chatcog::SCRIPT_TIMEOUT.as_secs(), || p.crashes() > antes).await;
     a.medido(&format!(
         "de Page.crash al aviso de la caída: {} ms",
         tumbado.elapsed().as_millis()
     ));
     let avisa = hasta(20, || ui.get_cabecera_problema() == esperado.as_str()).await;
     a.anotar(
-        avisa && p.caidas() == antes + 1,
+        avisa && p.crashes() == antes + 1,
         "la cabecera avisa la caída del renderer",
         &format!(
             "caídas {antes} → {}; \"{}\"",
-            p.caidas(),
+            p.crashes(),
             ui.get_cabecera_problema()
         ),
     );
@@ -3399,7 +3420,7 @@ async fn caidas(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), String> {
     let reabiertos = hasta(60, || {
         POOL.iter().all(|x| {
             i.panel_de(x)
-                .is_some_and(|n| !Rc::ptr_eq(&n, &p) && !n.navegador_caido())
+                .is_some_and(|n| !Rc::ptr_eq(&n, &p) && !n.browser_gone())
         })
     })
     .await;
@@ -3734,7 +3755,7 @@ async fn panel_oculto_no_toma_el_teclado(a: &mut Anotador, i: &Interfaz) -> Resu
     // Un panel oculto que pide el foco lo devuelve.
     let antes_b = al_campo();
     esperar(300).await;
-    let pedido = i.panel_de(&oculto).ok_or("sin el panel oculto")?.foco();
+    let pedido = i.panel_de(&oculto).ok_or("sin el panel oculto")?.focus();
     esperar(700).await;
     let al_pedir = antes_b && pedido.is_ok() && lector::foco() == w;
 
@@ -3911,7 +3932,7 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
     let abierta = || ui.get_menu_abierto() || ui.get_capa_abierta() || ui.get_cajon_abierto();
     let a_la_vista = || {
         i.panel_visible()
-            .is_some_and(|p| p.es_frente() && p.rect_real().0 >= 0)
+            .is_some_and(|p| p.is_front() && p.real_rect().0 >= 0)
     };
     // PART-061: es_frente es solo el orden z; una página apartada fuera de la ventana sigue primera en z. Al frente
     // es lo mismo que a_la_vista: primera y dentro de la ventana.
@@ -3932,7 +3953,7 @@ async fn velo_sobre_la_pagina(a: &mut Anotador, i: &Rc<Interfaz>, w: isize) {
         let mut fallas = Vec::new();
         for _ in 0..4 {
             hasta(10, a_la_vista).await;
-            let Some((x, y, ancho, alto)) = i.panel_visible().map(|p| p.rect_real()) else {
+            let Some((x, y, ancho, alto)) = i.panel_visible().map(|p| p.real_rect()) else {
                 fallas.push("sin panel a la vista".to_string());
                 break;
             };
@@ -4070,7 +4091,7 @@ async fn entrar_a_la_pagina(i: &Interfaz, id: &str) -> bool {
 /// el teclado de Windows.
 async fn entrar_medido(i: &Interfaz, id: &str) -> (bool, String) {
     let t = Instant::now();
-    let pedido = i.panel_visible().map(|p| p.foco());
+    let pedido = i.panel_visible().map(|p| p.focus());
     i.region.set(Some("pagina"));
     let mut ultimo = Err(String::new());
     for _ in 0..25 {
@@ -4144,7 +4165,7 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
     let r = i.ronda.borrow().clone().ok_or("sin ronda")?;
     let visible = || r.visible.borrow().clone().unwrap_or_default();
     let resultado = || ui.get_resultado().to_string();
-    let nombre = |id: &str| nucleo::dominio::nombre_proveedor(id);
+    let nombre = |id: &str| chatcog::specs::provider_name(id);
 
     // PART-061 (AC4): un clic fuera de la ventana no se hace; si se hiciera, el frente pasaría a otra ventana.
     let (fuera, detalle) = clic_fuera_de_la_ventana(w);
@@ -4491,7 +4512,7 @@ async fn teclado_y_lector(a: &mut Anotador, i: &Rc<Interfaz>) -> Result<(), Stri
         })
         .unwrap_or_default();
     let valido = nuevos.first().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| {
-        matches!(json::leer(&t), Some(Valor::Objeto(c)) if c.iter().any(|(k, _)| k.para_mostrar() == "diagnostico"))
+        matches!(json::parse(&t), Some(Value::Object(c)) if c.iter().any(|(k, _)| k.to_string_lossy() == "diagnostico"))
     });
     let abierta = i.carpeta_abierta.borrow().clone();
     a.anotar(

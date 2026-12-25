@@ -1,7 +1,39 @@
-//! Datos idénticos a ChatCouncil-Unity, incrustados en el binario (openspec/specs/datos: DAT-001 y DAT-002).
+//! Datos incrustados en el binario (openspec/specs/datos: DAT-001 y DAT-002). Cómo es la página de cada proveedor lo
+//! sabe el motor (chatcog::specs); aquí está lo que la ronda necesita saber de él.
 
-/// packages/providers/src/specs.json, tal cual.
-pub const SPECS_JSON: &str = include_str!("../../../datos/specs.json");
+use std::sync::LazyLock;
+
+use chatcog::Text;
+use chatcog::json::Value;
+
+const PROVEEDORES_JSON: &str = include_str!("../../../datos/proveedores.json");
+
+/// Las specs del motor con lo que la ronda sabe de cada proveedor (datos/proveedores.json).
+pub static SPECS_JSON: LazyLock<String> = LazyLock::new(|| {
+    let de_la_ronda = match chatcog::json::parse(PROVEEDORES_JSON) {
+        Some(Value::Object(o)) => miembros(&o, "proveedores"),
+        _ => Vec::new(),
+    };
+    let specs = chatcog::specs::all(chatcog::specs::SPECS)
+        .into_iter()
+        .map(|(id, spec)| match spec {
+            Value::Object(mut o) => {
+                o.extend(
+                    id.as_str()
+                        .map_or(Vec::new(), |id| miembros(&de_la_ronda, id)),
+                );
+                (id, Value::Object(o))
+            }
+            otra => (id, otra),
+        })
+        .collect();
+    let mut b = Vec::new();
+    chatcog::json::write(
+        &Value::Object(vec![("specs".into(), Value::Object(specs))]),
+        &mut b,
+    );
+    String::from_utf8(b).unwrap_or_default()
+});
 /// packages/analysis/src/prompt-*.ts, tal cual: de ahí salen los literales de los prompts.
 pub const PROMPT_REVISION_PARES: &str =
     include_str!("../../../datos/prompts/prompt-revision-pares.ts");
@@ -19,40 +51,27 @@ pub fn plantilla(fuente: &'static str, nombre: &str) -> Option<&'static str> {
     (!texto.contains('\\') && !texto.contains("${")).then_some(texto)
 }
 
-/// ARR-004: un specs.json de la carpeta de datos que sea un objeto JSON reemplaza al compilado
-/// (Aplicacion.cs:70-81); si falta, no se lee o no es JSON, None.
-pub fn specs_en_uso(carpeta_datos: &std::path::Path) -> Option<String> {
-    let texto = std::fs::read_to_string(carpeta_datos.join("specs.json")).ok()?;
-    // File.ReadAllText de la Unity quita la marca de orden de bytes.
-    let texto = texto
-        .strip_prefix('\u{feff}')
-        .map(str::to_string)
-        .unwrap_or(texto);
-    matches!(
-        crate::json::leer(&texto),
-        Some(crate::json::Valor::Objeto(_))
-    )
-    .then_some(texto)
+/// Los miembros del objeto que está en {clave}; ninguno si falta o no es un objeto.
+fn miembros(o: &[(Text, Value)], clave: &str) -> Vec<(Text, Value)> {
+    match o.iter().find(|(k, _)| k.as_str() == Some(clave)) {
+        Some((_, Value::Object(m))) => m.clone(),
+        _ => Vec::new(),
+    }
 }
 
-fn specs_de(specs: &str) -> Vec<(crate::texto::Texto, crate::json::Valor)> {
-    use crate::json::Valor;
-    let Some(Valor::Objeto(o)) = crate::json::leer(specs) else {
-        return Vec::new();
-    };
-    o.into_iter()
-        .find(|(k, _)| k.como_str() == Some("specs"))
-        .and_then(|(_, v)| match v {
-            Valor::Objeto(s) => Some(s),
-            _ => None,
-        })
-        .unwrap_or_default()
+/// Por qué la página de un proveedor no recibe archivos, como lo dice el aviso (PART-056, AC4). El motor da un código.
+pub fn motivo_adjuntos_de(specs: &str, id: &str) -> Option<String> {
+    let motivo = chatcog::specs::attachments_reason(specs, id)?;
+    Some(match motivo.as_str() {
+        "weekly-upload-limit" => "su plan solo deja subir unos pocos archivos por semana".into(),
+        _ => motivo,
+    })
 }
 
-fn spec(specs: &str, id: &str) -> Option<crate::json::Valor> {
-    specs_de(specs)
+fn spec(specs: &str, id: &str) -> Option<Value> {
+    chatcog::specs::all(specs)
         .into_iter()
-        .find(|(k, _)| k.como_str() == Some(id))
+        .find(|(k, _)| k.as_str() == Some(id))
         .map(|(_, v)| v)
 }
 
@@ -60,9 +79,9 @@ fn spec(specs: &str, id: &str) -> Option<crate::json::Valor> {
 /// los diez van al final, en el orden del archivo.
 pub fn ids_de_specs(specs: &str) -> Vec<String> {
     use crate::revision_pares::CONOCIDOS;
-    let ids: Vec<String> = specs_de(specs)
+    let ids: Vec<String> = chatcog::specs::all(specs)
         .iter()
-        .filter_map(|(k, _)| k.como_str().map(str::to_string))
+        .filter_map(|(k, _)| k.as_str().map(str::to_string))
         .collect();
     let mut v: Vec<String> = CONOCIDOS
         .iter()
@@ -76,9 +95,8 @@ pub fn ids_de_specs(specs: &str) -> Vec<String> {
 /// PART-030: una spec con `"enLaRonda": false` es solo un panel (Muse): no entra en la selección, los roles
 /// ni el pool de la ronda.
 fn en_la_ronda(specs: &str, id: &str) -> bool {
-    use crate::json::Valor;
-    !matches!(spec(specs, id), Some(Valor::Objeto(o))
-        if o.iter().any(|(k, v)| k.como_str() == Some("enLaRonda") && *v == Valor::Bool(false)))
+    !matches!(spec(specs, id), Some(Value::Object(o))
+        if o.iter().any(|(k, v)| k.as_str() == Some("enLaRonda") && *v == Value::Bool(false)))
 }
 
 /// Los proveedores que pueden estar en una ronda: los de las specs menos los que son solo panel.
@@ -90,9 +108,9 @@ pub fn ids_de_la_ronda(specs: &str) -> Vec<String> {
 
 /// PART-044 (C1): los de la ronda en el orden en que están escritos en las specs (los desplegables de Ajustes).
 pub fn ids_en_orden_del_archivo(specs: &str) -> Vec<String> {
-    specs_de(specs)
+    chatcog::specs::all(specs)
         .iter()
-        .filter_map(|(k, _)| k.como_str().map(str::to_string))
+        .filter_map(|(k, _)| k.as_str().map(str::to_string))
         .filter(|id| en_la_ronda(specs, id))
         .collect()
 }
@@ -100,11 +118,10 @@ pub fn ids_en_orden_del_archivo(specs: &str) -> Vec<String> {
 /// PART-055 (AC5): los de la ronda cuya «clase» en las specs es `clase` («investigador» u «operador»), en el orden
 /// del pool. Uno sin clase no está en ninguna de las dos: puede ir en cualquier lugar.
 pub fn ids_de_clase(specs: &str, clase: &str) -> Vec<String> {
-    use crate::json::Valor;
     let mut v = ids_de_la_ronda(specs);
     v.retain(|id| {
-        matches!(spec(specs, id), Some(Valor::Objeto(o)) if o.iter().any(|(k, v)| k.como_str() == Some("clase")
-            && matches!(v, Valor::Texto(t) if t.como_str() == Some(clase))))
+        matches!(spec(specs, id), Some(Value::Object(o)) if o.iter().any(|(k, v)| k.as_str() == Some("clase")
+            && matches!(v, Value::Text(t) if t.as_str() == Some(clase))))
     });
     v
 }
@@ -114,68 +131,6 @@ pub fn ids_solo_panel(specs: &str) -> Vec<String> {
     let mut v = ids_de_specs(specs);
     v.retain(|id| !en_la_ronda(specs, id));
     v
-}
-
-/// La spec de un proveedor, tal cual, en JSON compacto.
-pub fn spec_de(specs: &str, id: &str) -> Option<String> {
-    let mut b = Vec::new();
-    crate::json::escribir(&spec(specs, id)?, &mut b);
-    String::from_utf8(b).ok()
-}
-
-/// PART-053 (AC5): el tope de adjuntos por mensaje y las extensiones que la página no acepta (`adjuntos` de
-/// su spec). Sin el campo: sin tope y sin rechazos. PART-058 (AC1): {con_busqueda} suma «rechazaConBusqueda», lo que
-/// la página rechaza con su búsqueda web activa.
-pub fn adjuntos_de(specs: &str, id: &str, con_busqueda: bool) -> (Option<usize>, Vec<String>) {
-    use crate::json::Valor;
-    let campo = |v: &Valor, k: &str| match v {
-        Valor::Objeto(o) => o
-            .iter()
-            .find(|(n, _)| n.como_str() == Some(k))
-            .map(|(_, v)| v.clone()),
-        _ => None,
-    };
-    let Some(a) = spec(specs, id).and_then(|s| campo(&s, "adjuntos")) else {
-        return (None, Vec::new());
-    };
-    let maximo = match campo(&a, "maximo") {
-        Some(Valor::Entero(n)) => usize::try_from(n).ok(),
-        _ => None,
-    };
-    let lista = |k: &str| match campo(&a, k) {
-        Some(Valor::Lista(l)) => l
-            .iter()
-            .filter_map(|v| match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
-                _ => None,
-            })
-            .collect(),
-        _ => Vec::new(),
-    };
-    let mut rechaza: Vec<String> = lista("rechaza");
-    if con_busqueda {
-        rechaza.extend(lista("rechazaConBusqueda"));
-    }
-    (maximo, rechaza)
-}
-
-/// PART-056 (AC4): el «motivo» de `adjuntos` de su spec, el que el aviso muestra en lugar del tope.
-pub fn motivo_adjuntos_de(specs: &str, id: &str) -> Option<String> {
-    use crate::json::Valor;
-    let campo = |v: &Valor, k: &str| match v {
-        Valor::Objeto(o) => o
-            .iter()
-            .find(|(n, _)| n.como_str() == Some(k))
-            .map(|(_, v)| v.clone()),
-        _ => None,
-    };
-    match spec(specs, id)
-        .and_then(|s| campo(&s, "adjuntos"))
-        .and_then(|a| campo(&a, "motivo"))
-    {
-        Some(Valor::Texto(t)) => t.como_str().map(str::to_string),
-        _ => None,
-    }
 }
 
 /// PART-055 (AC6): los «terminos» de su spec, los que lo delatan en un texto.
@@ -189,16 +144,15 @@ pub fn dominios_de(specs: &str, id: &str) -> Vec<String> {
 }
 
 fn lista_de(specs: &str, id: &str, clave: &str) -> Vec<String> {
-    use crate::json::Valor;
     match spec(specs, id) {
-        Some(Valor::Objeto(o)) => o
+        Some(Value::Object(o)) => o
             .into_iter()
-            .find(|(k, _)| k.como_str() == Some(clave))
+            .find(|(k, _)| k.as_str() == Some(clave))
             .and_then(|(_, v)| match v {
-                Valor::Lista(l) => Some(
+                Value::List(l) => Some(
                     l.iter()
                         .filter_map(|v| match v {
-                            Valor::Texto(t) => t.como_str().map(str::to_string),
+                            Value::Text(t) => t.as_str().map(str::to_string),
                             _ => None,
                         })
                         .collect(),
@@ -210,51 +164,18 @@ fn lista_de(specs: &str, id: &str, clave: &str) -> Vec<String> {
     }
 }
 
-/// La página de conversación nueva del proveedor (newConversationUrl).
-pub fn url_de(specs: &str, id: &str) -> Option<String> {
-    match spec(specs, id)? {
-        crate::json::Valor::Objeto(o) => o.into_iter().find_map(|(k, v)| match v {
-            crate::json::Valor::Texto(t) if k.como_str() == Some("newConversationUrl") => {
-                t.como_str().map(str::to_string)
-            }
-            _ => None,
-        }),
-        _ => None,
-    }
-}
-
-/// PART-022, R17: cuántos bytes de archivo adjunto lee el proveedor, si se midió (limiteArchivoBytes).
-pub fn limite_archivo_bytes(specs: &str, id: &str) -> Option<usize> {
-    match spec(specs, id)? {
-        crate::json::Valor::Objeto(o) => o.into_iter().find_map(|(k, v)| match v {
-            crate::json::Valor::Entero(n) if k.como_str() == Some("limiteArchivoBytes") => {
-                usize::try_from(n).ok()
-            }
-            _ => None,
-        }),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
-
-    #[test]
-    fn el_limite_de_archivo_solo_lo_tiene_deepseek() {
-        assert_eq!(limite_archivo_bytes(SPECS_JSON, "deepseek"), Some(90000));
-        assert_eq!(limite_archivo_bytes(SPECS_JSON, "kimi"), None);
-        assert_eq!(limite_archivo_bytes(SPECS_JSON, "no-existe"), None);
-    }
 
     #[test]
     fn los_proveedores_salen_de_las_specs_en_el_orden_del_pool() {
         // Muse es el proveedor 11; desde PART-044 entra en la ronda como los demás.
         let mut todos = crate::revision_pares::CONOCIDOS.map(String::from).to_vec();
         todos.extend(["muse".into(), "minimax".into()]);
-        assert_eq!(ids_de_specs(SPECS_JSON), todos);
-        assert_eq!(ids_de_la_ronda(SPECS_JSON), todos);
-        assert!(ids_solo_panel(SPECS_JSON).is_empty());
+        assert_eq!(ids_de_specs(&SPECS_JSON), todos);
+        assert_eq!(ids_de_la_ronda(&SPECS_JSON), todos);
+        assert!(ids_solo_panel(&SPECS_JSON).is_empty());
         let panel = r#"{"specs":{"x":{"enLaRonda":false},"glm":{}}}"#;
         assert_eq!(ids_de_la_ronda(panel), ["glm"]);
         assert_eq!(ids_solo_panel(panel), ["x"]);
@@ -262,7 +183,7 @@ mod pruebas {
         assert_eq!(ids_de_specs(otra), ["chatgpt", "glm", "nuevo"]);
         assert!(ids_de_specs("no").is_empty());
         assert_eq!(
-            ids_en_orden_del_archivo(SPECS_JSON),
+            ids_en_orden_del_archivo(&SPECS_JSON),
             [
                 "chatgpt",
                 "glm",
@@ -282,38 +203,7 @@ mod pruebas {
         assert_eq!(ids_en_orden_del_archivo(panel), ["nuevo", "glm"]);
     }
 
-    #[test]
-    fn la_spec_y_la_url_de_un_proveedor_salen_de_las_specs() {
-        let s = r#"{"specs":{"x":{"newConversationUrl":"https://x.test/","a":1}}}"#;
-        assert_eq!(
-            spec_de(s, "x").as_deref(),
-            Some(r#"{"newConversationUrl":"https://x.test/","a":1}"#)
-        );
-        assert_eq!(url_de(s, "x").as_deref(), Some("https://x.test/"));
-        assert_eq!(spec_de(s, "y"), None);
-    }
-
-    #[test]
-    fn un_specs_json_valido_en_la_carpeta_reemplaza_al_compilado() {
-        // ARR-004 (Aplicacion.cs:70-81).
-        let d = std::env::temp_dir().join(format!("cc-specs-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(specs_en_uso(&d), None);
-        std::fs::create_dir_all(&d).unwrap();
-        std::fs::write(d.join("specs.json"), "{no es json").unwrap();
-        assert_eq!(specs_en_uso(&d), None);
-        std::fs::write(d.join("specs.json"), "[1]").unwrap();
-        assert_eq!(specs_en_uso(&d), None);
-        std::fs::write(d.join("specs.json"), r#"{"specs":{}}"#).unwrap();
-        assert_eq!(specs_en_uso(&d).as_deref(), Some(r#"{"specs":{}}"#));
-        std::fs::remove_dir_all(&d).unwrap();
-    }
-    use serde::de::IgnoredAny;
-    use serde_json::Value;
     use sha2::{Digest, Sha256};
-    use std::fs;
-
-    const VECTORES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/vectores");
 
     fn sha256(texto: &str) -> String {
         Sha256::digest(texto.as_bytes())
@@ -322,132 +212,11 @@ mod pruebas {
             .collect()
     }
 
-    fn vector(nombre: &str) -> String {
-        fs::read_to_string(format!("{VECTORES}/{nombre}.json")).unwrap()
-    }
-
-    #[test]
-    fn muse_trae_los_selectores_medidos_en_el_perfil_de_prueba() {
-        // PART-030, Parte 2: medidos por CDP el 2026-11-26. Todos por atributos que no dependen del idioma salvo el
-        // composer (aria-label=Mensaje, localizado); PART-043 le sumó una alternativa por clases, sin medir en vivo.
-        use crate::json::Valor;
-        let muse = crate::json::leer(&spec_de(SPECS_JSON, "muse").expect("muse está en las specs"))
-            .expect("la spec de muse es JSON");
-        let texto = |ruta: &[&str]| {
-            let mut v = &muse;
-            for k in ruta {
-                let Valor::Objeto(o) = v else { return None };
-                v = &o.iter().find(|(n, _)| n.como_str() == Some(*k))?.1;
-            }
-            match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
-                _ => None,
-            }
-        };
-        for (ruta, esperado) in [
-            (
-                ["composer", "selector"],
-                "textarea[aria-label=Mensaje], textarea.text-text-primary.resize-none",
-            ),
-            (["composer", "kind"], "textarea"),
-            (
-                ["submit", "selector"],
-                "button[data-pel-click=chat_send_message]",
-            ),
-            (
-                ["responseRoot", "selector"],
-                "[data-hatch-vt-pane=chat-feed]",
-            ),
-            (
-                ["assistantMessage", "selector"],
-                "[data-message-role=assistant]",
-            ),
-            (["assistantMessage", "pick"], "todosDesdeUsuario"),
-            (["userMessage", "selector"], "[data-message-role=user]"),
-            (["completion", "kind"], "quiescence"),
-        ] {
-            assert_eq!(
-                texto(&ruta).as_deref(),
-                Some(esperado),
-                "muse.{}",
-                ruta.join(".")
-            );
-        }
-    }
-
-    // PART-041: grok cambió a clases con hash y el selector por clases dio 0 coincidencias (D64).
-    // El selector vigente va por atributos estables, medidos el 2026-12-01 en la página real.
-    #[test]
-    fn grok_lee_la_respuesta_por_atributos_estables() {
-        use crate::json::Valor;
-        let grok = crate::json::leer(&spec_de(SPECS_JSON, "grok").expect("grok está en las specs"))
-            .expect("la spec de grok es JSON");
-        let objeto = |v: &Valor, k: &str| -> Option<Valor> {
-            let Valor::Objeto(o) = v else { return None };
-            o.iter()
-                .find(|(n, _)| n.como_str() == Some(k))
-                .map(|(_, x)| x.clone())
-        };
-        let mensaje = objeto(&grok, "assistantMessage").expect("assistantMessage");
-        let selector = match objeto(&mensaje, "selector") {
-            Some(Valor::Texto(t)) => t.como_str().unwrap().to_string(),
-            _ => panic!("assistantMessage.selector no es texto"),
-        };
-        assert_eq!(
-            selector,
-            "[data-testid=\"assistant-message\"] [data-response-markdown]"
-        );
-        assert!(!selector.contains("response-content-markdown"));
-        let Some(Valor::Lista(exclude)) = objeto(&mensaje, "exclude") else {
-            panic!("assistantMessage.exclude no es lista")
-        };
-        let exclude: Vec<_> = exclude
-            .iter()
-            .filter_map(|v| match v {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(exclude, ["[data-code-card] > div:not(:has(pre))"]);
-    }
-
-    #[test]
-    fn glm_lee_solo_la_respuesta_final_sin_los_mensajes_de_avance() {
-        use crate::json::Valor;
-        let glm = crate::json::leer(&spec_de(SPECS_JSON, "glm").expect("glm está en las specs"))
-            .expect("la spec de glm es JSON");
-        let Valor::Objeto(o) = &glm else {
-            panic!("glm no es objeto")
-        };
-        let mensaje = o
-            .iter()
-            .find(|(n, _)| n.como_str() == Some("assistantMessage"))
-            .map(|(_, x)| x.clone())
-            .expect("assistantMessage");
-        let Valor::Objeto(m) = &mensaje else {
-            panic!("assistantMessage no es objeto")
-        };
-        let selector = m
-            .iter()
-            .find(|(n, _)| n.como_str() == Some("selector"))
-            .and_then(|(_, x)| match x {
-                Valor::Texto(t) => t.como_str().map(str::to_string),
-                _ => None,
-            })
-            .expect("assistantMessage.selector es texto");
-        // Cada mensaje de avance y la respuesta final son un hijo .chat-markdown: se toma el último, no todo .markdown-prose.
-        // La segunda parte cubre un mensaje sin hijos .chat-markdown: sin ella se leería la respuesta anterior.
-        assert_eq!(
-            selector,
-            ".chat-assistant .markdown-prose > .chat-markdown, .chat-assistant .markdown-prose:not(:has(> .chat-markdown))"
-        );
-    }
-
     #[test]
     fn specs_json_coincide_con_dat_001() {
         assert_eq!(
-            sha256(SPECS_JSON),
-            "366b9401fbaf435d4c65af75c07e9d24d08b608805a57e9dcf40dcec71a1dcbe"
+            sha256(chatcog::specs::SPECS),
+            "d1cd8384eed35a672ee7e1c39ccb377b3d63abe936410319d9ca840948f05c0e"
         );
     }
 
@@ -584,42 +353,58 @@ mod pruebas {
     // PART-058 (AC6): «M4», el modelo con que firma MiniMax, lo delata.
     #[test]
     fn m4_delata_a_minimax() {
-        assert!(terminos_de(SPECS_JSON, "minimax").iter().any(|t| t == "M4"));
+        assert!(
+            terminos_de(&SPECS_JSON, "minimax")
+                .iter()
+                .any(|t| t == "M4")
+        );
     }
 
-    // PART-053 (AC5): el tope y los rechazos de cada página salen de su spec.
+    // PART-053 (AC5): el código que da la spec se dice con el texto de siempre.
     #[test]
-    fn los_adjuntos_de_cada_pagina_salen_de_su_spec() {
+    fn el_motivo_de_los_adjuntos_se_dice_en_espanol() {
         assert_eq!(
-            adjuntos_de(SPECS_JSON, "kimi", false),
-            (Some(10), vec!["webp".to_string()])
-        );
-        assert_eq!(
-            adjuntos_de(SPECS_JSON, "chatgpt", true),
-            (Some(20), Vec::new())
-        );
-        assert_eq!(
-            adjuntos_de(SPECS_JSON, "no-existe", true),
-            (None, Vec::new())
-        );
-        assert_eq!(
-            adjuntos_de(SPECS_JSON, "perplexity", false),
-            (Some(0), Vec::new())
-        );
-        // PART-058 (AC1): Qwen descarta las imágenes solo con su búsqueda web activa (archivos-58.json).
-        assert_eq!(
-            adjuntos_de(SPECS_JSON, "qwen", false),
-            (Some(5), Vec::new())
-        );
-        assert_eq!(
-            adjuntos_de(SPECS_JSON, "qwen", true).1,
-            ["png", "jpg", "gif", "webp"]
-        );
-        assert_eq!(
-            motivo_adjuntos_de(SPECS_JSON, "perplexity").as_deref(),
+            motivo_adjuntos_de(&SPECS_JSON, "perplexity").as_deref(),
             Some("su plan solo deja subir unos pocos archivos por semana")
         );
-        assert_eq!(motivo_adjuntos_de(SPECS_JSON, "kimi"), None);
+        assert_eq!(motivo_adjuntos_de(&SPECS_JSON, "kimi"), None);
+        // Un specs.json de la carpeta de datos puede traer el motivo ya escrito.
+        let otra = r#"{"specs":{"x":{"adjuntos":{"motivo":"no acepta archivos"}}}}"#;
+        assert_eq!(
+            motivo_adjuntos_de(otra, "x").as_deref(),
+            Some("no acepta archivos")
+        );
+    }
+
+    // PART-066 (AC6): lo que la ronda sabe de cada proveedor está aparte de lo que el motor sabe de su página.
+    #[test]
+    fn cada_proveedor_del_motor_tiene_su_clase_y_sus_terminos() {
+        for (id, spec) in chatcog::specs::all(chatcog::specs::SPECS) {
+            let id = id.as_str().unwrap();
+            let Value::Object(o) = spec else {
+                panic!("{id}")
+            };
+            for clave in ["clase", "terminos", "dominios", "enLaRonda"] {
+                assert!(
+                    o.iter().all(|(k, _)| k.as_str() != Some(clave)),
+                    "{id} trae {clave} en el motor"
+                );
+            }
+            assert!(
+                ["investigador", "operador"]
+                    .iter()
+                    .any(|c| ids_de_clase(&SPECS_JSON, c).iter().any(|i| i == id)),
+                "{id} no tiene clase"
+            );
+            assert!(
+                !terminos_de(&SPECS_JSON, id).is_empty(),
+                "{id} no tiene términos"
+            );
+        }
+        assert_eq!(
+            dominios_de(&SPECS_JSON, "minimax"),
+            ["matrix-internal.oss-us-east-1.aliyuncs.com"]
+        );
     }
 
     #[test]
@@ -644,36 +429,5 @@ mod pruebas {
             assert!(texto.contains("{{PREGUNTA}}"), "{nombre}");
         }
         assert_eq!(plantilla(PROMPT_REVISION_PARES, "NO_EXISTE"), None);
-    }
-
-    #[test]
-    fn vectores_se_leen_y_cuentan() {
-        let fuente: Value = serde_json::from_str(&vector("_fuente")).unwrap();
-        assert_eq!(
-            fuente["sha256"],
-            "a0efb0939f967627a88c6694458e73e3737a5df5a61b707d65d25b842bcc2e5b"
-        );
-        let casos = fuente["casos"].as_object().unwrap();
-        assert_eq!(casos.len(), 86);
-        let mut total = 0;
-        for (nombre, esperados) in casos {
-            let texto = vector(nombre);
-            // IgnoredAny cuenta sin decodificar: algunos casos traen surrogates solos (\ud800) que String no admite.
-            let leidos = if texto.starts_with('[') {
-                serde_json::from_str::<Vec<IgnoredAny>>(&texto)
-                    .unwrap()
-                    .len()
-            } else {
-                serde_json::from_str::<IgnoredAny>(&texto).unwrap();
-                1
-            };
-            assert_eq!(Some(leidos as u64), esperados.as_u64(), "{nombre}");
-            total += leidos;
-        }
-        assert_eq!(total, 679);
-        let semillas: Vec<String> = serde_json::from_str(&vector("Semillas")).unwrap();
-        assert_eq!(semillas[3], "ñandú");
-        let hashes: Vec<u32> = serde_json::from_str(&vector("HashSemillas")).unwrap();
-        assert_eq!(hashes[0], 2166136261);
     }
 }

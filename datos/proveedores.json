@@ -1,0 +1,58 @@
+{
+  "_nota": "Lo que la ronda necesita saber de cada proveedor de crates/chatcog/specs.json: su «clase» (investigador u operador, PART-055), los «terminos» que lo delatan en un texto, los «dominios» donde publica su agente (PART-057) y, si es solo un panel, «enLaRonda»: false (PART-030). Cómo es su página lo dice el motor.",
+  "proveedores": {
+    "chatgpt": {
+      "clase": "investigador",
+      "terminos": ["OpenAI", "ChatGPT", "GPT-5", "GPT-4", "GPT"]
+    },
+    "glm": {
+      "clase": "operador",
+      "terminos": ["GLM", "Zhipu", "Z.ai"]
+    },
+    "claude": {
+      "clase": "investigador",
+      "terminos": ["Anthropic", "Claude", "Sonnet", "Opus", "Haiku"]
+    },
+    "gemini": {
+      "clase": "investigador",
+      "terminos": ["Google", "Gemini", "DeepMind", "Bard"]
+    },
+    "grok": {
+      "clase": "investigador",
+      "terminos": ["Grok", "xAI"]
+    },
+    "mistral": {
+      "clase": "investigador",
+      "terminos": ["Mistral"]
+    },
+    "qwen": {
+      "clase": "operador",
+      "terminos": ["Qwen3", "Qwen", "Alibaba"]
+    },
+    "kimi": {
+      "clase": "operador",
+      "terminos": ["Kimi", "Moonshot"]
+    },
+    "deepseek": {
+      "clase": "operador",
+      "terminos": ["DeepSeek"]
+    },
+    "perplexity": {
+      "clase": "operador",
+      "terminos": ["Perplexity", "Sonar"]
+    },
+    "muse": {
+      "clase": "investigador",
+      "terminos": ["Muse", "Meta AI"],
+      "_notaEnLaRonda": "Entra en la ronda desde PART-044: puede ser investigador u operador y es investigador por defecto. Antes era solo panel (D48.1). La entrada de CONOCIDOS (operacion.rs) sigue con los diez de la Unity.",
+      "_notaMemoria": "Según la ayuda oficial de Meta (consultada el 2026-11-25), Muse \"stays aware across the main chat and side chats\". Se mide en PART-030 antes de darle un rol (D47).",
+      "_notaSkills": "Muse usa research-protocol y se invoca con /research-protocol (Juan, 2026-12-02), como dice el README.",
+      "_notaRoles": "T1 (aislamiento) NO aprueba: en un chat paralelo nuevo Muse contesto 'girasol-47' (la memoria cruza los chats, como dice su ayuda). T2 (busqueda web) aprueba: dio fecha, titular y la URL de ellibero.cl, que abre (HTTP 200). T3 (largo) aprueba: el composer conservo los 9134 caracteres iguales al archivo. T4: respuestas en uno o varios mensajes; el pick nuevo los junta. Regla del lote: investigador posible si T1, T3 y T4 aprueban (no: falla T1); verificador posible si T1 y T2 aprueban (no: falla T1). Decide Juan en una ronda futura."
+    },
+    "minimax": {
+      "clase": "investigador",
+      "terminos": ["MiniMax", "Mavis", "M3.1", "M4"],
+      "dominios": ["matrix-internal.oss-us-east-1.aliyuncs.com"]
+    }
+  }
+}

@@ -349,17 +349,17 @@
   - Outcome: El motor pregunta antes por el resultado de una operación corta; el PR pasó por los cuatro checks; v0.1.0 está publicado y otra app puede usarlo por su tag.
   - Evidence: recorded
 
-- [ ] Part 71: Read `plans/PART71_PLAN.ai.md`
+- [x] Part 71: Read `plans/PART71_PLAN.ai.md`
   - Scenario: SCN-071
   - Outcome: La app vive en github.com/juanfernandezzz/ResearchCouncil, público, con un primer commit limpio, sus checks en verde y main protegido; usa ChatCOG por su tag y nada en ella lleva el nombre viejo.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 72: Read `plans/PART72_PLAN.ai.md`
+- [x] Part 72: Read `plans/PART72_PLAN.ai.md`
   - Scenario: SCN-072
   - Outcome: ResearchCouncil está instalada en el PC de Juan desde su repo de descargas y se actualizó sola a una segunda versión, sin tocar la app anterior.
-  - Evidence: pending
+  - Evidence: recorded
 
-- [ ] Part 73: Read `plans/PART73_PLAN.ai.md`
+- [x] Part 73: Read `plans/PART73_PLAN.ai.md`
   - Scenario: SCN-073
   - Outcome: Se sabe, con números de la misma sesión, si la app sobre ChatCOG publicado es igual o más rápida que antes de la división, y si la pausa nueva baja el tiempo de pegado.
-  - Evidence: pending
+  - Evidence: recorded
